@@ -1,1 +1,42 @@
-PASS: home, carousel, totals, QR, PDF/PNG, duplicate references, pending exclusion, treasurer verification, guest ticket, application approval, retained history, duplicate check-in, membership, theme, mobile overflow. Browser executed with in-memory storage shim; not a hosted or live backend test.
+AMORA Foundation member portal verification
+
+Baseline
+- Read AGENTS.md and README.md, then served the unchanged e62db02 checkout with
+  python -m http.server 3000 --bind 0.0.0.0 before editing. Chromium rendered
+  Home at 1440 × 960 and 390 × 844. The original browser test passed.
+- The checkout contains the files described by docs/IMPORT-STATUS.md, including
+  both reference screenshots and all 43 paths in the UI resource manifest.
+  The original ZIP was unavailable for an independent archive comparison.
+- Ran sha256sum --quiet -c SHA256SUMS.txt inside vendor/carousel-source.
+  Every listed file matched.
+
+Updated build
+- npm run build passed TypeScript and produced the Vite bundle. Rollup ignored
+  client-only directives in the browser-only Motion dependency.
+- npm audit reported zero known vulnerabilities.
+- npm run preview -- --host 0.0.0.0 --port 3000 --strictPort served the build.
+- python tests/browser_test.py passed in headless Chromium at 1440 × 960
+  (desktop keyboard and mouse) and 390 × 844 (touch emulation). Both passed
+  event navigation and suggestion review, history filtering and CSV,
+  verified receipts, PDF/PNG downloads, duplicate reference handling,
+  treasurer verification, guest conversion, duplicate check-in, membership,
+  and persistence of theme and sample data after reload.
+- The suite passed at 320px with reduced motion, with the carousel module
+  blocked, and with the built application shell offline after its first load.
+  Both original dotLottie assets rendered locally in Chromium. The original
+  standalone prototype passed a smoke test from the build. The Cloud browser
+  blocks file:// navigation, so the standalone smoke test used localhost.
+- docs/screenshots contains screenshots from the actual built portal.
+- git diff --check passed.
+
+Remaining scope
+- This milestone uses the existing fictional browser data and preserves the
+  original standalone prototype. No hosted backend, deployment, live payment
+  integration or billing was configured. Cost for this milestone is TZS 0.
+- Real devices, other browser engines, camera hardware, PWA installation,
+  database migrations and access policies, concurrent finance, email delivery
+  and backup restoration were not tested.
+- The other carousel, motion and control integrations are tracked per resource
+  in UI-INTEGRATION.csv. The ThreeUI Woven Cloth endpoint returned seven files
+  matching the registered hashes. NeuformCraftEffects imports six additional
+  HTML files absent from that source bundle. No substitute was added.
