@@ -474,3 +474,42 @@ html[data-theme=dark]{--amora-paper:#14191f;--amora-card:#202730;--amora-ink:#f5
  #app.public-mode .live-nav[data-menu-open="true"]:not([hidden]){position:absolute!important;right:clamp(12px,3vw,48px)!important;top:var(--menu-top,64px)!important;left:auto!important;z-index:40;display:grid!important;width:min(460px,92vw)!important;max-height:calc(100dvh - var(--menu-top,64px) - 12px);overflow:auto;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--amora-card);border:1px solid var(--amora-line);border-radius:16px;box-shadow:0 16px 40px #0003}
 }
 @media(max-width:360px){#app .live-nav .nav-item{font-size:12px!important;padding:9px!important}}
+
+
+/* Fit authentication to the usable browser viewport, without clipping when a keyboard opens. */
+#app.login-mode{min-height:100dvh;display:flex!important;flex-direction:column;max-width:100%;overflow-x:clip}
+#app.login-mode .live-header{flex:0 0 auto;min-height:56px;padding:10px clamp(12px,3vw,28px);position:relative}
+#app.login-mode #content{flex:1;min-height:0;width:100%;max-width:1040px;padding:clamp(12px,3vh,26px) clamp(12px,3vw,28px);display:flex;flex-direction:column;justify-content:center;margin:0 auto}
+#app.login-mode .login-layout{width:100%;min-height:0;max-width:100%;border-radius:20px;overflow:hidden;grid-template-columns:minmax(0,.9fr) minmax(0,1fr)}
+#app.login-mode .login-intro{min-height:0;padding:clamp(20px,4vw,46px);display:flex;flex-direction:column;justify-content:center;gap:12px}
+#app.login-mode .login-intro h1{font-size:clamp(29px,4vw,52px)!important;line-height:1.04;margin:0}
+#app.login-mode .login-intro p{font-size:13px;margin:0}
+#app.login-mode .login-panel{min-width:0;padding:clamp(16px,3vw,32px);display:flex;flex-direction:column;justify-content:center;gap:10px}
+#app.login-mode .login-panel .live-form{margin:0;padding:0;gap:12px;background:none;border:0;box-shadow:none}
+#app.login-mode .login-panel .live-form h2{font-size:25px;margin:0 0 4px}
+#app.login-mode .login-panel label{font-size:13px;margin:0}
+#app.login-mode .login-panel input{font-size:16px;min-height:46px;width:100%;max-width:100%}
+#app.login-mode .password-toggle{font-size:12px;min-height:34px!important;width:fit-content;padding:5px 10px}
+#app.login-mode .login-help{font-size:12px;line-height:1.4;margin:0}
+#app.login-mode .login-utility{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+#app.login-mode .login-utility button,#app.login-mode .login-utility a{font-size:12px;min-height:36px;display:inline-flex;align-items:center}
+@media(max-width:699px){
+ #app.login-mode .login-layout{grid-template-columns:1fr}
+ #app.login-mode .login-intro{display:grid;grid-template-columns:40px minmax(0,1fr);gap:5px 12px;align-items:center;padding:16px 20px}
+ #app.login-mode .login-intro img{grid-row:1/4;width:40px;height:40px}
+ #app.login-mode .login-intro h1{font-size:clamp(23px,6vw,30px)!important}
+ #app.login-mode .login-intro p{font-size:11px}
+ #app.login-mode .login-intro .eyebrow{font-size:9px;letter-spacing:.12em}
+ #app.login-mode .login-caption{display:none}
+ #app.login-mode .login-panel{padding:18px;gap:8px}
+ #app.login-mode #content{padding:12px;justify-content:center}
+}
+@media(max-height:660px) and (max-width:699px){
+ #app.login-mode .login-intro{padding:10px 16px}
+ #app.login-mode .login-intro p{display:none}
+ #app.login-mode .login-panel{padding:13px 16px;gap:5px}
+ #app.login-mode .login-panel .live-form{gap:8px}
+ #app.login-mode .login-panel .live-form h2{font-size:22px;margin:0}
+ #app.login-mode #content{justify-content:flex-start;padding:8px 12px}
+}
+@media(max-height:460px) and (min-width:700px){#app.login-mode #content{justify-content:flex-start;padding:8px 16px}#app.login-mode .login-intro,#app.login-mode .login-panel{padding:14px}#app.login-mode .login-intro h1{font-size:30px!important}}
