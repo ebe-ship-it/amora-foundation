@@ -50,8 +50,7 @@ export function makeApi(config, fetcher = fetch) {
   async function login(id,password) {
     const loginId=String(id).trim().toUpperCase();
     if(!/^AMR-[A-Z0-9]{4,20}$/.test(loginId))throw new Error("Enter a valid AMORA ID.");
-    const email=loginId.toLowerCase()+"@accounts.amora.invalid";
-    const data=await auth("token?grant_type=password",{email,password},"POST",false);
+    const data=await request("/functions/v1/issued-accounts",{method:"POST",body:{action:"login",id:loginId,password},authenticated:false});
     acceptSession(data);
     return auth("user",undefined,"GET");
   }
@@ -64,6 +63,7 @@ export function makeApi(config, fetcher = fetch) {
     if(result?.changed!==true)throw Error("Password change was not confirmed.");
     token="";return result;
   }
+  async function changeId(id,next,current){const result=await issueAccount({action:"change_id",id,next,current});if(result?.changed!==true)throw Error("ID change was not confirmed.");token="";return result;}
   async function signOut() {
     try { if(token) await auth("logout?scope=local",{}); } finally { token=""; }
   }
@@ -89,5 +89,5 @@ export function makeApi(config, fetcher = fetch) {
     if(u.origin!==base||!u.pathname.startsWith("/storage/v1/object/sign/")) throw new Error("Invalid file link.");
     return u.href;
   }
-  return {rpc,rows,insert,patch,remove,removeObjects,login,issueAccount,guestRequest,changePassword,signOut,enroll,mfaVerify,upload,signedUrl,clearSession:()=>{token="";}};
+  return {rpc,rows,insert,patch,remove,removeObjects,login,issueAccount,guestRequest,changePassword,changeId,signOut,enroll,mfaVerify,upload,signedUrl,clearSession:()=>{token="";}};
 }
