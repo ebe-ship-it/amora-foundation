@@ -580,3 +580,34 @@ html[data-theme=dark] #app[data-workspace=it]{--duty:#6954a2;--duty-soft:#332d49
 #app .scanner-stage .section-link{min-height:44px}
 #app .workspace-tile:focus-visible,#app .role-switcher:focus-visible{outline:3px solid var(--duty);outline-offset:3px}
 @media(max-width:620px){#app.workspace-layout .live-header .live-actions{grid-template-columns:minmax(0,1fr) 44px 44px;max-width:100%;gap:5px!important}#app.workspace-layout .theme-control,#app.workspace-layout .workspace-menu-toggle{width:44px;height:44px;min-width:44px}#app.workspace-layout .role-switcher{min-height:44px}}
+
+
+/* Proof-first workflow — one decision per step, generous touch targets. */
+#app .proof-journey{padding:clamp(16px,3vw,28px);gap:18px}
+#app .proof-journey>h2{font-size:clamp(25px,4vw,34px);letter-spacing:-.045em;line-height:1.15}
+#app .proof-step{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px 12px;align-items:start;border-top:1px solid var(--amora-line);padding-top:18px;min-width:0}
+#app .proof-step .proof-number{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:var(--duty);color:white;font-weight:750;font-size:14px}
+#app .proof-step h3{font-size:17px;margin:0;line-height:1.3}
+#app .proof-step p{font-size:13px;line-height:1.5;margin:4px 0 0}
+#app .proof-step>select,#app .proof-step>.payment-destination,#app .proof-step>form{grid-column:2;min-width:0;width:100%;margin:0}
+#app .proof-step>select{min-height:48px;font-size:16px}
+#app .proof-step form h2{display:none}
+#app .proof-step form input[type=file]{background:var(--amora-paper);border:1px dashed var(--duty);border-radius:12px;padding:14px 10px;min-height:70px;overflow-wrap:anywhere}
+#app .proof-step form label{font-weight:500;font-size:12px;line-height:1.45}
+#app .proof-step form button{min-height:48px;font-size:15px}
+#app .proof-review-card{display:grid;gap:12px;padding:18px 0;border-top:1px solid var(--amora-line)}
+#app .proof-review-card h3,#app .proof-review-card p{margin:0}
+#app .proof-review-card>button{min-height:44px;justify-self:start}
+#app .proof-review-card .form-disclosure{margin:0}
+#app .proof-review-card .form-disclosure summary{width:100%}
+#app .proof-review-card input{min-height:44px;font-size:16px}
+#app .proof-review-card .live-form h2{font-size:17px}
+#app .proof-review-card .eyebrow{color:var(--amora-muted)}
+#app .proof-journey .notice{margin:0;padding:12px}
+#app .payment-destination strong{letter-spacing:.015em}
+#app .workspace-layout .live-header,#app.workspace-layout .live-header{box-shadow:0 3px 16px #00000008}
+#app.workspace-layout .live-header .amora-brand{min-width:0;overflow:hidden}
+#app.workspace-layout .workspace-heading{margin-bottom:3px}
+#app .live-line button:focus-visible,#app .proof-step select:focus-visible{outline:3px solid var(--duty);outline-offset:2px}
+@media(max-width:400px){#app .proof-step{grid-template-columns:30px minmax(0,1fr);gap:8px}#app .proof-step .proof-number{width:28px;height:28px}#app .proof-step>select,#app .proof-step>.payment-destination,#app .proof-step>form{grid-column:1/-1}#app .proof-journey .payment-destination{padding:14px}}
+@media(prefers-reduced-motion:reduce){#app .proof-review-card *,#app .proof-journey *{animation:none!important;transition:none!important}}
