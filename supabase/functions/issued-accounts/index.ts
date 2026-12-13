@@ -20,14 +20,40 @@ Deno.serve(async req=>{
   if(req.method!=="POST")return reply({message:"Method not allowed"},405);
   const bearer=req.headers.get("authorization")?.match(/^Bearer ([^ ]+)$/i)?.[1];
   if(!bearer||!base||!anon||!service)return reply({message:"Authentication required"},401);
+  let body:any;try{const raw=await req.text();if(raw.length>4096)return reply({message:"Request too large"},413);body=JSON.parse(raw);}catch{return reply({message:"Invalid request"},400);}
   let actor:any,owner=false;
   try{
     actor=await call("/auth/v1/user",anon,bearer);
-    if(!validId(actor?.id))return reply({message:"Authentication required"},401);
+    if(!validId(actor?.id)||await rpc("portal_session_is_valid",{},anon,bearer)!==true)return reply({message:"Authentication required"},401);
+  }catch{return reply({message:"Authentication required"},401);}
+  if(body?.action==="change"){
+    const login=typeof body.id==="string"?body.id.trim().toUpperCase():"";
+    const current=body.current,password=body.password;
+    if(!/^AMR-[A-Z0-9]{4,20}$/.test(login)||typeof current!=="string"||typeof password!=="string"||password.length<12||new TextEncoder().encode(password).length>72||current===password)return reply({message:"Choose a different password of at least 12 characters and at most 72 UTF-8 bytes."},400);
+    try{
+      const rows=await call("/rest/v1/people?select=login_id,status,must_change_password&auth_id=eq."+actor.id,anon,bearer);
+      const profile=rows?.[0];
+      if(!profile||profile.status!=="active"||profile.login_id!==login)return reply({message:"Active issued account required"},403);
+      // Existing privileged accounts must have an MFA-verified session.
+      const roles=await rpc("portal_roles",{},anon,bearer);
+      if(!profile.must_change_password&&Array.isArray(roles)&&roles.length){
+        const checks=await Promise.all(roles.map((r:any)=>rpc("has_role",{wanted:typeof r==="string"?r:r.portal_roles},anon,bearer)));
+        if(!checks.includes(true))return reply({message:"Verify your authenticator before changing your password."},403);
+      }
+      const proof=await fetch(base+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:anon,"Content-Type":"application/json"},body:JSON.stringify({email:login.toLowerCase()+"@accounts.amora.invalid",password:current})});
+      if(!proof.ok)return reply({message:"Current password is incorrect or temporarily rate limited."},403);
+      const session=await proof.json();
+      if(session?.user?.id!==actor.id||typeof session?.access_token!=="string")return reply({message:"Password verification failed"},403);
+      await call("/auth/v1/logout?scope=local",anon,session.access_token,"POST",{});
+      await call("/auth/v1/admin/users/"+actor.id,service,service,"PUT",{password});
+      await rpc("finish_issued_password_change",{p_user:actor.id,p_login:login},service,service);
+      return reply({changed:true});
+    }catch{return reply({message:"Password change could not be confirmed. If your old password no longer works, contact the administrator."},409);}
+  }
+  try{
     owner=await rpc("has_role",{wanted:"owner"},anon,bearer)===true;
     if(!owner&&await rpc("has_role",{wanted:"admin"},anon,bearer)!==true)return reply({message:"Administrator with MFA required"},403);
   }catch{return reply({message:"Administrator with MFA required"},403);}
-  let body:any;try{const raw=await req.text();if(raw.length>4096)return reply({message:"Request too large"},413);body=JSON.parse(raw);}catch{return reply({message:"Invalid request"},400);}
   if(body?.action==="create"){
     const name=typeof body.name==="string"?body.name.trim():"";
     const kind=body.kind,role=body.role||null;
@@ -47,9 +73,9 @@ Deno.serve(async req=>{
     }
   }
   if(body?.action==="reset"){
-    if(!owner||!validId(body.person))return reply({message:"Owner authorization required"},403);
+    if(!validId(body.person))return reply({message:"Valid account required"},400);
     try{
-      const targets=await rpc("issued_reset_target",{p_actor:actor.id,p_person:body.person},service,service),target=targets?.[0];
+      const targets=await rpc("prepare_issued_reset",{p_actor:actor.id,p_person:body.person},service,service),target=targets?.[0];
       if(!validId(target?.auth_id)||typeof target?.login_id!=="string")return reply({message:"Only ordinary active member or guest accounts can be reset here."},403);
       const initial=password();
       await call("/auth/v1/admin/users/"+target.auth_id,service,service,"PUT",{password:initial});
