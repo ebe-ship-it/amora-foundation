@@ -36,7 +36,7 @@ export function makeApi(config, fetcher = fetch) {
   const insert = (table, body) => request("/rest/v1/" + table, {method:"POST",body,headers:{Prefer:"return=representation"}});
   const patch = (table,id,body) => {
     if(!uuid(id)) throw new Error("Invalid record identifier.");
-    return request("/rest/v1/"+table+"?id=eq."+id,{method:"PATCH",body,headers:{Prefer:"return=representation"}});
+    return request("/rest/v1/"+table+"?id=eq."+id,{method:"PATCH",body,headers:{Prefer:"return=representation"}}).then(rows=>{if(!Array.isArray(rows)||rows.length!==1)throw new Error("Record was not updated.");return rows;});
   };
   function acceptSession(session) {
     if(typeof session?.access_token !== "string" || session.access_token.split(".").length!==3) throw new Error("No valid sign-in session was returned.");
