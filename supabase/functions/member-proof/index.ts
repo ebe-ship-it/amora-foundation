@@ -1,0 +1,34 @@
+const origin="https://amora-foundation.amorafoundation-tz.workers.dev";
+const base=Deno.env.get("SUPABASE_URL")!,service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,anon=Deno.env.get("SUPABASE_ANON_KEY")!;
+const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"authorization, apikey, content-type","Cache-Control":"no-store","Content-Type":"application/json","Vary":"Origin"};
+const reply=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers});
+const uuid=(v:string)=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+const hex=(b:Uint8Array)=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
+async function rpc(name:string,body:unknown,key:string,auth:string){
+ const r=await fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:key,Authorization:auth,"Content-Type":"application/json"},body:JSON.stringify(body)});
+ if(!r.ok)throw Error("Request rejected");return r.json();
+}
+Deno.serve(async req=>{
+ if(req.headers.get("origin")!==origin)return reply({message:"Origin not allowed"},403);
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
+ if(req.method!=="POST")return reply({message:"Method not allowed"},405);
+ const bearer=req.headers.get("authorization");if(!bearer?.startsWith("Bearer ")||!base||!service||!anon)return reply({message:"Sign in again"},401);
+ if(Number(req.headers.get("content-length")||0)>4400000)return reply({message:"File too large (4 MB maximum)"},413);
+ try{
+ const person=await rpc("my_person",{},anon,bearer);if(typeof person!=="string"||!uuid(person))return reply({message:"Active member account required"},403);
+ if(await rpc("member_payments_open",{},anon,bearer)!==true)return reply({message:"Member payments are closed"},403);
+ const f=await req.formData(),event=String(f.get("event")||""),campaign=String(f.get("campaign")||""),file=f.get("evidence");
+ if((event&&!uuid(event))||(campaign&&!uuid(campaign))||(event&&campaign)||!(file instanceof File)||file.size<8||file.size>4194304||!["image/jpeg","image/png","image/webp","application/pdf"].includes(file.type))return reply({message:"Choose a purpose and a screenshot or PDF (up to 4 MB)."},400);
+ const bytes=new Uint8Array(await file.arrayBuffer()),h=bytes.slice(0,12),ascii=String.fromCharCode(...h);
+ const valid=file.type==="image/jpeg"?h[0]===255&&h[1]===216&&h[2]===255:file.type==="image/png"?hex(h.slice(0,8))==="89504e470d0a1a0a":file.type==="image/webp"?ascii.startsWith("RIFF")&&ascii.slice(8,12)==="WEBP":ascii.startsWith("%PDF-");
+ if(!valid)return reply({message:"File type does not match its contents"},400);
+ const digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))),serviceAuth="Bearer "+service;
+ const record=await rpc("reserve_payment_proof",{p_person:person,p_hash:digest,p_event:event||null,p_campaign:campaign||null},service,serviceAuth);
+ if(record?.status!=="uploading")return reply({id:record.id,status:record.status,existing:true});
+ const r=await fetch(base+"/storage/v1/object/payment-evidence/"+record.id+"/evidence",{method:"POST",headers:{apikey:service,Authorization:serviceAuth,"Content-Type":file.type,"x-upsert":"false"},body:bytes});
+ if(!r.ok&&r.status!==409&&r.status!==400)return reply({message:"Upload interrupted. Retry the same file."},503);
+ // Finalization checks object existence; a retry of the same hash cannot create another record.
+ await rpc("finish_payment_proof",{p_person:person,p_id:record.id},service,serviceAuth);
+ return reply({id:record.id,status:"submitted"});
+ }catch{return reply({message:"Submission could not be confirmed. Check your payment history or retry the same file. Duplicate proofs cannot be submitted."},409);}
+});
