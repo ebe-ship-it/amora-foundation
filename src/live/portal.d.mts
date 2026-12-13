@@ -5,7 +5,8 @@ import type {Recap} from '../gallery/CodropsFrame';
 type Action=(name:string)=>void|Promise<void>;
 type Report=(error:Error)=>void;
 export function mountPortal(host:HTMLElement,api:LiveApi,adapters?:{
-qr?:(canvas:HTMLCanvasElement,text:string)=>void;
+intakeLocked?:boolean;
+qr?:(canvas:HTMLCanvasElement,text:string,branded?:boolean)=>Promise<void>;
 document?:(data:LiveDocument,format?:string)=>Promise<void>;
 events?:(host:HTMLElement,events:UpcomingEvent[],action:Action,report:Report)=>()=>void;
 membership?:(host:HTMLElement,member:MemberModel,action:Action,report:Report)=>()=>void;
