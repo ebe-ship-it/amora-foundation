@@ -1,13 +1,26 @@
 // QR and PDF export from verified records only. PDF image encoder adapted from the original AMORA prototype.
 function pdfBlob(c){const jpg=Uint8Array.from(atob(c.toDataURL('image/jpeg',.93).split(',')[1]),s=>s.charCodeAt(0)), enc=new TextEncoder(), parts=[],offsets=[0];let len=0;const add=s=>{let b=typeof s==='string'?enc.encode(s):s;parts.push(b);len+=b.length};add('%PDF-1.4\n');let w=595,h=Math.round(w*c.height/c.width);const content=`q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q\n`;let objs=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`,null,`<< /Length ${content.length} >>\nstream\n${content}endstream`];objs.forEach((o,i)=>{offsets.push(len);add(`${i+1} 0 obj\n`);if(i===3){add(`<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`);add(jpg);add('\nendstream')}else add(o);add('\nendobj\n')});let x=len;add('xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`);return new Blob(parts,{type:'application/pdf'})}
 
-export function qrCanvas(canvas,text) {
+export async function qrCanvas(canvas,text,branded=true) {
   const qr=new window.QRCode(-1,2);qr.addData(text);qr.make();
   const g=canvas.getContext("2d"),n=qr.getModuleCount(),unit=Math.floor(canvas.width/(n+8)),margin=Math.floor((canvas.width-n*unit)/2);
   if(unit<1)throw Error("QR code is too small.");
   g.fillStyle="#fff";g.fillRect(0,0,canvas.width,canvas.height);
   g.fillStyle="#10291c";
   for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))g.fillRect(margin+x*unit,margin+y*unit,unit,unit);
+  if(!branded)return;
+  const original=g.getImageData(0,0,canvas.width,canvas.height);
+  try{
+    const image=new Image();image.src="./assets/amora-emblem.svg";await image.decode();
+    const w=Math.floor(n*unit*.13);
+    g.fillStyle="#fff";g.fillRect(Math.floor((canvas.width-w-2*unit)/2),Math.floor((canvas.height-w-2*unit)/2),w+2*unit,w+2*unit);
+    g.drawImage(image,Math.floor((canvas.width-w)/2),Math.floor((canvas.height-w)/2),w,w);
+    if("BarcodeDetector" in window){
+      const detector=new window.BarcodeDetector({formats:["qr_code"]});
+      const results=await detector.detect(canvas);
+      if(!results.some(result=>result.rawValue===text))g.putImageData(original,0,0);
+    }
+  }catch{g.putImageData(original,0,0);}
 }
 export async function documentDownload(data,format="pdf") {
   if(!["member","receipt","ticket","certificate"].includes(data.kind)||!data.token)throw Error("Document has not been issued.");
@@ -27,7 +40,7 @@ export async function documentDownload(data,format="pdf") {
   g.fillStyle="#dce5de";g.fillRect(60,575,880,2);
   const qr=document.createElement("canvas");qr.width=qr.height=460;
   const link=new URL(location.origin+location.pathname);link.searchParams.set("verify",data.kind);link.searchParams.set("token",data.token);
-  qrCanvas(qr,data.kind==="ticket"?data.token:link.href);
+  await qrCanvas(qr,data.kind==="ticket"?data.token:link.href,!data.unbranded);
   g.drawImage(qr,270,600);
   g.fillStyle="#17372a";g.font="25px system-ui";g.textAlign="center";g.fillText(data.kind==="ticket"?"Save this QR code for event admission.":"Scan to verify the document with AMORA.",500,1090,880);g.textAlign="left";
   g.font="21px system-ui";g.fillText("Document ID: "+data.serial,60,1190,880);
