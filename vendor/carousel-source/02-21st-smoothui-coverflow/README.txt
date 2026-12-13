@@ -1,0 +1,1 @@
+SmoothUI — Coverflow Carousel, by Eduardo Calvo, listed on 21st.dev. Original carousel and SmoothButton source. The photo cards fan out in perspective and use motion/react. Install the following packages: @base-ui/react, class-variance-authority, motion. It expects Tailwind and the project’s @/lib/utils cn helper. Supply verified Amora image data.
