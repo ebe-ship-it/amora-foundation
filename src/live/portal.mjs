@@ -1,6 +1,10 @@
 // Live application views. All financial and authorization decisions remain server-side.
 export function mountPortal(host, api, adapters = {}) {
-  let user=null, person=null, roles=[], permitted=[], intake=false, page="Home", sequence=0, busy=false;
+  const routes={members:{label:"Member",home:"Home"},admin:{label:"Administrator",home:"Admin",roles:["admin","owner"]},treasurer:{label:"Treasurer",home:"Treasurer",roles:["treasurer"]},staff:{label:"Event staff",home:"Event staff",roles:["staff"]},guest:{label:"Guest",home:"Home"}};
+  const path=location.pathname.replace(/\/+$/,"").split("/")[1]||"";
+  const route=Object.hasOwn(routes,path)?path:"";
+  const scope=route?routes[route]:null;
+  let user=null, person=null, roles=[], permitted=[], intake=false, page=scope?"Sign in":path==="gallery"?"Gallery":"Home", sequence=0, busy=false;
   let cleanups=[];
   const e=(tag,text="",cls="")=>{const n=document.createElement(tag);n.textContent=String(text??"");if(cls)n.className=cls;return n;};
   const box=(...children)=>{const n=e("div","","stack");n.append(...children);return n;};
@@ -11,10 +15,15 @@ export function mountPortal(host, api, adapters = {}) {
   const status=e("p","","notice");
   status.setAttribute("role","status");
   status.setAttribute("aria-live","polite");
-  const report=(message,error=false)=>{status.textContent=message;status.classList.toggle("red",error);};
+  const report=(message,error=false)=>{status.textContent=message;status.hidden=!message;status.classList.toggle("red",error);};
   const can=role=>permitted.includes(role);
   const admin=()=>can("admin")||can("owner");
-  const active=()=>!!person&&person.status==="active";
+  const active=()=>!!person&&person.status==="active"&&!!person.login_id;
+  const inScope=()=>active()&&(!scope||(scope.roles?scope.roles.some(can):route==="members"?person.kind==="member":route==="guest"?person.kind==="guest":true));
+  const pendingMfa=()=>!!scope?.roles?.some(role=>roles.includes(role))&&!scope.roles.some(can);
+  const href=(name,url,cls="")=>{const link=e("a",name,cls);link.href=url;return link;};
+  const iconPaths={Home:"M3 10l9-7 9 7v10h-6v-6H9v6H3z",Gallery:"M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.01",Giving:"M12 20S3 15 3 8a5 5 0 019-3 5 5 0 019 3c0 7-9 12-9 12z",Tickets:"M3 7h18v4a2 2 0 000 4v4H3v-4a2 2 0 000-4z M13 7v12",Membership:"M3 5h18v14H3z M8 10h.01 M6 15h4 M13 10h5 M13 14h5",Updates:"M18 8a6 6 0 00-12 0v5l-2 3h16l-2-3z M10 20h4",Account:"M12 3a4 4 0 100 8 4 4 0 000-8z M4 21v-2a8 8 0 0116 0v2",Admin:"M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M9 12l2 2 4-4",Treasurer:"M3 6h18v14H3z M3 6l12-3 3 3 M16 12h5", "Event staff":"M4 8V4h4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4 M8 8h3v3H8z M13 13h3v3h-3z","Manage gallery":"M4 4h16v16H4z M12 8v8 M8 12h8","Sign in":"M11 4h9v16h-9 M3 12h12 M11 8l4 4-4 4"};
+  function navIcon(name){const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("width","22");svg.setAttribute("height","22");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.65");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");svg.setAttribute("aria-hidden","true");const p=document.createElementNS(svg.namespaceURI,"path");p.setAttribute("d",iconPaths[name]||iconPaths.Home);svg.append(p);return svg;}
   const row=(title,detail,...actions)=>{const n=e("article","","line live-line");const copy=box(e("strong",title),e("p",detail,"muted"));n.append(copy);if(actions.length){const group=e("div","","live-actions");group.append(...actions);n.append(group);}return n;};
   const list=(items,empty,make)=>items.length?items.map(make):[e("p",empty,"empty")];
   function button(label,action,cls=""){
@@ -59,14 +68,14 @@ export function mountPortal(host, api, adapters = {}) {
   async function refreshIdentity(){
     if(!user)return;
     if(await api.rpc("portal_session_is_valid")!==true)throw Error("Your session is no longer valid. Sign in again.");
-    let rows=await api.rows("people",{select:"id,auth_id,full_name,kind,status,created_at",auth_id:"eq."+user.id,limit:"1"});
-    if(!rows.length&&intake){await api.rpc("ensure_portal_profile");rows=await api.rows("people",{select:"id,auth_id,full_name,kind,status,created_at",auth_id:"eq."+user.id,limit:"1"});}
-    person=rows[0]||null;
+    let rows=await api.rows("people",{select:"id,auth_id,login_id,full_name,kind,status,created_at",auth_id:"eq."+user.id,limit:"1"});
+     person=rows[0]||null;
+    if(!active())throw Error("Your AMORA account has not been issued or is inactive.");
     roles=(await api.rpc("portal_roles")||[]).map(r=>typeof r==="string"?r:r.portal_roles).filter(Boolean);
     permitted=(await Promise.all(roles.map(async role=>await api.rpc("has_role",{wanted:role})===true?role:null))).filter(Boolean);
   }
-  async function signedIn(nextUser){user=nextUser;person=null;roles=[];permitted=[];page="Home";try{await refreshIdentity();await render();}catch(error){api.clearSession();user=null;person=null;roles=[];permitted=[];page="Sign in";await render();throw error;}}
-  async function signOut(){sequence++;try{await api.signOut();report("Signed out.");}catch{report("Local session cleared. Server sign-out could not be confirmed.",true);}finally{api.clearSession();user=null;person=null;roles=[];permitted=[];page="Home";await render();}}
+  async function signedIn(nextUser){user=nextUser;person=null;roles=[];permitted=[];page=scope?.home||"Home";try{await refreshIdentity();if(scope&&!inScope())page="Account";await render();}catch(error){api.clearSession();user=null;person=null;roles=[];permitted=[];page="Sign in";await render();throw error;}}
+  async function signOut(){sequence++;try{await api.signOut();report("Signed out.");}catch{report("Local session cleared. Server sign-out could not be confirmed.",true);}finally{api.clearSession();user=null;person=null;roles=[];permitted=[];page=scope?"Sign in":"Home";await render();}}
   async function action(name,args,message){await api.rpc(name,args);report(message);await refreshIdentity();await render();}
   const confirmAction=(label,fn)=>button(label,async()=>{if(window.confirm(label+"?"))await fn();});
   const fileInput=(required=true)=>field("evidence","Payment evidence (PNG, JPEG, WebP or PDF)","file",{accept:"image/png,image/jpeg,image/webp,application/pdf",required});
@@ -75,48 +84,56 @@ export function mountPortal(host, api, adapters = {}) {
   const nav=e("nav","","live-nav");nav.setAttribute("aria-label","Portal navigation");
   host.replaceChildren(header,nav,main);
   function drawShell(){
-    const brand=e("div","","brand");const icon=e("img");icon.src="./assets/amora-emblem.svg";icon.alt="";icon.width=34;icon.height=34;
-    brand.append(icon,box(e("strong","AMORA"),e("small","FOUNDATION")));
+    host.classList.toggle("signed-in",!!user);
+    host.classList.toggle("public-mode",!user&&!scope);
+    host.classList.toggle("login-mode",!user&&!!scope);
+    const brand=href("","/","amora-brand");const emblem=e("img");emblem.src="/assets/amora-emblem.svg";emblem.alt="";emblem.width=42;emblem.height=42;const words=e("span","","brand-words");words.append(e("strong","AMORA."),e("small","FOUNDATION"));brand.append(emblem,words);
     const actions=e("div","","live-actions");
-    actions.append(button(document.documentElement.dataset.theme==="dark"?"Light mode":"Dark mode",()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==="dark"?"light":"dark";drawShell();}));
-    if(user)actions.append(button("Sign out",signOut));else actions.append(button("Sign in",()=>go("Sign in"),"primary"));
+    const theme=button(document.documentElement.dataset.theme==="dark"?"Light":"Dark",()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==="dark"?"light":"dark";drawShell();},"theme-control");theme.setAttribute("aria-label","Toggle light and dark appearance");actions.append(theme);
+    if(user){const avatar=e("span",person?.full_name?.trim().charAt(0).toUpperCase()||"A","portal-avatar");actions.append(avatar,button("Sign out",signOut,"quiet-button"));}
+    else if(!scope)actions.append(href("Member access","/members","primary portal-link"));
     header.replaceChildren(brand,actions);
-    const tabs=["Home","Gallery"];
-    if(user){tabs.push("Account");if(active()){tabs.push("Giving","Tickets","Membership","Updates");if(admin())tabs.push("Admin","Manage gallery");if(can("treasurer"))tabs.push("Treasurer");if(can("staff"))tabs.push("Event staff");}}
-    else tabs.push("Sign in");
-    nav.replaceChildren(...tabs.map(name=>{const b=button(name,()=>go(name),name===page?"primary":"");if(name===page)b.setAttribute("aria-current","page");return b;}));
+    let tabs=[];
+    if(user){
+      if(inScope()){if(route==="admin")tabs=["Admin","Manage gallery","Account"];else if(route==="treasurer")tabs=["Treasurer","Account"];else if(route==="staff")tabs=["Event staff","Account"];else tabs=["Home","Giving","Tickets","Membership","Updates","Gallery","Account"];}
+      else tabs=["Account"];
+    }else if(!scope)tabs=["Home","Gallery"];
+    nav.hidden=!tabs.length;
+    const label=e("div",scope?scope.label+" workspace":"Explore AMORA","nav-heading");
+    nav.replaceChildren(label,...tabs.map(name=>{const b=button("",()=>go(name),"nav-item");b.append(navIcon(name),e("span",name==="Admin"?"Overview":name==="Treasurer"?"Finance":name==="Event staff"?"Admission":name));if(name===page)b.setAttribute("aria-current","page");return b;}));
+    if(user&&inScope()&&!["admin","treasurer","staff"].includes(route)){
+      const links=e("div","","portal-switch");if(roles.includes("owner")||roles.includes("admin"))links.append(href("Administration","/admin"));if(roles.includes("treasurer"))links.append(href("Treasury","/treasurer"));if(roles.includes("staff"))links.append(href("Event staff","/staff"));if(links.children.length)nav.append(links);
+    }
   }
-  async function go(next){page=next;await render();window.scrollTo({top:0,behavior:"auto"});}
+  async function go(next){if(next==="Sign in"&&!scope){location.href="/members";return;}page=next;await render();window.scrollTo({top:0,behavior:"auto"});}
   function loginView(){
-    const p=form("Sign in",[field("email","Email","email",{autocomplete:"email"}),field("password","Password","password",{autocomplete:"current-password"})],async f=>{
-      try{await signedIn(await api.login(value(f,"email"),String(f.get("password")||"")));}catch(error){api.clearSession();user=null;person=null;roles=[];permitted=[];throw Error("Sign-in failed or your account has not been activated.");}
+    const p=form("Welcome back",[field("id","AMORA membership ID","text",{autocomplete:"username",maxLength:24}),field("password","Password","password",{autocomplete:"current-password",maxLength:128})],async f=>{
+      try{await signedIn(await api.login(value(f,"id"),String(f.get("password")||"")));}catch(error){api.clearSession();user=null;person=null;roles=[];permitted=[];throw Error("Sign-in failed. Check your AMORA ID and password or contact the administrator.");}
     },"Sign in");
-    const codeForm=form("Sign in with an email code",[field("email","Email","email",{autocomplete:"email"})],async f=>{
-      const email=value(f,"email");await api.sendCode(email,false);report("If the account exists, a sign-in message has been requested.");main.append(form("Enter your emailed code",[field("code","Email code","text",{autocomplete:"one-time-code",maxLength:10})],async d=>{await signedIn(await api.verifyCode(email,value(d,"code")));},"Verify code"));
-    },"Request code");
-    const guest=intake?form("Continue as guest",[field("email","Email","email",{autocomplete:"email"})],async f=>{
-      const email=value(f,"email");await api.sendCode(email,true);report("Check your email for the verification message.");main.append(form("Verify email",[field("code","Email code","text",{autocomplete:"one-time-code",maxLength:10})],async d=>{await signedIn(await api.verifyCode(email,value(d,"code")));},"Continue"));
-    },"Continue as guest"):section("Guest registration",e("p","New account registration is currently closed. Existing authorized accounts can sign in."));
-    const recovery=form("Forgot password",[field("email","Email","email",{autocomplete:"email"})],async f=>{
-      const email=value(f,"email");await api.recover(email);report("If your account exists, a password recovery message has been requested.");
-      main.append(form("Reset password",[field("code","Recovery code from email","text",{autocomplete:"one-time-code",maxLength:10}),field("password","New password","password",{autocomplete:"new-password",maxLength:128})],async data=>{
-        const password=String(data.get("password")||"");if(password.length<12)throw Error("Choose a password with at least 12 characters.");
-        await api.recoverCode(email,value(data,"code"),password);report("Password reset. Sign in with your new password.");await render();
-      },"Reset password"));
-    },"Request password reset");
-    return box(p,codeForm,guest,recovery);
+    const login=p.elements.namedItem("id");login.placeholder="AMR-XXXXXXXXXXXX";login.autocapitalize="characters";login.spellcheck=false;
+    const pwd=p.elements.namedItem("password");pwd.placeholder="Enter your password";
+    const intro=e("div","","login-intro");
+    const mark=e("img");mark.src="/assets/amora-emblem.svg";mark.alt="AMORA emblem";mark.width=78;mark.height=78;
+    intro.append(mark,e("span",(scope?.label||"Member")+" portal","eyebrow"),e("h1","A better future starts together."),e("p","For the youth for future."),e("div","PRIVATE WORKSPACE  /  AMORA FOUNDATION","login-caption"));
+    const info=e("div","","login-panel");info.append(e("p","Use the ID and initial password issued by AMORA. No personal email or Google account is needed.","muted"),p,e("p","Forgot your password? Contact the foundation administrator for a secure reset.","login-help"),href("Return to foundation","/","back-link"));
+    const layout=e("div","","login-layout");layout.append(intro,info);return layout;
   }
   function accountView(){
-    const content=section("Your account",e("p",user.email||"Signed-in user"),e("p",person?person.full_name+" · "+person.kind+" · "+person.status:"Your portal profile has not been activated.","muted"));
+    const content=section("Your account",e("p",person?.login_id||"AMORA account"),e("p",person?person.full_name+" · "+person.kind+" · "+person.status:"Your portal profile has not been activated.","muted"));
     if(active())content.append(form("Profile",[field("name","Full name","text",{maxLength:150,value:person.full_name})],f=>action("save_portal_name",{p_name:value(f,"name")},"Profile updated."),"Save name"));
+    if(active())content.append(form("Change your password",[field("current","Current password","password",{autocomplete:"current-password"}),field("password","New password (12 or more characters)","password",{autocomplete:"new-password",maxLength:72}),field("confirm","Confirm new password","password",{autocomplete:"new-password",maxLength:72})],async f=>{
+      const current=String(f.get("current")||""),password=String(f.get("password")||"");if(password!==String(f.get("confirm")||""))throw Error("The new passwords do not match.");
+      await api.changePassword(current,password);await signOut();report("Password changed. Sign in with your new password.");
+    },"Update password"));
+    if(scope&&!inScope())content.prepend(e("p",pendingMfa()?"Verify your authenticator before entering this workspace.":"This account does not have access to this portal. Sign out or use the appropriate portal link.","notice"));
     if(roles.length){
       content.append(e("h3","Account security"),e("p","Assigned roles: "+roles.join(", ")),e("p",permitted.length?"Privileged session verified.":"Privileged access requires authenticator verification."));
       const factors=(user.factors||[]).filter(f=>f.factor_type==="totp"&&f.status==="verified");
       if(!permitted.length){
-        for(const factor of factors)content.append(form("Authenticator verification",[field("code","Six-digit authenticator code","text",{autocomplete:"one-time-code",maxLength:6})],async f=>{user=await api.mfaVerify(factor.id,value(f,"code"));await refreshIdentity();report("Authenticator verified.");await render();},"Verify"));
+        for(const factor of factors)content.append(form("Authenticator verification",[field("code","Six-digit authenticator code","text",{autocomplete:"one-time-code",maxLength:6})],async f=>{user=await api.mfaVerify(factor.id,value(f,"code"));await refreshIdentity();report("Authenticator verified.");if(scope&&inScope())page=scope.home;await render();},"Verify"));
         if(!factors.length)content.append(button("Set up authenticator",async()=>{
           const factor=await api.enroll();if(!factor?.totp?.secret)throw Error("Authenticator setup failed.");
-          content.append(e("p","Enter this secret in your authenticator app. Keep it private."),e("code",factor.totp.secret),form("Confirm authenticator",[field("code","Six-digit code","text",{maxLength:6,autocomplete:"one-time-code"})],async f=>{user=await api.mfaVerify(factor.id,value(f,"code"));await refreshIdentity();report("Authenticator verified.");await render();},"Confirm"));
+          content.append(e("p","Enter this secret in your authenticator app. Keep it private."),e("code",factor.totp.secret),form("Confirm authenticator",[field("code","Six-digit code","text",{maxLength:6,autocomplete:"one-time-code"})],async f=>{user=await api.mfaVerify(factor.id,value(f,"code"));await refreshIdentity();report("Authenticator verified.");if(scope&&inScope())page=scope.home;await render();},"Confirm"));
         }));
       }
     }
@@ -127,7 +144,14 @@ export function mountPortal(host, api, adapters = {}) {
       all("events",{select:"id,name,description,venue,starts_at,price_tzs,guests_allowed,status",status:"eq.published",order:"starts_at.asc.nullslast"},false),
       all("campaigns",{select:"id,name,goal_tzs",published:"eq.true"},false),
       all("announcements",{select:"id,title,message",published:"eq.true",order:"created_at.desc"},false)]);
-    const wrapper=box(e("h1",active()?"Hey, "+person.full_name.split(" ")[0]+".":"Welcome to AMORA."),e("p","For the youth for future","eyebrow"));
+    const wrapper=box();
+    if(!user){
+      const hero=e("section","","public-hero");const copy=e("div","","hero-copy");copy.append(e("span","YOUTH-LED  /  COMMUNITY-DRIVEN","eyebrow"),e("h1","For the youth. For the future."),e("p","A community built around giving, connection and collective action."),href("Enter member portal","/members","primary portal-link"));const art=e("div","","hero-emblem");const mark=e("img");mark.src="/assets/amora-emblem.svg";mark.alt="AMORA Foundation community emblem";art.append(mark,e("span","01 / TOGETHER","hero-index"));hero.append(copy,art);wrapper.append(hero);
+      const accesses=e("section","","access-section");accesses.append(e("p","YOUR AMORA WORKSPACE","eyebrow"),e("h2","One foundation. Your own space."));const tiles=e("div","","access-grid");for(const [url,title,description,icon] of [["/members","Member portal","Giving, tickets and your membership card","Membership"],["/guest","Guest portal","Access an issued guest account","Account"],["/admin","Administration","Members, events and foundation operations","Admin"],["/treasurer","Treasury","Contributions and financial records","Treasurer"],["/staff","Event staff","Ticket verification and admission","Event staff"]]){const tile=href("",url,"access-tile");tile.append(navIcon(icon),e("h3",title),e("p",description),e("span","Open portal ↗","tile-action"));tiles.append(tile);}accesses.append(tiles);wrapper.append(accesses);
+    }else{
+      const hero=e("section","","member-hero");hero.append(e("span","YOUR AMORA / "+(person.kind==="member"?"MEMBERSHIP":"GUEST"),"eyebrow"),e("h1","Welcome, "+person.full_name.split(" ")[0]+"."),e("p","Your foundation, your impact."),e("span",person.login_id,"member-id-chip"));wrapper.append(hero);
+      const quick=e("div","","quick-grid");for(const [name,title,detail] of [["Giving","My giving","Verified contributions"],["Tickets","Event passes","Tickets and admission"],["Membership","Membership","Card and rewards"],["Updates","My updates","Tasks and notifications"]]){const tile=button("",()=>go(name),"quick-tile");tile.append(navIcon(name),e("strong",title),e("small",detail));quick.append(tile);}wrapper.append(quick);
+    }
     const stage=e("div","","section");
     const eventCards=events.map(event=>row(event.name,(event.venue||"Venue to be announced")+" · "+date(event.starts_at)+" · "+money(event.price_tzs),...(active()&&intake?[button(event.price_tzs===0?"Register":"Contribute",()=>event.price_tzs===0?action("register_free_event",{p_event:event.id},"Ticket created. Open Tickets to save it."):go("Giving"),"primary")]:[])));
     stage.append(section("Upcoming events",...list(eventCards,"No published events yet.",x=>x)));
@@ -145,7 +169,7 @@ export function mountPortal(host, api, adapters = {}) {
     });
     if(active()&&intake)wrapper.append(form("Suggest an event",[field("title","Event name","text",{maxLength:120}),field("description","Your idea","textarea",{maxLength:2000})],async f=>{await api.insert("event_suggestions",{person_id:person.id,title:value(f,"title"),description:value(f,"description")});report("Your event suggestion has been submitted.");await render();},"Send suggestion"));
     wrapper.append(section("Fundraising campaigns",...list(campaigns,"No published campaigns yet.",c=>row(c.name,"Goal: "+money(c.goal_tzs)))),section("Announcements",...list(announcements,"No published announcements yet.",a=>row(a.title,a.message))));
-    if(!user)wrapper.append(button("Member and guest sign-in",()=>go("Sign in"),"primary"));
+ 
     return wrapper;
   }
   async function givingView(){
@@ -198,8 +222,8 @@ export function mountPortal(host, api, adapters = {}) {
     }
     const [progress,goal,certificates,gifts,token]=await Promise.all([api.rpc("own_giving_progress"),api.rpc("giving_certificate_goal"),own("issued_certificates"),own("member_gifts"),api.rpc("own_membership_token")]);
     const stats=progress?.[0]||{},months=Number(stats.consecutive_months||0),target=Math.max(1,Number(goal)||6);
-    const card=e("div","","membership");card.append(e("h2","AMORA Foundation"),e("h1",person.full_name),e("p","Member · "+person.status),e("p","Member ID: "+person.id));
-    if(typeof token==="string"&&adapters.document)for(const format of ["pdf","png"])card.append(button("Save card "+format.toUpperCase(),()=>adapters.document({kind:"member",title:"Membership card",name:person.full_name,serial:person.id,token,date:"Account created "+date(person.created_at)},format)));
+    const card=e("div","","membership");card.append(e("h2","AMORA Foundation"),e("h1",person.full_name),e("p","Member · "+person.status),e("p","Member ID: "+person.login_id));
+    if(typeof token==="string"&&adapters.document)for(const format of ["pdf","png"])card.append(button("Save card "+format.toUpperCase(),()=>adapters.document({kind:"member",title:"Membership card",name:person.full_name,serial:person.login_id,token,date:"Account created "+date(person.created_at)},format)));
     const bar=e("progress");bar.max=target;bar.value=Math.min(months,target);bar.setAttribute("aria-label","Consistent giving progress");
     const rewards=section("Rewards & achievements",row("First giving",Number(stats.verified_count)>0?"Unlocked":"Locked"),row("Giving streak",months>=3?"Unlocked":"Locked"),e("h3","Progress toward certificates"),bar,e("p",months+" of "+target+" qualifying months"),e("p",months>=target?"Eligible for review; certificate issuance requires approval.":(target-months)+" qualifying months remaining.","muted"));
     const cert=section("Earned certificates",...list(certificates,"No issued certificates yet.",c=>row(c.title,c.revoked_at?"Revoked":date(c.issued_at),...(!c.revoked_at&&adapters.document?["pdf","png"].map(format=>button(format.toUpperCase(),()=>adapters.document({kind:"certificate",title:c.title,name:c.recipient_name,serial:c.id,token:c.id,date:date(c.issued_at),detail:"Authorized by "+c.signer},format))):[]))));
@@ -207,11 +231,11 @@ export function mountPortal(host, api, adapters = {}) {
     if(adapters.membership&&typeof token==="string")requestAnimationFrame(()=>{
       if(!content.isConnected)return;
       const enhanced=e("div");content.append(enhanced);
-      const stop=adapters.membership(enhanced,{live:true,name:person.full_name,id:person.id,role:roles.length?roles.join(", "):"Member",status:person.status,joined:date(person.created_at),goal:target,streak:months,badges:[{label:"First giving",earned:Number(stats.verified_count)>0},{label:"Giving streak",earned:months>=3},{label:"Consistent giver",earned:months>=target}],certificates:certificates.filter(c=>!c.revoked_at).map(c=>({id:c.id,title:c.title,date:date(c.issued_at)})),gifts:gifts.map(g=>({title:g.title,status:g.collected_at?"Collected":"Available"}))},async act=>{
+      const stop=adapters.membership(enhanced,{live:true,name:person.full_name,id:person.login_id,role:roles.length?roles.join(", "):"Member",status:person.status,joined:date(person.created_at),goal:target,streak:months,badges:[{label:"First giving",earned:Number(stats.verified_count)>0},{label:"Giving streak",earned:months>=3},{label:"Consistent giver",earned:months>=target}],certificates:certificates.filter(c=>!c.revoked_at).map(c=>({id:c.id,title:c.title,date:date(c.issued_at)})),gifts:gifts.map(g=>({title:g.title,status:g.collected_at?"Collected":"Available"}))},async act=>{
         if(!adapters.document)return;
         const parts=act.split(":"),format=parts.at(-1);
         if(!["pdf","png"].includes(format))return;
-        if(parts[0]==="membercard")await adapters.document({kind:"member",title:"Membership card",name:person.full_name,serial:person.id,token,date:"Account created "+date(person.created_at)},format);
+        if(parts[0]==="membercard")await adapters.document({kind:"member",title:"Membership card",name:person.full_name,serial:person.login_id,token,date:"Account created "+date(person.created_at)},format);
         else if(parts[0]==="cert"){const c=certificates.find(x=>x.id===parts[1]&&!x.revoked_at);if(c)await adapters.document({kind:"certificate",title:c.title,name:c.recipient_name,serial:c.id,token:c.id,date:date(c.issued_at),detail:"Authorized by "+c.signer},format);}
       },error=>report(error.message,true));
       if(typeof stop==="function"){cleanups.push(stop);[...content.children].slice(1,-1).forEach(n=>n.remove());}
@@ -230,12 +254,24 @@ export function mountPortal(host, api, adapters = {}) {
     }
     return box(pollPanel,section("Notifications",...list(notifications,"No notifications yet.",n=>row(n.title,n.message))),section("Assigned tasks",...list(tasks,"No assigned tasks.",t=>row(t.title,t.done_at?"Completed":"Pending",...(!t.done_at?[button("Mark complete",()=>action("complete_assigned_task",{p_task:t.id},"Task completed."))]:[])))),section("Support requests",...list(support,"No support requests.",s=>row(s.subject,s.response||"Awaiting response"))),...(intake?[form("Contact support",[field("subject","Subject","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{await api.insert("support_requests",{person_id:person.id,subject:value(f,"subject"),message:value(f,"message")});report("Support request submitted.");await render();},"Send request")]:[]));
   }
+  function showCredentials(issued){
+    if(!issued?.id||!issued?.password)throw Error("The account service returned no credentials.");
+    const dialog=e("dialog","","issued-dialog");const secret=e("code",issued.password,"issued-secret");
+    dialog.append(e("span","ACCOUNT ISSUED","eyebrow"),e("h2",issued.id),e("p","Initial password. It is displayed once; share privately and ask the recipient to change it."),secret,button("Close and clear password",()=>{secret.textContent="";dialog.close();dialog.remove();},"primary"));
+    dialog.addEventListener("close",()=>{secret.textContent="";dialog.remove();});document.body.append(dialog);dialog.showModal();
+  }
   async function adminView(){
     if(!admin())throw Error("Membership administrator privileges required.");
-    const [people,apps,events,campaigns,announcements,suggestions]=await Promise.all([all("people",{select:"id,full_name,kind,status"}),all("membership_applications"),all("events"),all("campaigns"),all("announcements"),all("event_suggestions")]);
+    const [people,apps,events,campaigns,announcements,suggestions]=await Promise.all([all("people",{select:"id,login_id,full_name,kind,status"}),all("membership_applications"),all("events"),all("campaigns"),all("announcements"),all("event_suggestions")]);
     const content=box(e("h1","Administration"),section("Membership applications",...list(apps,"No applications yet.",a=>row(a.full_name,a.reason+" · Nonfinancial contribution: "+a.skills+" · "+a.status,...(a.status==="pending"?[confirmAction("Approve membership",()=>action("review_membership",{p_application:a.id,p_approve:true},"Membership approved.")),confirmAction("Reject application",()=>action("review_membership",{p_application:a.id,p_approve:false},"Application rejected."))]:[])))));
+    const issue=form("Issue AMORA credentials",[field("name","Full name","text",{maxLength:150}),field("kind","Account type","text",{options:[opt("member","Member"),opt("guest","Guest")]}),...(can("owner")?[field("role","Privileged role (optional)","text",{required:false,options:[opt("","Ordinary account"),...["admin","treasurer","staff","it"].map(x=>opt(x,x))]})]:[])],async (f,n)=>{
+      const created=await api.issueAccount({action:"create",name:value(f,"name"),kind:value(f,"kind"),role:value(f,"role")||null});
+      showCredentials(created);n.reset();report("Account issued. Hand the credentials to the recipient privately.");
+    },"Generate membership ID & password");
+    content.prepend(issue);
     content.append(section("People",...list(people,"No profiles yet.",p=>{
-      const n=row(p.full_name,p.kind+" · "+p.status);
+      const n=row(p.full_name,(p.login_id||"Unissued")+" · "+p.kind+" · "+p.status);
+      if(can("owner")&&p.id!==person?.id&&p.status==="active"&&p.login_id)n.append(confirmAction("Reset ordinary account password",async()=>{const issued=await api.issueAccount({action:"reset",person:p.id});showCredentials(issued);report("New password issued. Previous sessions revoked.");}));
       if(p.id!==person?.id&&p.status!=="suspended")n.append(confirmAction("Suspend account",()=>action("set_portal_account_status",{p_person:p.id,p_status:"suspended"},"Account suspended.")));
       if(p.status==="suspended")n.append(confirmAction("Activate account",()=>action("set_portal_account_status",{p_person:p.id,p_status:"active"},"Account activated.")));
       if(can("owner")&&p.status==="active"&&p.id!==person?.id)n.append(form("Role management",[field("role","Role","text",{options:["admin","treasurer","staff","it"].map(x=>opt(x,x))}),field("assign","Assign role","text",{options:yesNo})],f=>action("set_portal_role",{p_person:p.id,p_role:value(f,"role"),p_assign:value(f,"assign")==="true"},"Role assignment updated."),"Apply"));
@@ -272,7 +308,7 @@ export function mountPortal(host, api, adapters = {}) {
     if(!can("treasurer"))throw Error("Treasurer privileges required.");
     const [payments,ledger,expenses,people]=await Promise.all([all("payments"),all("ledger"),all("expenses"),all("people",{select:"id,full_name"})]);
     const personName=id=>people.find(p=>p.id===id)?.full_name||id;
-    const review=section("Payment verification",...list(payments.filter(p=>p.status==="pending"),"No pending payments.",p=>row(personName(p.person_id),money(p.amount_tzs)+" · "+p.reference+" · "+p.purpose,button("View private evidence",async()=>{const link=await api.signedUrl("payment-evidence",p.id+"/evidence");const a=e("a","Open verified file link");a.href=link;a.target="_blank";a.rel="noopener noreferrer";status.replaceChildren(a);}),button("Verify transfer",async()=>{if(window.confirm("Have you independently confirmed the actual transfer in the treasurer account?"))await action("verify_payment",{p_id:p.id},"Payment verified.");},"primary"),button("Reject",()=>{const reason=window.prompt("Rejection reason");if(reason?.trim())return action("reject_payment",{p_id:p.id,p_reason:reason.trim()},"Payment rejected.");}))));
+    const review=section("Payment verification",...list(payments.filter(p=>p.status==="pending"),"No pending payments.",p=>row(personName(p.person_id),money(p.amount_tzs)+" · "+p.reference+" · "+p.purpose,button("View private evidence",async()=>{const link=await api.signedUrl("payment-evidence",p.id+"/evidence");const a=e("a","Open verified file link");a.href=link;a.target="_blank";a.rel="noopener noreferrer";status.replaceChildren(a);status.hidden=false;}),button("Verify transfer",async()=>{if(window.confirm("Have you independently confirmed the actual transfer in the treasurer account?"))await action("verify_payment",{p_id:p.id},"Payment verified.");},"primary"),button("Reject",()=>{const reason=window.prompt("Rejection reason");if(reason?.trim())return action("reject_payment",{p_id:p.id,p_reason:reason.trim()},"Payment rejected.");}))));
     const history=section("Financial history",...list(payments,"No payments.",p=>row(personName(p.person_id),money(p.amount_tzs)+" · "+p.status+" · "+p.reference,...(p.status==="verified"?[button("Reverse",()=>{const reason=window.prompt("Reason for the audited reversal");if(reason?.trim()&&window.confirm("Record a financial reversal?"))return action("reverse_verified_payment",{p_id:p.id,p_reason:reason.trim()},"Reversal recorded.");})]:[]))));
     const balance=section("Recorded ledger",e("div",money(sum(ledger)),"money big"),e("p","Ledger total, not a live bank balance.","muted"),...list(ledger,"No ledger entries.",l=>row(l.kind,money(l.amount_tzs)+" · "+date(l.created_at))));
     const exportButton=button("Download ledger CSV",()=>{
@@ -361,7 +397,9 @@ export function mountPortal(host, api, adapters = {}) {
     const version=++sequence;cleanups.forEach(fn=>fn());cleanups=[];drawShell();main.replaceChildren(status,e("p","Loading…","empty"));
     let result;
     try{
-      if(page==="Home")result=await homeView();
+      if(scope&&!user)result=loginView();
+      else if(scope&&user&&!inScope())result=accountView();
+      else if(page==="Home")result=await homeView();
       else if(page==="Gallery")result=await galleryView();
       else if(page==="Sign in"&&!user)result=loginView();
       else if(page==="Account"&&user)result=accountView();
@@ -376,7 +414,7 @@ export function mountPortal(host, api, adapters = {}) {
       else if(page==="Event staff")result=await staffView();
       else result=section("Unavailable",e("p","You are not authorized for this page."));
     }catch(error){result=section("Unable to load",e("p",error?.message||"The request failed."),button("Retry",render));}
-    if(version===sequence)main.replaceChildren(status,result);
+    if(version===sequence){status.hidden=!status.textContent&&!status.children.length;main.replaceChildren(status,result);}
   }
   async function start(){
     try{intake=await api.rpc("intake_is_open",{},false)===true&&!adapters.intakeLocked;}catch{report("The live backend is unavailable. No demonstration data will be shown.",true);}
