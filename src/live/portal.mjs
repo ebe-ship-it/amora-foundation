@@ -155,7 +155,7 @@ export function mountPortal(host, api, adapters = {}) {
     const tabs=allowedTabs(),menu=e("button","⋯","workspace-menu-toggle");menu.type="button";menu.setAttribute("aria-controls","workspace-navigation");
     const syncMenu=()=>{host.classList.toggle("menu-open",menuOpen);menu.setAttribute("aria-expanded",String(menuOpen));menu.setAttribute("aria-label",menuOpen?"Close navigation menu":"Open navigation menu");};
     menu.addEventListener("click",()=>{menuOpen=!menuOpen;syncMenu();});
-    if(tabs.length){if(user)menu.title=labelFor(page);actions.append(menu);}else actions.append(button("Help",()=>openGuide(),"quiet-button help-control"));
+    if(tabs.length){if(user)menu.title=labelFor(page);actions.append(menu);}else actions.append(button("Help",()=>openPageHelp(),"quiet-button help-control"));
     header.replaceChildren(brand,actions);syncMenu();
     nav.id="workspace-navigation";nav.hidden=!tabs.length;
     const label=e("div",scope?scope.label+" workspace":"Explore AMORA","nav-heading");
@@ -216,7 +216,7 @@ export function mountPortal(host, api, adapters = {}) {
     const intro=e("div","","login-intro");
     const mark=e("img");mark.src="/assets/amora-emblem.svg";mark.alt="AMORA emblem";mark.width=78;mark.height=78;
     intro.append(mark,e("span",(scope?.label||"Member")+" portal","eyebrow"),e("h1","A better future starts together."),e("p","For the youth for future."),e("div","PRIVATE WORKSPACE  /  AMORA FOUNDATION","login-caption"));
-    const info=e("div","","login-panel");info.append(e("p","Use the ID and initial password issued by AMORA. No personal email or Google account is needed.","muted"),p,e("p","Forgot your password? Contact the foundation administrator for a secure reset.","login-help"),button("First time here? Read the guide",()=>openGuide(),"guide-launch"),href("Return to foundation","/","back-link"));
+    const info=e("div","","login-panel");info.append(e("p","Use the ID and initial password issued by AMORA. No personal email or Google account is needed.","muted"),p,e("p","Forgot your password? Contact the foundation administrator for a secure reset.","login-help"),button("Need help signing in?",()=>openPageHelp(),"guide-launch"),href("Return to foundation","/","back-link"));
     const layout=e("div","","login-layout");layout.append(intro,info);return layout;
   }
   function accountView(){
@@ -455,15 +455,15 @@ export function mountPortal(host, api, adapters = {}) {
   }
   function showCredentials(issued){
     if(!issued?.id||!issued?.password)throw Error("The account service returned no credentials.");
-    const dialog=e("dialog","","issued-dialog credential-dialog"),statusLine=e("p","","muted");statusLine.setAttribute("role","status");
+    const dialog=e("dialog","","issued-dialog credential-dialog"),statusLine=e("p","","muted");dialog.setAttribute("aria-label","New account credentials");statusLine.setAttribute("role","status");
     const id=String(issued.id);let initial=String(issued.password);
     const inputs=[];
     function valueRow(label,value){
       const wrap=e("div","","credential-row"),name=e("label",label),input=e("input");input.type="text";input.readOnly=true;input.value=value;input.autocomplete="off";input.spellcheck=false;inputs.push(input);
       name.append(input);wrap.append(name,button("Copy "+label.toLowerCase(),()=>copy(value,input),"section-link"));return wrap;
     }
-    async function copy(text,input){try{await navigator.clipboard.writeText(text);statusLine.textContent="Copied. Share privately.";}catch{input?.focus();input?.select();statusLine.textContent="Selected. Use your phone’s Copy action.";}}
-    dialog.append(e("span","ACCOUNT ISSUED","eyebrow"),e("h2","Your new credentials"),e("p","The temporary password appears once. Give it directly to the account holder."),valueRow("ID",id),valueRow("Password",initial),button("Copy both credentials",()=>copy("AMORA ID: "+id+"\\nTemporary password: "+initial,inputs[1]),"primary"),statusLine,button("Done & clear",()=>dialog.close(),"quiet-button"));
+    async function copy(text,input){try{await navigator.clipboard.writeText(text);statusLine.textContent="Copied. Share privately.";}catch{const fallback=e("textarea");fallback.readOnly=true;fallback.value=text;fallback.setAttribute("aria-label","Select credentials to copy");inputs.push(fallback);statusLine.replaceChildren(e("span","Select and copy the credentials below."),fallback);fallback.focus();fallback.select();}}
+    dialog.append(e("span","ACCOUNT ISSUED","eyebrow"),e("h2","Your new credentials"),e("p","The temporary password appears once. Give it directly to the account holder."),valueRow("ID",id),valueRow("Password",initial),button("Copy both credentials",()=>copy("AMORA ID: "+id+"\nTemporary password: "+initial,inputs[1]),"primary"),statusLine,button("Done & clear",()=>dialog.close(),"quiet-button"));
     dialog.addEventListener("close",()=>{for(const input of inputs)input.value="";initial="";issued.password="";dialog.replaceChildren();dialog.remove();},{once:true});document.body.append(dialog);dialog.showModal();
   }
   async function adminView(){
@@ -489,7 +489,7 @@ export function mountPortal(host, api, adapters = {}) {
       const tiles=[shortcut("People","People","Applications, directory & credentials"),shortcut("Events","Events","Drafts, publishing & suggestions"),shortcut("Admin giving","Giving","Campaigns & expense approvals"),shortcut("Communications","Communications","Announcements, support, polls & tasks"),shortcut("Recognition","Recognition","Certificates & gifts"),shortcut("Manage gallery","Gallery","Approved photos & albums")];
       if(can("staff"))tiles.push(shortcut("Event staff","Event check-in","Assigned event tickets"));
       if(can("treasurer"))tiles.push(shortcut("Payment queue","Payment verification","Treasurer queue"));
-      return box(workspaceHeading("Administration","A focused overview of your foundation."),metrics,attention,e("h2","Workspaces"),groupGrid(tiles));
+      return box(workspaceHeading("Administration","Manage your community, one action at a time."),metrics,attention,e("h2","Workspaces"),groupGrid(tiles),e("p","Start in People to issue credentials. Open the three-dot menu to switch workspaces.","inline-hint"));
     }
     const content=box(e("h1","Administration"),section("Membership applications",...list(apps,"No applications yet.",a=>row(a.full_name,a.reason+" · Nonfinancial contribution: "+a.skills+" · "+a.status,...(a.status==="pending"?[confirmAction("Approve & issue member credentials",async()=>{const issued=await api.issueAccount({action:"approve_guest",application:a.id});await render();showCredentials(issued);report("Membership approved. Hand credentials to the member privately.");}),confirmAction("Reject application",()=>action("review_membership",{p_application:a.id,p_approve:false},"Application rejected."))]:[])))));
     const issue=form("Issue AMORA credentials",[field("name","Full name","text",{maxLength:150}),field("kind","Account type","text",{options:[opt("member","Member")]}),...(can("owner")?[field("role","Privileged role (optional)","text",{required:false,options:[opt("","Ordinary account"),...["admin","treasurer","staff","it"].map(x=>opt(x,x))]})]:[])],async (f,n)=>{
@@ -684,6 +684,18 @@ export function mountPortal(host, api, adapters = {}) {
       void (async()=>{for(let i=0;i<jobs.length;i+=4)await Promise.allSettled(jobs.slice(i,i+4).map(run=>run()));})();
     }
     await paint();
+    if(available.length){
+      const album=available[0],pictures=photos.filter(p=>p.album_id===album.id).slice(0,12);
+      const feature=e("section","","gallery-feature"),track=e("div","","amora-coverflow");feature.append(e("span","FEATURED ALBUM","eyebrow"),e("h2",album.title),track);
+      track.tabIndex=0;track.setAttribute("role","region");track.setAttribute("aria-label","Featured album carousel");
+      let activeIndex=0;const count=e("p","","muted");
+      const cards=pictures.map((p,index)=>{const c=button("",async()=>{if(index===activeIndex)await showAlbum(album);else{activeIndex=index;paintFlow();}},"coverflow-photo");const img=e("img");img.alt=p.caption;img.loading="lazy";img.decoding="async";c.append(img,e("span",p.caption));void api.signedUrl("amora-gallery",p.preview_path,false).then(url=>{img.src=url;}).catch(()=>{img.remove();});return c;});
+      function paintFlow(){cards.forEach((c,index)=>{const delta=index-activeIndex;c.dataset.offset=String(Math.max(-3,Math.min(3,delta)));c.hidden=Math.abs(delta)>2;c.tabIndex=delta===0?0:-1;c.setAttribute("aria-current",delta===0?"true":"false");});count.textContent=(activeIndex+1)+" / "+pictures.length;}
+      function move(n){activeIndex=Math.max(0,Math.min(pictures.length-1,activeIndex+n));paintFlow();}
+      track.append(...cards);track.addEventListener("keydown",event=>{if(event.key==="ArrowLeft"||event.key==="ArrowRight"){event.preventDefault();move(event.key==="ArrowLeft"?-1:1);}});
+      let startX=null;track.addEventListener("touchstart",ev=>{startX=ev.changedTouches[0]?.clientX??null;},{passive:true});track.addEventListener("touchend",ev=>{if(startX===null)return;const delta=ev.changedTouches[0].clientX-startX;startX=null;if(Math.abs(delta)>45)move(delta<0?1:-1);},{passive:true});
+      const controls=e("div","","gallery-view-controls");controls.append(button("Previous photo",()=>move(-1)),count,button("Next photo",()=>move(1)),button("Open album",()=>showAlbum(album),"primary"));feature.append(controls);paintFlow();content.insertBefore(feature,filter);
+    }
     if(adapters.gallery&&available.length&&!reducedMotion()){
       const immersive=e("section","","section");immersive.append(e("h2","Immersive gallery"));content.append(immersive);
       const album=available[0],display=[];for(const p of photos.filter(p=>p.album_id===album.id).slice(0,12)){try{display.push({id:p.id,caption:p.caption,src:await api.signedUrl("amora-gallery",p.preview_path,false)});}catch{}}
@@ -732,7 +744,7 @@ export function mountPortal(host, api, adapters = {}) {
   }
   async function start(){
     try{intake=await api.rpc("intake_is_open",{},false)===true&&!adapters.intakeLocked;}catch{report("The live backend is unavailable. No demonstration data will be shown.",true);}
-    if(scope&&api.restore){try{const restored=await api.restore();if(restored)await signedIn(restored);else await render();}catch{report("Session could not be checked. Reconnect and reload to resume.",true);await render();}}else await render();
+    if(scope&&api.restore){try{const restored=await api.restore();if(restored)await signedIn(restored);else{user=null;person=null;roles=[];permitted=[];page="Sign in";await render();}}catch{user=null;person=null;roles=[];permitted=[];page="Sign in";report("Session could not be checked. Reconnect and reload to resume.",true);await render();}}else await render();
     const params=new URLSearchParams(location.search);const kind=params.get("verify"),token=params.get("token");
     if(path!=="verify"&&["member","receipt","certificate"].includes(kind)&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(token||"")){
       history.replaceState(null,"",location.pathname);
