@@ -19,8 +19,32 @@ Deno.serve(async req=>{
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
   if(req.method!=="POST")return reply({message:"Method not allowed"},405);
   const bearer=req.headers.get("authorization")?.match(/^Bearer ([^ ]+)$/i)?.[1];
-  if(!bearer||!base||!anon||!service)return reply({message:"Authentication required"},401);
+  if(!base||!anon||!service)return reply({message:"Backend configuration unavailable"},503);
   let body:any;try{const raw=await req.text();if(raw.length>4096)return reply({message:"Request too large"},413);body=JSON.parse(raw);}catch{return reply({message:"Invalid request"},400);}
+  if(body?.action==="bootstrap"){
+    const code=typeof body.code==="string"?body.code.trim().toLowerCase():"";
+    const id=typeof body.id==="string"?body.id.trim().toUpperCase():"";
+    const name=typeof body.name==="string"?body.name.trim():"";
+    const password=body.password;
+    if(!/^[a-f0-9]{64}$/.test(code)||!/^AMR-[A-Z0-9]{4,20}$/.test(id)||name.length<1||name.length>150||typeof password!=="string"||password.length<14||new TextEncoder().encode(password).length>72)return reply({message:"Enter the activation code, a valid AMORA ID and a private password of at least 14 characters."},400);
+    let uid:string|undefined;
+    try{
+      const claim=await rpc("claim_owner_setup",{p_code:code},service,service);
+      if(!validId(claim))return reply({message:"Activation code is invalid, expired or already used."},403);
+      const created=await call("/auth/v1/admin/users",service,service,"POST",{email:id.toLowerCase()+"@accounts.amora.invalid",password,email_confirm:true,app_metadata:{amora_issued:true}});
+      uid=created?.id??created?.user?.id;
+      if(!validId(uid))throw Error("Auth creation failed");
+      await rpc("complete_owner_setup",{p_claim:claim,p_user:uid,p_login:id,p_name:name},service,service);
+      return reply({created:true,id});
+    }catch{
+      if(uid&&validId(uid)){
+        // Do not delete an account after a potentially successful profile commit.
+        try{const profile=await call("/rest/v1/people?select=id&auth_id=eq."+uid,service,service);if(Array.isArray(profile)&&!profile.length)await call("/auth/v1/admin/users/"+uid,service,service,"DELETE");}catch{}
+      }
+      return reply({message:"Owner setup could not be confirmed. Try signing in with your chosen ID; if no account was created, generate a fresh activation code."},409);
+    }
+  }
+  if(!bearer)return reply({message:"Authentication required"},401);
   let actor:any,owner=false;
   try{
     actor=await call("/auth/v1/user",anon,bearer);
