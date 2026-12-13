@@ -172,7 +172,7 @@ export function mountPortal(host, api, adapters = {}) {
     const brand=href("","/","amora-brand"),emblem=e("img");emblem.src="/assets/amora-emblem.svg";emblem.alt="";emblem.width=42;emblem.height=42;
     const words=e("span","","brand-words");words.append(e("strong","AMORA."),e("small","FOUNDATION"));brand.append(emblem,words);
     const actions=e("div","","live-actions");
-    const theme=button(document.documentElement.dataset.theme==="dark"?"Light":"Dark",()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==="dark"?"light":"dark";try{localStorage.setItem("amora-appearance",document.documentElement.dataset.theme);}catch{}drawShell();},"theme-control");theme.setAttribute("aria-label","Toggle light and dark appearance");actions.append(theme);
+    const theme=button(document.documentElement.dataset.theme==="dark"?"Light":"Dark",()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==="dark"?"light":"dark";try{localStorage.setItem("amora-appearance",document.documentElement.dataset.theme);}catch{}drawShell();},"theme-control");theme.setAttribute("aria-label","Toggle light and dark appearance");theme.setAttribute("aria-pressed",String(document.documentElement.dataset.theme==="dark"));theme.classList.add("pack-theme-toggle");actions.append(theme);
     if(!user&&!scope)actions.append(href("Events","/events","public-header-link"),href("Gallery","/gallery","public-header-link"));
     const tabs=visibleTabs(),menu=e("button","⋯","workspace-menu-toggle");menu.type="button";menu.setAttribute("aria-controls","workspace-navigation");
     const syncMenu=()=>{host.classList.toggle("menu-open",menuOpen);menu.setAttribute("aria-expanded",String(menuOpen));menu.setAttribute("aria-label",menuOpen?"Close navigation menu":"Open navigation menu");};
@@ -532,7 +532,7 @@ export function mountPortal(host, api, adapters = {}) {
       n.reset();await render();showCredentials(created);report("Account issued. Hand the credentials to the recipient privately.");
     },"Generate membership ID & password");
     const choices=e("fieldset","","role-choices");choices.append(e("legend","Additional duties"),e("p","Every account is a member. Select any additional duties for this person.","muted"));
-    for(const [id,label] of assignable){const l=e("label","","role-choice"),input=e("input");input.type="checkbox";input.name="roles";input.value=id;l.append(input,e("span",label));choices.append(l);}
+    for(const [id,label] of assignable){const l=e("label","","role-choice"),input=e("input");input.type="checkbox";input.name="roles";input.value=id;const check=e("span","","pack-checkmark");check.setAttribute("aria-hidden","true");l.append(input,check,e("span",label));choices.append(l);}
     issue.insertBefore(choices,issue.lastElementChild||issue.children[issue.children.length-1]);content.append(issue);
     content.append(section("People",...list(people,"No profiles yet.",p=>{
       const assigned=roleMap.get(p.id)||[];
