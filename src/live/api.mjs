@@ -13,7 +13,12 @@ export function makeApi(config, fetcher = fetch) {
       options.headers["Content-Type"] = contentType;
       options.body = contentType === "application/json" ? JSON.stringify(body) : body;
     }
-    const response = await fetcher(base + path, options);
+    // A bounded request prevents indefinite loading when a mobile connection stalls.
+    const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),20000);
+    let response;
+    try{response=await fetcher(base + path,{...options,signal:controller.signal});}
+    catch(error){if(controller.signal.aborted)throw new Error("The connection timed out. Check your internet and try again.");throw error;}
+    finally{clearTimeout(timeout);}
     let result = null;
     if (response.status !== 204 && response.headers.get("content-type")?.includes("json")) result = await response.json();
     if (!response.ok) {
