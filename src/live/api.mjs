@@ -56,6 +56,7 @@ export function makeApi(config, fetcher = fetch) {
     return auth("user",undefined,"GET");
   }
   const issueAccount = (body) => request("/functions/v1/issued-accounts",{method:"POST",body});
+  async function guestRequest(data){const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),30000);try{const r=await fetcher(base+"/functions/v1/guest-intake",{method:"POST",headers:{apikey:key},body:data,signal:controller.signal,credentials:"omit",cache:"no-store"});const result=await r.json();if(!r.ok)throw Error(result.message||"Guest request failed.");return result;}finally{clearTimeout(timeout);}}
   async function changePassword(id,current,password){
     if(typeof password!=="string"||password.length<12||new TextEncoder().encode(password).length>72)throw Error("Choose a password of at least 12 characters and at most 72 UTF-8 bytes.");
     if(!current||current===password)throw Error("Enter your current password and a different new password.");
@@ -88,5 +89,5 @@ export function makeApi(config, fetcher = fetch) {
     if(u.origin!==base||!u.pathname.startsWith("/storage/v1/object/sign/")) throw new Error("Invalid file link.");
     return u.href;
   }
-  return {rpc,rows,insert,patch,remove,removeObjects,login,issueAccount,changePassword,signOut,enroll,mfaVerify,upload,signedUrl,clearSession:()=>{token="";}};
+  return {rpc,rows,insert,patch,remove,removeObjects,login,issueAccount,guestRequest,changePassword,signOut,enroll,mfaVerify,upload,signedUrl,clearSession:()=>{token="";}};
 }
