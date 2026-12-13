@@ -4,7 +4,7 @@ export function mountPortal(host, api, adapters = {}) {
   const path=location.pathname.replace(/\/+$/,"").split("/")[1]||"";
   const route=path==="member"?"members":Object.hasOwn(routes,path)?path:"";
   const scope=route?routes[route]:null;
-  let user=null, person=null, roles=[], permitted=[], intake=false, page=scope?"Sign in":path==="gallery"?"Gallery":path==="verify"?"Verify":"Home", sequence=0, busy=false;
+  let user=null, person=null, roles=[], permitted=[], intake=false, page=scope?"Sign in":path==="gallery"?"Gallery":path==="verify"?"Verify":path==="setup"?"Setup":"Home", sequence=0, busy=false;
   let cleanups=[];
   const e=(tag,text="",cls="")=>{const n=document.createElement(tag);n.textContent=String(text??"");if(cls)n.className=cls;return n;};
   const box=(...children)=>{const n=e("div","","stack");n.append(...children);return n;};
@@ -146,7 +146,7 @@ export function mountPortal(host, api, adapters = {}) {
       const item=e("article","","event-slide");item.append(e("span","AMORA EVENT","eyebrow"),e("h3",ev.name),e("p",ev.description||"Details to be announced."),e("p",date(ev.starts_at)+" · "+(ev.venue||"Venue pending")),e("strong",ev.price_tzs===0?"Free":money(ev.price_tzs)));
       if(active()&&intake)item.append(button(ev.price_tzs===0?"Register":"Contribute",()=>ev.price_tzs===0?action("register_free_event",{p_event:ev.id},"Ticket created. Open Tickets to save it."):go("Giving"),"primary"));else if(!user)item.append(href("Member access","/member","portal-link"));return item;
     });
-    const suggest=e("article","","event-slide suggestion-slide");suggest.append(e("span","YOUR IDEAS MATTER","eyebrow"),e("h3",events.length?"Suggest the next event":"The next chapter starts with you."),e("p",events.length?"Help shape the foundation's next gathering.":"No events have been published yet. Check back for new gatherings."),user?button("Suggest an event",()=>{if(!intake)return report("Suggestions are currently closed.");document.querySelector(".event-suggestion")?.scrollIntoView({behavior:"smooth"});},"primary"):href("Member access","/member","portal-link"));items.push(suggest);
+    const suggest=e("article","","event-slide suggestion-slide");suggest.append(e("span","YOUR IDEAS MATTER","eyebrow"),e("h3",events.length?"Suggest the next event":"The next chapter starts with you."),e("p",events.length?"Help shape the foundation's next gathering.":"No events have been published yet. Check back for new gatherings."),user?button("Suggest an event",()=>{if(!intake)return report("Suggestions are currently closed.");[...document.querySelectorAll("form")].find(f=>f.querySelector("h2")?.textContent==="Suggest an event")?.scrollIntoView({behavior:"smooth"});},"primary"):href("Member access","/member","portal-link"));items.push(suggest);
     rail.append(...items);const controls=e("div","","event-controls");controls.append(button("←",()=>rail.scrollBy({left:-rail.clientWidth*.75,behavior:"smooth"})),button("→",()=>rail.scrollBy({left:rail.clientWidth*.75,behavior:"smooth"})));block.append(rail,controls);return block;
   }
   async function homeView(){
@@ -386,6 +386,17 @@ export function mountPortal(host, api, adapters = {}) {
     }
     return content;
   }
+  function setupView(){
+    const content=box(e("h1","Activate foundation ownership"),e("p","This is a one-time setup for the authorized AMORA foundation owner. Use the private activation code issued for this project. Choose your own credentials; no personal email is needed.","muted"));
+    content.append(form("Create the first owner account",[field("code","One-time activation code","password",{maxLength:64,autocomplete:"off"}),field("id","Choose an AMORA ID","text",{value:"AMR-OWNER",maxLength:24,autocomplete:"username"}),field("name","Your name","text",{maxLength:150}),field("password","Private password (14 or more characters)","password",{maxLength:72,autocomplete:"new-password"}),field("confirm","Repeat private password","password",{maxLength:72,autocomplete:"new-password"})],async(f,n)=>{
+      const pwd=String(f.get("password")||"");if(pwd!==String(f.get("confirm")||""))throw Error("The passwords do not match.");
+      const id=value(f,"id").toUpperCase();if(!/^AMR-[A-Z0-9]{4,20}$/.test(id))throw Error("Use AMR- followed by 4 to 20 letters or digits.");
+      const result=await api.issueAccount({action:"bootstrap",code:value(f,"code"),id,name:value(f,"name"),password:pwd});
+      if(result?.created!==true)throw Error("Owner activation was not confirmed.");
+      n.reset();content.replaceChildren(e("h1","Owner account created"),e("p","Your ID is "+id+". Sign in to the admin workspace and set up your authenticator before managing accounts."),href("Open administration","/admin","portal-link"));
+    },"Activate owner"));
+    return content;
+  }
   function verificationView(){
     const params=new URLSearchParams(location.search);
     const type=params.get("verify"),token=params.get("token")||"";
@@ -445,6 +456,7 @@ export function mountPortal(host, api, adapters = {}) {
       else if(page==="Home")result=await homeView();
       else if(page==="Gallery")result=await galleryView();
       else if(page==="Verify")result=verificationView();
+      else if(page==="Setup"&&!user)result=setupView();
       else if(page==="Sign in"&&!user)result=loginView();
       else if(page==="Account"&&user)result=accountView();
       else if(!active())result=section("Account unavailable",e("p","Sign in with an active profile to continue."));
