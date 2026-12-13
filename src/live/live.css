@@ -513,3 +513,58 @@ html[data-theme=dark]{--amora-paper:#14191f;--amora-card:#202730;--amora-ink:#f5
  #app.login-mode #content{justify-content:flex-start;padding:8px 12px}
 }
 @media(max-height:460px) and (min-width:700px){#app.login-mode #content{justify-content:flex-start;padding:8px 16px}#app.login-mode .login-intro,#app.login-mode .login-panel{padding:14px}#app.login-mode .login-intro h1{font-size:30px!important}}
+
+
+/* Operational workspace polish — a unified type system and distinct duty accents. */
+#app{font-family:"Inter", "Segoe UI", Roboto, Arial, sans-serif;font-size:15px;line-height:1.55}
+#app h1,#app h2,#app h3,#app button,#app input,#app select,#app textarea{font-family:inherit}
+#app.workspace-layout{--duty:#287858;--duty-soft:#e0f0e7;--duty-ink:#fff}
+#app[data-workspace=admin]{--duty:#465e93;--duty-soft:#e4e9f5}
+#app[data-workspace=treasury]{--duty:#977026;--duty-soft:#f6edda}
+#app[data-workspace=staff]{--duty:#9b4937;--duty-soft:#f5e7e1}
+#app[data-workspace=it]{--duty:#63559c;--duty-soft:#eeeaf8}
+html[data-theme=dark] #app.workspace-layout{--duty:#24774e;--duty-soft:#20382d}
+html[data-theme=dark] #app[data-workspace=admin]{--duty:#425f9c;--duty-soft:#27344d}
+html[data-theme=dark] #app[data-workspace=treasury]{--duty:#886527;--duty-soft:#40351f}
+html[data-theme=dark] #app[data-workspace=staff]{--duty:#a34e3b;--duty-soft:#49302c}
+html[data-theme=dark] #app[data-workspace=it]{--duty:#6954a2;--duty-soft:#332d49}
+#app.workspace-layout .workspace-heading h1{font-family:inherit;font-weight:760;letter-spacing:-.045em;font-size:clamp(30px,5vw,49px)}
+#app.workspace-layout .workspace-heading:after{background:var(--duty);width:48px}
+#app.workspace-layout .primary,#app.workspace-layout .live-nav .nav-item[aria-current=page]{background:var(--duty)!important;color:#fff!important}
+#app.workspace-layout .workspace-tile-top{color:var(--amora-ink)}
+#app.workspace-layout .metric-tile{border-top:3px solid var(--duty)}
+#app.workspace-layout .live-header{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;padding:10px 16px!important;min-height:60px!important}
+#app.workspace-layout .live-header .live-actions{display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:6px!important;min-width:0}
+#app.workspace-layout .role-switcher{max-width:155px;min-width:0;height:40px}
+#app.workspace-layout .theme-control{min-height:40px;min-width:40px;padding:7px 10px}
+#app.workspace-layout .workspace-menu-toggle{width:40px;height:40px;min-width:40px}
+#app.workspace-layout .amora-brand{flex-shrink:0}
+#app .payment-guide{padding:clamp(16px,3vw,28px);background:var(--amora-card);border:1px solid var(--amora-line);border-radius:18px;display:grid;gap:14px}
+#app .payment-guide h2{font-size:24px;letter-spacing:-.04em;margin:0}
+#app .payment-destination{padding:18px;border-radius:14px;background:var(--duty-soft);display:grid;gap:8px;justify-items:start}
+#app .payment-destination strong{font-size:clamp(27px,6vw,38px);font-variant-numeric:tabular-nums;letter-spacing:.03em;overflow-wrap:anywhere}
+#app .payment-destination p{margin:0;font-size:13px}
+#app .payment-instructions{font-size:14px;margin:0;line-height:1.65}
+#app .payment-guide .live-form{padding:0!important;border:0;box-shadow:none;background:transparent;gap:12px;margin:0}
+#app .payment-guide input[type=file]{border:2px dashed var(--amora-line);padding:15px 10px;min-height:64px;width:100%}
+#app .payment-guide button:disabled{opacity:.55;cursor:not-allowed}
+#app .payment-evidence-dialog img{width:100%;max-height:55dvh;object-fit:contain;border-radius:10px}
+#app .scanner-stage{display:grid;gap:12px;background:var(--amora-card);border:1px solid var(--amora-line);border-radius:18px;padding:16px}
+#app .scanner-frame{position:relative;isolation:isolate;min-height:220px;aspect-ratio:4/3;max-height:440px;background:#152131;color:#d7dfec;border-radius:14px;overflow:hidden;display:grid;place-content:center;justify-items:center;gap:10px}
+#app .scanner-frame:after{content:"";position:absolute;inset:18%;border:2px solid #f3d7b7;border-radius:18px;pointer-events:none;z-index:2}
+#app .scanner-frame video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
+#app .scanner-stage input[type=file]{width:100%;padding:10px;border:1px dashed var(--amora-line)}
+#app .workspace-layout .card.section,#app.workspace-layout .card.section{border-radius:16px}
+@media(max-width:620px){
+ #app.workspace-layout .live-header{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:8px!important;padding:10px 12px!important}
+ #app.workspace-layout .live-header .live-actions{display:grid!important;grid-template-columns:minmax(0,1fr) 40px 40px;gap:5px!important}
+ #app.workspace-layout .role-switcher{width:100%;max-width:110px;font-size:11px;padding:6px 3px;min-height:40px}
+ #app.workspace-layout .theme-control{font-size:0!important;width:40px;padding:4px!important;justify-content:center}
+ #app.workspace-layout .theme-control:before{margin:0!important}
+ #app.workspace-layout .amora-brand img{width:29px;height:29px}
+ #app.workspace-layout .brand-words strong{font-size:16px}
+ #app.workspace-layout .brand-words small{font-size:6px;letter-spacing:.09em}
+ #app.workspace-layout #content{padding:18px 14px 30px}
+ #app .scanner-frame{min-height:190px}
+}
+@media(max-width:340px){#app.workspace-layout .live-header{grid-template-columns:1fr}#app.workspace-layout .live-header .live-actions{grid-template-columns:minmax(0,1fr) 40px 40px;justify-self:stretch}#app.workspace-layout .role-switcher{max-width:none}}
