@@ -78,10 +78,24 @@ Deno.serve(async req=>{
     owner=await rpc("has_role",{wanted:"owner"},anon,bearer)===true;
     if(!owner&&await rpc("has_role",{wanted:"admin"},anon,bearer)!==true)return reply({message:"Administrator with MFA required"},403);
   }catch{return reply({message:"Administrator with MFA required"},403);}
+  if(body?.action==="approve_guest"){
+    if(!validId(body.application))return reply({message:"Valid application required"},400);
+    const id="AMR-"+randomHex(6).toUpperCase(),initial=password();let uid:string|undefined;
+    try{
+      const created=await call("/auth/v1/admin/users",service,service,"POST",{email:id.toLowerCase()+"@accounts.amora.invalid",password:initial,email_confirm:true,app_metadata:{amora_issued:true}});
+      uid=created?.id??created?.user?.id;
+      if(!validId(uid))throw Error("Auth creation failed");
+      await rpc("approve_guest_issued",{p_actor:actor.id,p_application:body.application,p_user:uid,p_login:id},service,service);
+      return reply({id,password:initial});
+    }catch{
+      if(uid&&validId(uid))try{const profiles=await call("/rest/v1/people?select=id&auth_id=eq."+uid,service,service);if(Array.isArray(profiles)&&!profiles.length)await call("/auth/v1/admin/users/"+uid,service,service,"DELETE");}catch{}
+      return reply({message:"Approval not confirmed. Check the application status before retrying."},409);
+    }
+  }
   if(body?.action==="create"){
     const name=typeof body.name==="string"?body.name.trim():"";
     const kind=body.kind,role=body.role||null;
-    if(name.length<1||name.length>150||!["member","guest"].includes(kind)||(role!==null&&(!owner||kind!=="member"||!["admin","treasurer","staff","it"].includes(role))))return reply({message:"Invalid account or insufficient permission"},400);
+    if(name.length<1||name.length>150||kind!=="member"||(role!==null&&(!owner||kind!=="member"||!["admin","treasurer","staff","it"].includes(role))))return reply({message:"Invalid account or insufficient permission"},400);
     const id="AMR-"+randomHex(6).toUpperCase(),initial=password();
     let uid:string|undefined;
     try{
