@@ -450,3 +450,27 @@ html[data-theme=dark]{--amora-paper:#14191f;--amora-card:#202730;--amora-ink:#f5
 @media(max-width:720px){#app .motion-hero{grid-template-columns:1fr;min-height:0;padding:30px 20px;gap:25px}#app .motion-hero h1{font-size:clamp(47px,13vw,74px)}#app .motion-stage{min-height:0;aspect-ratio:1.12}#app .hero-art-frame{width:82%}#app .orbit-dot{width:28px}#app .orbit-dot span{font-size:8px;top:calc(100% + 5px)}#app .motion-stage .art-kicker,#app .motion-stage .hero-index{font-size:8px}#app .purpose-ribbon{justify-content:flex-start;font-size:10px;gap:9px 12px}#app .public-invitation{grid-template-columns:1fr;align-items:start}#app .public-invitation .portal-link{justify-self:start}#app .mission-pillar{min-height:0}}
 @media(max-width:360px){#app .motion-hero{padding:24px 17px}#app .motion-hero h1{font-size:43px}#app .motion-stage{aspect-ratio:1}#app .orbit-dot span{font-size:7px}#app .pack-motion.feature-art iframe{width:82px;height:82px;flex-basis:82px}}
 @media(prefers-reduced-motion:reduce){#app .motion-hero *,#app .pack-revealed,#app .pack-revealed *,#app .motion-stage:before,#app .motion-stage:after,#app .amora-interactive{animation:none!important;transition:none!important;transform:none!important}}
+
+
+/* Navigation repair: one authoritative open/closed state, a scrollable overlay on phones,
+   persistent desktop workspace sidebar, no bottom bar collision. */
+#app .workspace-menu-toggle{position:relative;z-index:41;touch-action:manipulation;flex-shrink:0}
+#app .workspace-menu-toggle[aria-expanded=true]{background:var(--amora-blue);color:var(--amora-card)}
+#app.workspace-layout .live-header,#app.public-mode .live-header{z-index:41}
+#app .live-nav .nav-item[aria-current="page"]{background:var(--amora-blue);color:var(--amora-card);border-radius:10px}
+#app .live-nav .nav-item[aria-current="page"] svg{color:inherit;stroke:currentColor}
+#app .live-nav .public-portal-menu{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;padding:10px 0;border-top:1px solid var(--amora-line)}
+#app .public-portal-menu>.eyebrow{grid-column:1/-1}
+#app .public-portal-menu a{min-width:0;padding:12px;border:1px solid var(--amora-line);border-radius:10px;color:var(--amora-ink);font-size:13px;overflow-wrap:anywhere}
+@media(max-width:899px){
+ #app.workspace-layout .live-nav[data-menu-open="true"]:not([hidden]),#app.public-mode .live-nav[data-menu-open="true"]:not([hidden]){
+ position:fixed!important;top:var(--menu-top,64px)!important;bottom:auto!important;left:8px!important;right:8px!important;width:auto!important;max-width:none!important;height:auto!important;max-height:calc(100dvh - var(--menu-top,64px) - 12px)!important;margin:0!important;min-height:0!important;overflow:auto!important;overscroll-behavior:contain;z-index:40!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;align-items:stretch;justify-content:stretch!important;gap:6px!important;padding:12px!important;background:var(--amora-card);border:1px solid var(--amora-line);border-radius:0 0 18px 18px;box-shadow:0 16px 40px #0004;
+ }
+ #app.workspace-layout .live-nav[data-menu-open="false"],#app.public-mode .live-nav[data-menu-open="false"]{display:none!important}
+ #app .live-nav[data-menu-open="true"] .nav-item{min-width:0;min-height:44px;flex:none!important;align-items:center;white-space:normal}
+ #app .live-nav[data-menu-open="true"] .portal-switch{display:flex!important}
+}
+@media(min-width:900px){
+ #app.public-mode .live-nav[data-menu-open="true"]:not([hidden]){position:absolute!important;right:clamp(12px,3vw,48px)!important;top:var(--menu-top,64px)!important;left:auto!important;z-index:40;display:grid!important;width:min(460px,92vw)!important;max-height:calc(100dvh - var(--menu-top,64px) - 12px);overflow:auto;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--amora-card);border:1px solid var(--amora-line);border-radius:16px;box-shadow:0 16px 40px #0003}
+}
+@media(max-width:360px){#app .live-nav .nav-item{font-size:12px!important;padding:9px!important}}
