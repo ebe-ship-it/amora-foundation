@@ -12,7 +12,7 @@ export function mountLiveLaunch(host: HTMLElement) {
       for (const registration of registrations) if (registration.scope === new URL('./',location.href).href && registration.active?.scriptURL === new URL('./sw.js',location.href).href) await registration.unregister();
     }).catch(() => {});
     if ('caches' in window) void caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('amora-demo-shell-')).map(key=>caches.delete(key)))).catch(()=>{});
-    mountPortal(host, api, {qr:qrCanvas, document:documentDownload, events:mountLiveEvents, membership:mountLiveMembership, gallery:mountLiveGallery});
+    mountPortal(host, api, {qr:qrCanvas, document:documentDownload, events:mountLiveEvents, membership:mountLiveMembership, gallery:mountLiveGallery, intakeLocked:true});
   } catch {
     host.textContent = 'AMORA could not connect to its configured production backend.';
   }
