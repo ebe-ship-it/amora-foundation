@@ -69,13 +69,18 @@ export function makeApi(config, fetcher = fetch) {
     return auth("user",undefined,"GET");
   }
   const encodePath = path => path.split("/").map(encodeURIComponent).join("/");
+  const remove = (table,id) => { if(!uuid(id))throw Error("Invalid record identifier.");return request("/rest/v1/"+table+"?id=eq."+id,{method:"DELETE",headers:{Prefer:"return=representation"}}); };
+  const removeObjects = (bucket,paths) => request("/storage/v1/object/"+bucket,{method:"DELETE",body:{prefixes:paths}});
+  const recover = email => auth("recover",{email},"POST",false);
+  async function recoverCode(email,code,password){const data=await auth("verify",{email,token:code,type:"recovery"},"POST",false);acceptSession(data);try{await auth("user",{password},"PUT");}finally{await signOut();}}
   const upload = (bucket,path,file) => request("/storage/v1/object/"+bucket+"/"+encodePath(path),{method:"POST",body:file,contentType:file.type,headers:{"x-upsert":"false"}});
   async function signedUrl(bucket,path,authenticated=true) {
     const r=await request("/storage/v1/object/sign/"+bucket+"/"+encodePath(path),{method:"POST",body:{expiresIn:120},authenticated});
     if(typeof r?.signedURL!=="string") throw new Error("File access was denied.");
-    const u=new URL(r.signedURL.startsWith("/object/")?"/storage/v1"+r.signedURL:r.signedURL,base);
+    const raw=r.signedURL;
+    const u=new URL(raw.startsWith("/object/")?"/storage/v1"+raw:raw.startsWith("object/")?"/storage/v1/"+raw:raw,base+"/");
     if(u.origin!==base||!u.pathname.startsWith("/storage/v1/object/sign/")) throw new Error("Invalid file link.");
     return u.href;
   }
-  return {rpc,rows,insert,patch,login,sendCode,verifyCode,signOut,enroll,mfaVerify,upload,signedUrl,clearSession:()=>{token="";}};
+  return {rpc,rows,insert,patch,remove,removeObjects,recover,recoverCode,login,sendCode,verifyCode,signOut,enroll,mfaVerify,upload,signedUrl,clearSession:()=>{token="";}};
 }
