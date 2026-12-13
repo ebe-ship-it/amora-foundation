@@ -41,6 +41,6 @@ export default defineConfig(({mode}) => {
   return {
     base: './',
     plugins: [localWovenRuntime, tailwindcss()],
-    build: { manifest: true, rollupOptions: { input: mode === 'live' ? { index: entries.index } : entries } },
+    build: { manifest: true, rollupOptions: { input: entries } },
   };
 });
