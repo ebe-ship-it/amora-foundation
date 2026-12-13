@@ -64,3 +64,47 @@
 }
 .legacy-bridge [slot="label"] { display:inline-flex; gap:5px; align-items:center; }
 .join-card .legacy-bridge { margin-top:14px; }
+
+/* Responsive containment for the portal, including transformed card faces.
+   Keep document scrolling available: contain motion only inside its own stage. */
+html, body, #app { min-inline-size:0; inline-size:100%; max-inline-size:100%; }
+#app, #content, #phase2, .member-experience, .member-experience > section { min-inline-size:0; }
+.wrap { inline-size:100%; min-inline-size:0; }
+.member-experience { grid-template-columns:minmax(0,1fr); }
+.member-card-stage { overflow:clip; overflow-clip-margin: 4px; padding:4px; }
+.member-card-drag { max-inline-size:100%; }
+.member-card-faces { width:100%; min-width:0; }
+.member-card-faces .row > * { min-width:0; overflow-wrap:anywhere; }
+.member-card-faces svg { flex-shrink:0; }
+.member-document-actions { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+.member-document-actions button { display:inline-flex; align-items:center; gap:5px; }
+.woven-experience .row { flex-wrap:wrap; }
+.woven-experience .woven-frame { margin-top:12px; width:100%; }
+@media(max-width:1079px) {
+  html[data-theme='dark'] #app { padding-inline-start:0; }
+}
+@media(max-width:1020px) {
+  .app-header { width:100%; max-width:100%; min-width:0; gap:8px; }
+  .app-navigation { flex:1 1 0; min-width:0; gap:0; }
+  .app-header .brand { font-size:clamp(16px,5vw,24px); gap:6px; min-width:0; white-space:normal; }
+  .app-header .brand .icon { width:28px; height:28px; }
+  .app-header .brand small { font-size:9px; letter-spacing:0; }
+  .actions { flex:0 0 auto; gap:4px; }
+  .actions button { width:40px; height:40px; }
+  .demo { flex-wrap:wrap; }
+  .demo > * { min-width:0; max-width:100%; }
+  .mobile { padding-bottom:calc(6px + env(safe-area-inset-bottom)); }
+  .mobile button { flex:1 1 0; min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+}
+@media(max-width:430px) {
+  .wrap { padding-inline:clamp(12px,4vw,16px); }
+  .app-header { padding-inline:12px; }
+  .app-header .brand .icon { width:24px; height:24px; }
+  .actions button { width:36px; height:36px; }
+  .switch { font-size:13px; }
+  .member-card-front,.member-card-back { padding:18px; }
+  .member-card-actions button,.member-document-actions button { max-width:100%; white-space:normal; }
+  .member-experience .line { flex-wrap:wrap; }
+  .member-document-actions { justify-content:flex-start; }
+  .member-card-faces h2 { overflow-wrap:anywhere; }
+}
