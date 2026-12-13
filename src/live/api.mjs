@@ -3,19 +3,32 @@ export function makeApi(config, fetcher = fetch) {
   const base = config.url?.replace(/\/$/, "");
   const key = config.key;
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base || "") || typeof key !== "string" || !key.startsWith("sb_publishable_")) throw new Error("Missing public Supabase configuration.");
-  let token = "";
-  const sessionKey="amora.session.v2:"+base;
-  function clearSession(){token="";try{sessionStorage.removeItem(sessionKey);}catch{}}
-  function remember(){try{if(token)sessionStorage.setItem(sessionKey,token);}catch{}}
+  let token="",refreshToken="",expiresAt=0,startedAt=0,refreshing=null;
+  const sessionKey="amora.session.v3:"+base;
+  const maxAge=12*60*60*1000;
+  function clearSession(){token="";refreshToken="";expiresAt=0;startedAt=0;try{sessionStorage.removeItem(sessionKey);}catch{}}
+  function remember(){try{if(token)sessionStorage.setItem(sessionKey,JSON.stringify({token,refreshToken,expiresAt,startedAt}));}catch{}}
+  async function refreshIfNeeded(){
+    if(!token)return;
+    if(startedAt&&Date.now()-startedAt>=maxAge){clearSession();throw Object.assign(Error("Session expired. Sign in again."),{status:401});}
+    if(!refreshToken||Date.now()+60000<expiresAt)return;
+    if(!refreshing)refreshing=(async()=>{try{
+      const current=refreshToken,session=await auth("token?grant_type=refresh_token",{refresh_token:current},"POST",false);
+      if(refreshToken!==current)throw Error("Session changed.");
+      acceptSession(session);
+    }catch(error){if(error.status===400||error.status===401||error.status===403)clearSession();throw error;}finally{refreshing=null;}})();
+    await refreshing;
+  }
   async function restore(){
-    try{token=sessionStorage.getItem(sessionKey)||"";}catch{return null;}
-    if(!token||token.split(".").length!==3){clearSession();return null;}
-    try{const user=await auth("user",undefined,"GET");if(!user?.id||await rpc("portal_session_is_valid")!==true){clearSession();return null;}return user;}
-    catch(error){if(error.status===401||error.status===403){clearSession();return null;}throw error;}
+    try{const saved=JSON.parse(sessionStorage.getItem(sessionKey)||"null");if(!saved||typeof saved.token!=="string")return null;({token,refreshToken="",expiresAt=0,startedAt=0}=saved);}catch{clearSession();return null;}
+    if(!token||token.split(".").length!==3||!startedAt||Date.now()-startedAt>=maxAge){clearSession();return null;}
+    try{await refreshIfNeeded();const user=await auth("user",undefined,"GET");if(!user?.id||await rpc("portal_session_is_valid")!==true){clearSession();return null;}return user;}
+    catch(error){if(error.status===400||error.status===401||error.status===403){clearSession();return null;}throw error;}
   }
   const uuid = value => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
   async function request(path, {method = "GET", body, authenticated = true, contentType = "application/json", headers = {}} = {}) {
     if (!/^\/(?:auth|rest|storage|functions)\/v1\//.test(path)) throw new Error("Invalid backend route.");
+    if(authenticated&&token)await refreshIfNeeded();
     const options = {method, cache:"no-store", credentials:"omit", redirect:"error", headers:{apikey:key, Accept:"application/json", ...headers}};
     if (authenticated && token) options.headers.Authorization = "Bearer " + token;
     if (body !== undefined) {
@@ -54,13 +67,13 @@ export function makeApi(config, fetcher = fetch) {
   };
   function acceptSession(session) {
     if(typeof session?.access_token !== "string" || session.access_token.split(".").length!==3) throw new Error("No valid sign-in session was returned.");
-    token = session.access_token;remember();
+    token=session.access_token;refreshToken=typeof session.refresh_token==="string"?session.refresh_token:"";expiresAt=Number.isFinite(Number(session.expires_at))&&Number(session.expires_at)>0?Number(session.expires_at)*1000:Date.now()+Math.max(60,Number(session.expires_in)||3600)*1000;startedAt=startedAt||Date.now();remember();
   }
   async function login(id,password) {
     const loginId=String(id).trim().toUpperCase();
     if(!/^AMR-[A-Z0-9]{4,20}$/.test(loginId))throw new Error("Enter a valid AMORA ID.");
     const data=await request("/functions/v1/issued-accounts",{method:"POST",body:{action:"login",id:loginId,password},authenticated:false});
-    acceptSession(data);
+    clearSession();acceptSession(data);
     return auth("user",undefined,"GET");
   }
   const issueAccount = (body) => request("/functions/v1/issued-accounts",{method:"POST",body});
