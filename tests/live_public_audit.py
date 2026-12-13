@@ -67,6 +67,7 @@ async def audit():
                         assert await page.locator("html").get_attribute("data-theme") == theme, "Theme mismatch"
                         assert not errors, " / ".join(errors)
                         if route == "/":
+                            await page.locator(".event-editorial").wait_for(timeout=10000)
                             toggle = page.get_by_role("button", name="Open navigation menu")
                             await toggle.click()
                             assert await page.get_by_role("link", name="Member sign-in").is_visible()

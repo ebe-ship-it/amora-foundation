@@ -445,11 +445,6 @@ export function mountPortal(host, api, adapters = {}) {
       return box(welcome,...(steps?[steps]:[]),memberEventSection(events),e("h2","Quick actions"),quick,news,statusCard);
     }
 
-    const [events,campaigns,announcements]=await Promise.all([
-      getUpcoming(),
-      api.rows("campaigns",{select:"id,name,goal_tzs",published:"eq.true",limit:"6"},false),
-      api.rows("announcements",{select:"id,title,message",published:"eq.true",order:"created_at.desc",limit:"4"},false),
-    ]);
     const copy=e("div","","hero-copy");
     copy.append(e("p","AMORA FOUNDATION","editorial-kicker"),e("h1","For the youth. For the future."),
       e("p","We bring young people together through community service, giving and shared experiences.","hero-summary"));
@@ -499,9 +494,20 @@ export function mountPortal(host, api, adapters = {}) {
     join.append(box(e("h2","Come to an AMORA event."),e("p","Find an upcoming gathering or check an existing guest ticket. Guest access is account-free.")),href("Guest access","/guest","portal-link"));
     const footer=e("footer","","public-footer foundation-footer");
     footer.append(e("strong","AMORA FOUNDATION"),href("Events","/events"),href("Gallery","/gallery"),href("Guest access","/guest"),href("Verify a document","/verify"),href("Help","/guide"),href("Design credits","/credits"));
-    return box(hero,purpose,nativeEvents(events),
-      ...(announcements.length?[section("Announcements",...announcements.map(a=>row(a.title,a.message)))]:[]),
-      gallery,...(campaigns.length?[section("Fundraising campaigns",...campaigns.map(c=>row(c.name,"Goal "+money(c.goal_tzs))))]:[]),join,footer);
+    const eventSlot=section("Upcoming events",e("p","Loading events…","muted"));
+    const announcementSlot=e("div"),campaignSlot=e("div");
+    announcementSlot.hidden=true;campaignSlot.hidden=true;
+    void getUpcoming().then(events=>eventSlot.replaceWith(nativeEvents(events))).catch(()=>{
+      eventSlot.replaceWith(section("Upcoming events",e("p","Events are temporarily unavailable.","muted"),
+        href("Open events","/events","section-link")));
+    });
+    void api.rows("announcements",{select:"id,title,message",published:"eq.true",order:"created_at.desc",limit:"4"},false)
+      .then(rows=>{if(rows.length)announcementSlot.replaceWith(section("Announcements",...rows.map(a=>row(a.title,a.message))));})
+      .catch(()=>{announcementSlot.replaceWith(section("Announcements",e("p","Updates are temporarily unavailable.","muted")));});
+    void api.rows("campaigns",{select:"id,name,goal_tzs",published:"eq.true",limit:"6"},false)
+      .then(rows=>{if(rows.length)campaignSlot.replaceWith(section("Fundraising campaigns",...rows.map(c=>row(c.name,"Goal "+money(c.goal_tzs)))));})
+      .catch(()=>{campaignSlot.replaceWith(section("Fundraising campaigns",e("p","Campaigns are temporarily unavailable.","muted")));});
+    return box(hero,purpose,eventSlot,announcementSlot,gallery,campaignSlot,join,footer);
   }
   function receiptHints(upload) {
     const details=e("details","","receipt-hints");
@@ -1155,8 +1161,25 @@ export function mountPortal(host, api, adapters = {}) {
     }
   }
   async function start(){
-    try{intake=await api.rpc("intake_is_open",{},false)===true&&!adapters.intakeLocked;}catch{report("AMORA could not connect. Check your internet connection and try again.",true);}
-    if(scope&&api.restore){try{const restored=await api.restore();if(restored)await signedIn(restored);else{user=null;person=null;roles=[];permitted=[];page="Sign in";await render();}}catch{user=null;person=null;roles=[];permitted=[];page="Sign in";report("Session could not be checked. Reconnect and reload to resume.",true);await render();}}else await render();
+    const verifyIntake=async()=>{
+      try{intake=await api.rpc("intake_is_open",{},false)===true&&!adapters.intakeLocked;}
+      catch{intake=false;}
+    };
+    if(scope&&api.restore){
+      const intakeCheck=verifyIntake();
+      try{
+        const restored=await api.restore();
+        if(restored){await intakeCheck;await signedIn(restored);}
+        else{user=null;person=null;roles=[];permitted=[];page="Sign in";await render();}
+      }catch{
+        user=null;person=null;roles=[];permitted=[];page="Sign in";
+        report("Session could not be checked. Reconnect and try again.",true);await render();
+      }
+    }else{
+      if(path==="guest")await verifyIntake();
+      else if(path==="events")void verifyIntake();
+      await render();
+    }
     const params=new URLSearchParams(location.search);const kind=params.get("verify"),token=params.get("token");
     if(path!=="verify"&&["member","receipt","certificate"].includes(kind)&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(token||"")){
       history.replaceState(null,"",location.pathname);

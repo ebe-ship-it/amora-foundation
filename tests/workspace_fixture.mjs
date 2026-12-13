@@ -17,6 +17,7 @@ export async function exercise(source, route, options={}) {
     prepend(...nodes){for(const n of [...nodes].reverse())this.insertBefore(n,this.children[0]||null);}
     insertBefore(n,ref){if(n.parentNode)n.remove();const i=ref?this.children.indexOf(ref):-1;if(i<0)this.children.push(n);else this.children.splice(i,0,n);n.parentNode=this;}
     replaceChildren(...nodes){for(const c of this.children)c.parentNode=null;this.children=[];this._text="";this.append(...nodes);}
+    replaceWith(node){const parent=this.parentNode;if(!parent)return;parent.insertBefore(node,this);this.remove();}
     remove(){if(this.parentNode){const a=this.parentNode.children,i=a.indexOf(this);if(i>=0)a.splice(i,1);this.parentNode=null;}}
     setAttribute(k,v){this.attrs[k]=String(v);if(k==="id")this.id=String(v);if(k==="class")this.className=String(v);}
     getAttribute(k){return this.attrs[k]??null;}
