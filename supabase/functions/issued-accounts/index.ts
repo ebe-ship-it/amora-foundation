@@ -123,19 +123,20 @@ Deno.serve(async req=>{
   }
   if(body?.action==="create"){
     const name=typeof body.name==="string"?body.name.trim():"";
-    const kind=body.kind,role=body.role||null;
-    if(name.length<1||name.length>150||kind!=="member"||(role!==null&&(!owner||kind!=="member"||!["admin","treasurer","staff","it"].includes(role))))return reply({message:"Invalid account or insufficient permission"},400);
+    const kind=body.kind,requested=body.roles??(body.role?[body.role]:[]);
+    if(name.length<1||name.length>150||kind!=="member"||!Array.isArray(requested)||requested.length>4||requested.some(r=>typeof r!=="string"||!["admin","treasurer","staff","it"].includes(r)||(r==="admin"&&!owner)))return reply({message:"Invalid account or insufficient permission"},400);
+    const assigned=[...new Set(requested)];
     const id="AMR-"+randomHex(6).toUpperCase(),initial=password();
     let uid:string|undefined;
     try{
       const created=await call("/auth/v1/admin/users",service,service,"POST",{email:id.toLowerCase()+"@accounts.amora.invalid",password:initial,email_confirm:true,app_metadata:{amora_issued:true}});
       uid=created?.id??created?.user?.id;
       if(!validId(uid))throw new Error("Auth creation failed");
-      await rpc("provision_issued_account",{p_actor:actor.id,p_user:uid,p_login:id,p_name:name,p_kind:kind,p_role:role},service,service);
-      return reply({id,password:initial,name,kind,role});
+      await rpc("provision_member_roles",{p_actor:actor.id,p_user:uid,p_login:id,p_name:name,p_roles:assigned},service,service);
+      return reply({id,password:initial,name,kind,roles:assigned});
     }catch{
       // Delete only the identity this request just created, never an existing account.
-      if(uid&&validId(uid))try{await call("/auth/v1/admin/users/"+uid,service,service,"DELETE");}catch{}
+      if(uid&&validId(uid))try{const profiles=await call("/rest/v1/people?select=id&auth_id=eq."+uid,service,service);if(Array.isArray(profiles)&&!profiles.length)await call("/auth/v1/admin/users/"+uid,service,service,"DELETE");}catch{}
       return reply({message:"Account creation failed. No credentials were issued; check the account list before retrying."},409);
     }
   }
