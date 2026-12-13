@@ -128,8 +128,8 @@ export function mountPortal(host, api, adapters = {}) {
       if(f.value!==undefined&&f.type!=="file")input.value=f.value;
       l.append(input);n.append(l);
     }
-    const submit=e("button",label,"primary pack-primary");submit.type="submit";submit.disabled=disabled;n.append(submit);
-    n.addEventListener("submit",async event=>{event.preventDefault();if(busy||disabled)return;busy=true;submit.disabled=true;submit.classList.add("pack-busy");submit.setAttribute("aria-busy","true");const fieldsData=new FormData(n);try{await action(fieldsData,n);}catch(error){report(error?.message||"The operation failed.",true);}finally{busy=false;submit.disabled=false;submit.classList.remove("pack-busy");submit.removeAttribute("aria-busy");}});
+    const inline=e("p","","form-feedback");inline.hidden=true;inline.setAttribute("role","alert");const submit=e("button",label,"primary pack-primary");submit.type="submit";submit.disabled=disabled;n.append(inline,submit);
+    n.addEventListener("submit",async event=>{event.preventDefault();if(busy||disabled)return;busy=true;inline.hidden=true;submit.disabled=true;submit.textContent="Working…";submit.classList.add("pack-busy");submit.setAttribute("aria-busy","true");const fieldsData=new FormData(n);try{await action(fieldsData,n);}catch(error){inline.textContent=error?.message||"The operation failed. Try again.";inline.hidden=false;report(inline.textContent,true);}finally{busy=false;submit.disabled=disabled;submit.textContent=label;submit.classList.remove("pack-busy");submit.removeAttribute("aria-busy");}});
     return n;
   }
   const value=(f,k)=>String(f.get(k)||"").trim();
@@ -138,7 +138,7 @@ export function mountPortal(host, api, adapters = {}) {
   const opt=(value,label)=>({value,label});
   const yesNo=[opt("true","Yes"),opt("false","No")];
   const own=(table,select="*")=>all(table,{select,person_id:"eq."+person.id});
-  const proofColumns="id,person_id,purpose,event_id,campaign_id,status,created_at,reviewed_at,review_reason";
+  const proofColumns="id,person_id,purpose,event_id,campaign_id,status,created_at,reviewed_at,review_reason,member_reply";
   const proofLabel=p=>({uploading:"Upload incomplete",submitted:"Under review",clarification:"More information needed",verified:"Verified",rejected:"Rejected"}[p.status]||p.status);
   async function all(table,query={},authenticated=true) {
     const records=[];
@@ -248,7 +248,7 @@ export function mountPortal(host, api, adapters = {}) {
   }
   function firstSteps(){
     const key="amora.firststeps.v2:"+person.id;try{if(localStorage.getItem(key)==="done")return null;}catch{}
-    const panel=e("section","","first-steps");panel.append(e("span","START HERE","eyebrow"),e("h2","Make yourself at home"),e("p","Three things to try on your first visit."));
+    const panel=e("section","","first-steps");panel.append(e("span","START HERE","eyebrow"),e("h2","Get started"),e("p","Choose an action below, or dismiss this introduction."));
     for(const [label,detail,target] of [["Complete profile","Update your name and account settings","Account"],["Explore gallery","View approved albums","Gallery"],["View your giving","See contributions and payment proof","Giving"]]){
       const b=button("",()=>go(target),"first-step");b.append(navIcon(target),box(e("strong",label),e("small",detail)),e("span","›"));panel.append(b);
     }
@@ -355,10 +355,10 @@ export function mountPortal(host, api, adapters = {}) {
     if(user){
       const events=await all("events",{select:"id,name,description,venue,starts_at,price_tzs,guests_allowed,status",status:"eq.published",order:"starts_at.asc.nullslast"},false);
       const next=events.filter(ev=>!ev.starts_at||Date.parse(ev.starts_at)>Date.now()).sort((a,b)=>(Date.parse(a.starts_at)||Infinity)-(Date.parse(b.starts_at)||Infinity))[0];
-      const welcome=e("section","","member-hero compact-member-hero");welcome.append(e("span","YOUR AMORA MEMBERSHIP","eyebrow"),e("h1","Welcome, "+person.full_name+"."),e("p","Your foundation, your impact."),e("span",person.login_id,"member-id-chip"));
+      const welcome=e("section","","member-hero compact-member-hero");welcome.append(e("span","YOUR AMORA MEMBERSHIP","eyebrow"),e("h1","Welcome, "+person.full_name+"."),e("p","Here is what is happening at AMORA."),e("span",person.login_id,"member-id-chip"));
       const upcoming=section("Next event",...(next?[row(next.name,(next.venue||"Venue to be announced")+" · "+date(next.starts_at)+" · "+(next.price_tzs===0?"Free":money(next.price_tzs)))]:[e("p","No upcoming events are published.","empty")]));
       upcoming.append(button("View events & tickets",()=>go("Tickets"),"section-link"));
-      const quick=groupGrid([shortcut("Giving","Giving","View contributions & payment proof"),shortcut("Membership","My membership","Card, rewards & certificates"),shortcut("Gallery","Gallery","Explore foundation memories")]);
+      const quick=groupGrid([shortcut("Giving","Give or upload proof","Choose a cause and submit your receipt"),shortcut("Membership","My membership","Card, rewards & certificates"),shortcut("Gallery","Gallery","Explore foundation memories")]);
       const profile=e("div","","inline-hint");profile.append(e("p","Need to update your information?"),button("Profile settings",()=>go("Account"),"section-link"));
       const steps=firstSteps();const [notifications,proofs]=await Promise.all([own("notifications"),own("payment_proofs",proofColumns)]);const news=section("Your updates",...list(notifications.slice().sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,2),"No new updates.",n=>row(n.title,n.message)));news.append(button("See all updates",()=>go("Updates"),"section-link"));const statusCard=section("Giving status",e("p",proofs.filter(p=>["submitted","clarification"].includes(p.status)).length+" payment proofs awaiting review."),button("View giving",()=>go("Giving"),"section-link"));return box(welcome,...(steps?[steps]:[]),upcoming,e("h2","Quick actions"),quick,statusCard,news,profile);
     }
@@ -441,7 +441,7 @@ export function mountPortal(host, api, adapters = {}) {
     },"Submit proof",!paymentOpen);third.append(proof);
     guide.append(first,second,third);if(!paymentOpen)guide.prepend(e("p","New payments are not open yet. You can still view your past contributions and receipts.","notice"));content.insertBefore(guide,pendingPanel);
     const submissions=section("Payment submissions",...list(proofs.filter(p=>p.status!=="verified"),"Your submitted proofs will appear here.",p=>{
-      const item=row(p.purpose,proofLabel(p)+" · "+date(p.created_at));if(p.review_reason)item.append(e("p",p.review_reason,"notice"));if(p.status==="uploading")item.append(e("p","Retry the same file using the upload form.","muted"));return item;
+      const item=row(p.purpose,proofLabel(p)+" · "+date(p.created_at));if(p.review_reason)item.append(e("p",p.review_reason,"notice"));if(p.status==="clarification")item.append(formDisclosure(form("Reply to treasurer",[field("message","Your reply","textarea",{maxLength:1000})],f=>action("reply_payment_proof",{p_id:p.id,p_message:value(f,"message")},"Reply sent to treasury."),"Send reply"),"Reply"));if(p.member_reply)item.append(e("p","Your reply: "+p.member_reply,"muted"));if(p.status==="uploading")item.append(e("p","Retry the same file using the upload form.","muted"));return item;
     }));content.append(submissions);
     const breakdown=section("Your giving by purpose");
     const groups=new Map();for(const p of verified){const key=p.event_id?"event:"+p.event_id:p.campaign_id?"campaign:"+p.campaign_id:"general";const label=p.event_id?"Event: "+(events.find(x=>x.id===p.event_id)?.name||p.purpose):p.campaign_id?"Campaign: "+(campaigns.find(x=>x.id===p.campaign_id)?.name||p.purpose):"General giving";const item=groups.get(key)||{label,total:0,count:0};item.total+=Number(p.amount_tzs);item.count++;groups.set(key,item);}
@@ -657,7 +657,7 @@ export function mountPortal(host, api, adapters = {}) {
     const waiting=proofs.filter(p=>["submitted","clarification"].includes(p.status));
     const proofQueue=section("New payment proofs");
     for(const p of waiting){
-      const item=e("article","","proof-review-card");item.append(e("span",proofLabel(p),"eyebrow"),e("h3",personName(p.person_id)),e("p",p.purpose+" · "+date(p.created_at),"muted"));
+      const item=e("article","","proof-review-card");item.append(e("span",proofLabel(p),"eyebrow"),e("h3",personName(p.person_id)),e("p",p.purpose+" · "+date(p.created_at),"muted"));if(p.review_reason)item.append(e("p","Previous message: "+p.review_reason,"muted"));if(p.member_reply)item.append(e("p","Member reply: "+p.member_reply,"notice"));
       const preview=button("View receipt",async()=>{const url=await api.signedUrl("payment-evidence",p.id+"/evidence");const dialog=e("dialog","","guide-dialog payment-evidence-dialog");const link=href("Open original file",url,"section-link");link.target="_blank";link.rel="noopener noreferrer";const img=e("img");img.alt="Payment receipt";img.src=url;img.addEventListener("error",()=>img.remove());dialog.append(e("h2","Payment evidence"),img,link,button("Close",()=>dialog.close(),"primary"));dialog.addEventListener("close",()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();},"primary");item.append(preview);
       const verification=form("Confirm the actual transfer",[field("amount","Confirmed amount (TZS)","number",{min:"1",max:"1000000000",step:"1"}),field("reference","Confirmed M-Pesa reference","text",{maxLength:100}),field("paid","Confirmed payment date and time (EAT)","datetime-local")],async f=>{const paid=new Date(value(f,"paid")+"+03:00");if(Number.isNaN(paid.getTime()))throw Error("Enter a valid date.");if(!window.confirm("Confirm that you independently checked the transfer in the receiving account."))return;await action("review_payment_proof",{p_id:p.id,p_amount:amount(f),p_reference:value(f,"reference"),p_paid_at:paid.toISOString()},"Payment verified and recorded.");},"Verify payment");
       item.append(formDisclosure(verification,"Verify payment"),formDisclosure(form("Respond to member",[field("status","Decision","text",{options:[opt("clarification","Request clarification"),opt("rejected","Reject proof")]}),field("reason","Message to member","textarea",{maxLength:1000})],f=>action("respond_payment_proof",{p_id:p.id,p_status:value(f,"status"),p_reason:value(f,"reason")},"Member notified."),"Send"),"Request clarification or reject"));
@@ -848,7 +848,7 @@ export function mountPortal(host, api, adapters = {}) {
       else if(page==="Event staff")result=await staffView();
       else if(page==="IT workspace"&&roles.includes("it"))result=box(workspaceHeading("IT workspace","Your assigned technology duties."),section("Your work",e("p","Access your assigned tasks and support requests. Administrative and treasury permissions are separate."),button("Tasks & updates",()=>go("Updates"),"section-link"),button("Return to member home",()=>chooseWorkspace("Home"),"section-link")));
       else result=section("Unavailable",e("p","You are not authorized for this page."));
-    }catch(error){result=section("Unable to load",e("p",error?.message||"The request failed."),button("Retry",render));}
+    }catch(error){result=section("Unable to load",e("p",error?.message||"The request failed."),button("Try again",render,"primary"),button("Back to overview",()=>user?go(inScope()?workspaceHome:"Account"):go("Home"),"section-link"));}
     if(version===sequence){
       status.hidden=!status.textContent&&!status.children.length;
       if(user&&page==="Account"&&!person.must_change_password){
@@ -859,6 +859,7 @@ export function mountPortal(host, api, adapters = {}) {
         compactRows(result);
       }
       if(user&&inScope()&&["Admin","Treasurer","Event staff"].includes(page)){const key="amora.firststeps.v2:"+person.id+":"+page;let seen=false;try{seen=localStorage.getItem(key)==="done";}catch{}if(!seen){const panel=e("div","","role-welcome");panel.append(e("strong","First time here?"),e("p",page==="Admin"?"Start with People to issue member credentials, or open Events to publish a gathering.":page==="Treasurer"?"Open Payment verification to review submitted transfers. Use Ledger for the recorded balance.":"Select your assigned event and scan an issued ticket."),button("Got it",()=>{try{localStorage.setItem(key,"done");}catch{}panel.remove();},"section-link"));result.insertBefore(panel,result.children[1]||null);}}
+      if(user&&!person?.must_change_password&&["Home","Giving","Updates","Membership","Tickets","Treasurer","Payment queue"].includes(page)){const refresh=button("Refresh",()=>render(),"section-link refresh-view");refresh.setAttribute("aria-label","Refresh "+labelFor(page));const controls=e("div","","view-utilities");controls.append(refresh,button("Help",()=>openPageHelp(),"section-link"));result.append(controls);}
       main.replaceChildren(status,result);
       if(!reducedMotion()){
         result.classList.add("pack-enter");
