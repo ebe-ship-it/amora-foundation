@@ -1,27 +1,53 @@
-# AMORA Foundation — first development build
+# AMORA Foundation
 
-A functional local demonstration of the agreed platform, not the finished live website. All initial data are fictional. **Never use this build for real payments, names, or event admission.** The browser role picker is a demo switch, not authentication or a security boundary. No accounts have been created or connected; no money spent.
+Amora is a local demonstration of the member portal. The sample people, contributions and tickets are fictional. The role picker switches demo views, and the browser stores data on the current device. Use sample information in every workflow.
 
-## Run
-Open the included standalone `amora-preview.html` in a browser, or run `python -m http.server 8000` in this directory and open `http://localhost:8000`. If using Android Termux, `pkg install python`, extract the ZIP, `cd` to the extracted folder and run that command. No npm install, paid service, or remote assets are required. Browser storage persists demo data where permitted. The standalone preview does not have a service worker. The multi-file version includes a basic PWA manifest and static-shell cache; installation and real offline behavior have not been tested.
+## Run locally
+
+Requires Node.js 20.19+ or 22.12+.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the URL Vite prints. The original, dependency-free v0.1 prototype is also available as [amora-preview.html](amora-preview.html).
+
+To check the built site and its offline shell:
+
+```sh
+npm run build
+npm run preview -- --host 127.0.0.1 --port 3000 --strictPort
+```
 
 ## Try the workflows
-- Member: Home → upcoming events and final Suggest an event slide; Giving → submit a sample payment and download the sample pass; Membership → card, badges and giving streak progress.
-- Treasurer: role picker → treasurer → pending queue → review sample guest payment → verify. Switch to guest → Giving to see the new verified balance and pass. Try a duplicate payment reference.
-- Guest: Join → three questions. Admin: Applications → approve. Switch to converted member to see previous guest contributions still attached. The conversion is local simulation, not a verified identity claim.
-- Staff: paste `DEMO-TICKET-AMINA-001` in the scanner with Garden Soirée selected. Confirm entry; try again to see duplicate refusal. Camera support uses browser BarcodeDetector and requires permission and HTTPS/localhost; hardware scanning is not tested.
-- Admin: add/suspend sample people, manage events and campaigns, issue demo certificates, allocate gifts, review event suggestions, publish announcements, approve sample expenses and inspect audit records. Treasurer: record expenses, view ledger/export CSV. Profile → reset demo.
 
-## Technical decisions / scope
-The agreed React/Vite/TypeScript build and original animation integrations require external packages. npm DNS resolution failed in the build environment, so this first runnable iteration uses plain HTML, CSS and JavaScript, with original assets preserved and a locally bundled MIT QR generator. The CSS theme toggle is adapted from AbanoubMagdy1's pink-panda Uiverse source (see original license and credits). The welcome carousel is an accessible native scroll-snap fallback, not SmoothUI. Other carousel packages, Rive, dotLottie and Woven Cloth are not integrated yet. The card tilt and payment confetti are custom CSS effects. The requested Plus Jakarta Sans font is not bundled; a system sans stack is used. No actual AMORA photos are assumed or included in the interface. See `docs/UI-INTEGRATION.csv` for all 43 asset statuses and original licenses in `vendor`.
+- **Home.** Browse upcoming events with the carousel controls, arrow keys or a swipe. Open an event to see its details. Use the final slide to submit a suggestion, then open **Admin → Suggestions** to review it.
+- **Giving.** View lifetime and current-month verified totals and the pending total. Filter contribution history by status, open a verified receipt, export the full personal history as CSV, or save a sample event pass as PDF or PNG.
+- **Treasurer.** Open a pending contribution and verify the sample guest payment. Switch to Guest and open Giving to see the updated verified total and pass. Submit another sample payment with an existing transaction reference to see how duplicates are handled.
+- **Membership.** As a guest, answer the three questions under Join. Approve the application under Admin, then switch to Converted member. Previous contributions and passes stay attached to the same fictional person. Members can open the member card, rewards and giving streak.
+- **Staff.** Select Garden Soirée, enter `DEMO-TICKET-AMINA-001`, and confirm entry. Checking the same code again returns “Ticket already used.” Camera scanning requires a secure context, a browser with BarcodeDetector and camera permission.
+- **Profile.** Change appearance using the header switch, see the UI credits in Profile, or reset the sample workspace.
 
-## Backend (not connected)
-`supabase/001_core.sql` is a first schema/RLS/RPC draft for people, roles, events, campaigns, payments, contributions, ledger, receipts, tickets, applications, notifications and audit logs. It has not been executed against PostgreSQL or Supabase. It is NOT sufficient for a production rollout. It does not implement signup/activation, passwordless guest credentials, evidence uploads/private storage, email or MFA, role bootstrap or event-specific staff permissions, reversals, expenses, reward calculation or other full blueprint modules. No frontend calls this SQL yet. The demo stores only evidence filenames. The SQL and demo are separate layers, not a connected full-stack application.
+## Member portal milestone
 
-Before real use: create Foundation-owned free Supabase project, GitHub organization and Cloudflare account; use fictional test data; test migrations and RLS with separate accounts; implement secure signup/guest token exchange, authorized admin roles, protected storage, full financial correction flows, event registration capacity, achievement issuance and notification jobs; connect API client; add transactional email, backups and compliance review. Do not paste secrets in chat, source files or frontend. Additional modules (voting, tasks, volunteering, anonymous feedback, gallery source integration, official certificate verification, invitations, account recovery, reconciliation, full reports, public landing page) remain pending.
+Vite serves the existing workflows alongside a lazy React and TypeScript carousel adapted from the original SmoothUI source. The [light](docs/selected-reference-light.png) and [dark](docs/selected-reference-dark.png) references informed the header and sidebar, green verified totals and responsive Giving layout. The bundled Plus Jakarta Sans font and Lucide icons are served locally. The verified-receipt and empty-notification animations use the original dotLottie files. Reduced-motion mode uses a single static carousel card and static status icons. A scroll-snap list remains available if the carousel module fails to load.
 
-## Budget
-This local build uses zero paid services. Free-tier hosting/database/email quotas and domain availability must be confirmed before deployment. No permanent free custom domain is secured. Do not activate paid products without authorization. This is a first milestone, not a production guarantee.
+[Desktop light Home](docs/screenshots/desktop-light-home.webp) · [Desktop dark Giving](docs/screenshots/desktop-dark-giving.webp) · [Mobile light Home](docs/screenshots/mobile-light-home.webp) · [Mobile dark Giving](docs/screenshots/mobile-dark-giving.webp)
+
+[UI resource manifest](docs/UI-INTEGRATION.csv) · [Original asset credits](vendor/interaction-library/CREDITS.md) · [Verification and remaining scope](docs/TEST-RESULTS.txt)
 
 ## Tests
-`tests/browser_test.py` runs the browser demo with an in-memory storage shim because the environment blocks direct URL navigation. See `docs/TEST-RESULTS.txt` for results. No live Supabase tests, real camera testing, cross-device testing, or PWA install test performed.
+
+With the built preview running on port 3000, run:
+
+```sh
+npm run typecheck
+python tests/browser_test.py
+```
+
+The browser harness requires Python Playwright and Chromium. Set `CHROMIUM` to the browser binary when it is installed outside `/usr/bin/chromium`. Set `AMORA_URL` to test a different local port.
+
+## Backend and budget
+
+The demo is a local-only milestone with zero paid services. [The original SQL draft](supabase/001_core.sql) is a reference for the Supabase implementation. Real authentication, private file storage, transactional finance, authoritative ticket admission and database security tests are pending. The project still needs a privacy, compliance and security review before it collects any real data.
