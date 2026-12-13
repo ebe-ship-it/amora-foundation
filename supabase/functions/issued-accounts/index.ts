@@ -44,12 +44,41 @@ Deno.serve(async req=>{
       return reply({message:"Owner setup could not be confirmed. Try signing in with your chosen ID; if no account was created, generate a fresh activation code."},409);
     }
   }
+  if(body?.action==="login"){
+    const id=typeof body.id==="string"?body.id.trim().toUpperCase():"";
+    if(!/^AMR-[A-Z0-9]{4,20}$/.test(id)||typeof body.password!=="string"||body.password.length>128)return reply({message:"Invalid ID or password"},401);
+    try{
+      const email=await rpc("resolve_issued_login",{p_login:id},service,service);
+      if(typeof email!=="string")return reply({message:"Invalid ID or password, or temporarily rate limited"},401);
+      const response=await fetch(base+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:anon,"Content-Type":"application/json"},body:JSON.stringify({email,password:body.password})});
+      if(!response.ok)return reply({message:"Invalid ID or password, or temporarily rate limited"},401);
+      const session=await response.json();
+      return reply({access_token:session.access_token});
+    }catch{return reply({message:"Sign-in unavailable"},503);}
+  }
   if(!bearer)return reply({message:"Authentication required"},401);
   let actor:any,owner=false;
   try{
     actor=await call("/auth/v1/user",anon,bearer);
     if(!validId(actor?.id)||await rpc("portal_session_is_valid",{},anon,bearer)!==true)return reply({message:"Authentication required"},401);
   }catch{return reply({message:"Authentication required"},401);}
+  if(body?.action==="change_id"){
+    const old=typeof body.id==="string"?body.id.trim().toUpperCase():"",next=typeof body.next==="string"?body.next.trim().toUpperCase():"";
+    if(!/^AMR-[A-Z0-9]{4,20}$/.test(next)||old===next||typeof body.current!=="string")return reply({message:"Choose a different valid AMORA ID"},400);
+    try{
+      const profiles=await call("/rest/v1/people?select=login_id,status,must_change_password&auth_id=eq."+actor.id,anon,bearer),profile=profiles?.[0];
+      if(!profile||profile.login_id!==old||profile.must_change_password||profile.status!=="active")return reply({message:"Active issued account required"},403);
+      const roles=await rpc("portal_roles",{},anon,bearer);
+      if(Array.isArray(roles)&&roles.length){const checks=await Promise.all(roles.map((r:any)=>rpc("has_role",{wanted:typeof r==="string"?r:r.portal_roles},anon,bearer)));if(!checks.includes(true))return reply({message:"Verify your authenticator first"},403);}
+      const proof=await fetch(base+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:anon,"Content-Type":"application/json"},body:JSON.stringify({email:actor.email,password:body.current})});
+      if(!proof.ok)return reply({message:"Current password is incorrect or temporarily rate limited"},403);
+      const session=await proof.json();
+      if(session?.user?.id!==actor.id||typeof session.access_token!=="string")return reply({message:"Password verification failed"},403);
+      await call("/auth/v1/logout?scope=local",anon,session.access_token,"POST",{});
+      await rpc("change_issued_login",{p_user:actor.id,p_old:old,p_new:next},service,service);
+      return reply({changed:true,id:next});
+    }catch{return reply({message:"ID change not confirmed. The requested ID may already be in use."},409);}
+  }
   if(body?.action==="change"){
     const login=typeof body.id==="string"?body.id.trim().toUpperCase():"";
     const current=body.current,password=body.password;
@@ -64,7 +93,7 @@ Deno.serve(async req=>{
         const checks=await Promise.all(roles.map((r:any)=>rpc("has_role",{wanted:typeof r==="string"?r:r.portal_roles},anon,bearer)));
         if(!checks.includes(true))return reply({message:"Verify your authenticator before changing your password."},403);
       }
-      const proof=await fetch(base+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:anon,"Content-Type":"application/json"},body:JSON.stringify({email:login.toLowerCase()+"@accounts.amora.invalid",password:current})});
+      const proof=await fetch(base+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:anon,"Content-Type":"application/json"},body:JSON.stringify({email:actor.email,password:current})});
       if(!proof.ok)return reply({message:"Current password is incorrect or temporarily rate limited."},403);
       const session=await proof.json();
       if(session?.user?.id!==actor.id||typeof session?.access_token!=="string")return reply({message:"Password verification failed"},403);
