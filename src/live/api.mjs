@@ -78,6 +78,11 @@ export function makeApi(config, fetcher = fetch) {
   }
   const issueAccount = (body) => request("/functions/v1/issued-accounts",{method:"POST",body});
   async function guestRequest(data){const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),30000);try{const r=await fetcher(base+"/functions/v1/guest-intake",{method:"POST",headers:{apikey:key},body:data,signal:controller.signal,credentials:"omit",cache:"no-store"});const result=await r.json();if(!r.ok)throw Error(result.message||"Guest request failed.");return result;}finally{clearTimeout(timeout);}}
+  async function submitProof(data){
+    await refreshIfNeeded();if(!token)throw Error("Sign in again.");
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
+    try{const r=await fetcher(base+"/functions/v1/member-proof",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+token},body:data,signal:controller.signal,credentials:"omit",cache:"no-store"});const result=await r.json();if(!r.ok)throw Error(result.message||"Proof upload failed.");return result;}finally{clearTimeout(timer);}
+  }
   async function changePassword(id,current,password){
     if(typeof password!=="string"||password.length<12||new TextEncoder().encode(password).length>72)throw Error("Choose a password of at least 12 characters and at most 72 UTF-8 bytes.");
     if(!current||current===password)throw Error("Enter your current password and a different new password.");
@@ -111,5 +116,5 @@ export function makeApi(config, fetcher = fetch) {
     if(u.origin!==base||!u.pathname.startsWith("/storage/v1/object/sign/")) throw new Error("Invalid file link.");
     return u.href;
   }
-  return {rpc,rows,insert,patch,remove,removeObjects,login,issueAccount,guestRequest,changePassword,changeId,signOut,enroll,mfaVerify,upload,signedUrl,restore,clearSession};
+  return {rpc,rows,insert,patch,remove,removeObjects,login,issueAccount,guestRequest,submitProof,changePassword,changeId,signOut,enroll,mfaVerify,upload,signedUrl,restore,clearSession};
 }
