@@ -53,7 +53,7 @@ Deno.serve(async req=>{
       const response=await fetch(base+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:anon,"Content-Type":"application/json"},body:JSON.stringify({email,password:body.password})});
       if(!response.ok)return reply({message:"Invalid ID or password, or temporarily rate limited"},401);
       const session=await response.json();
-      return reply({access_token:session.access_token});
+      return reply({access_token:session.access_token,refresh_token:session.refresh_token,expires_in:session.expires_in,expires_at:session.expires_at});
     }catch{return reply({message:"Sign-in unavailable"},503);}
   }
   if(!bearer)return reply({message:"Authentication required"},401);
