@@ -12,5 +12,9 @@ export interface LiveApi {
   upload(bucket:string,path:string,file:File):Promise<any>;
   signedUrl(bucket:string,path:string,authenticated?:boolean):Promise<string>;
   clearSession():void;
+  remove(table:string,id:string):Promise<any>;
+  removeObjects(bucket:string,paths:string[]):Promise<any>;
+  recover(email:string):Promise<any>;
+  recoverCode(email:string,code:string,password:string):Promise<void>;
 }
 export function makeApi(config:{url?:string;key?:string},fetcher?:typeof fetch):LiveApi;
