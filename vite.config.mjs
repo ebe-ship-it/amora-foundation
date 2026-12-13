@@ -34,8 +34,13 @@ const localWovenRuntime = {
   },
 };
 
-export default defineConfig({
-  base: './',
-  plugins: [localWovenRuntime, tailwindcss()],
-  build: { manifest: true, rollupOptions: { input: entries } },
+export default defineConfig(({mode}) => {
+  if (process.env.CF_PAGES === '1' && mode !== 'live') {
+    throw new Error('Cloudflare deployment is blocked for the demonstration. Use npm run build:live for the read-only launch mode.');
+  }
+  return {
+    base: './',
+    plugins: [localWovenRuntime, tailwindcss()],
+    build: { manifest: true, rollupOptions: { input: mode === 'live' ? { index: entries.index } : entries } },
+  };
 });
