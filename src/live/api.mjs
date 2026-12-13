@@ -52,19 +52,11 @@ export function makeApi(config, fetcher = fetch) {
   }
   const issueAccount = (body) => request("/functions/v1/issued-accounts",{method:"POST",body});
   async function changePassword(id,current,password){
-    if(typeof password!=="string"||password.length<12||password.length>72)throw Error("Choose a password of 12 to 72 characters.");
+    if(typeof password!=="string"||password.length<12||new TextEncoder().encode(password).length>72)throw Error("Choose a password of at least 12 characters and at most 72 UTF-8 bytes.");
     if(!current||current===password)throw Error("Enter your current password and a different new password.");
-    const loginId=String(id).trim().toUpperCase();
-    if(!/^AMR-[A-Z0-9]{4,20}$/.test(loginId))throw Error("Invalid account ID.");
-    const own=await auth("user",undefined,"GET");
-    const proof=await auth("token?grant_type=password",{email:loginId.toLowerCase()+"@accounts.amora.invalid",password:current},"POST",false);
-    if(typeof proof?.access_token!=="string")throw Error("Password verification failed.");
-    try{
-      if(proof.user?.id!==own.id)throw Error("Password verification failed.");
-    }finally{
-      await request("/auth/v1/logout?scope=local",{method:"POST",body:{},authenticated:false,headers:{Authorization:"Bearer "+proof.access_token}});
-    }
-    return auth("user",{current_password:current,password},"PUT");
+    const result=await issueAccount({action:"change",id,current,password});
+    if(result?.changed!==true)throw Error("Password change was not confirmed.");
+    token="";return result;
   }
   async function signOut() {
     try { if(token) await auth("logout?scope=local",{}); } finally { token=""; }
