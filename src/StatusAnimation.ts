@@ -1,12 +1,11 @@
 import { DotLottie } from '@lottiefiles/dotlottie-web';
 import wasm from '@lottiefiles/dotlottie-web/dotlottie-player.wasm?url';
-import emptyNotifications from '../vendor/interaction-library/assets/lottiefiles/empty-notifications.lottie?url&no-inline';
-import verifiedPayment from '../vendor/motion/payment-success.lottie?url&no-inline';
-
-const sources = new Map([
-  ['empty-notifications', emptyNotifications],
-  ['verified-payment', verifiedPayment],
-]);
+const files = import.meta.glob<string>([
+  '../vendor/motion/*.lottie',
+  '../vendor/interaction-library/assets/lottiefiles/*.lottie',
+], { eager: true, import: 'default', query: '?url&no-inline' });
+const sources = new Map(Object.entries(files).map(([path, url]) => [path.split('/').pop()!.replace('.lottie', ''), url]));
+sources.set('verified-payment', sources.get('payment-success')!);
 
 DotLottie.setWasmUrl(wasm);
 
@@ -17,7 +16,7 @@ export function playStatusAnimation(host: HTMLElement) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 144;
   host.append(canvas);
-  const player = new DotLottie({ canvas, src, autoplay: true, loop: false });
+  const player = new DotLottie({ canvas, src, autoplay: true, loop: host.dataset.loop === 'true' });
 
   player.addEventListener('render', () => {
     host.dataset.animationReady = 'true';

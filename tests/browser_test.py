@@ -152,7 +152,7 @@ def portal_workflows(browser, width, height, mobile):
 
     role.select_option('member')
     nav.get_by_role('button', name='Membership').click()
-    expect(page.locator('.membership')).to_be_visible()
+    expect(page.get_by_role('region', name='Interactive membership card')).to_be_visible()
     expect(page.get_by_role('heading', name='Rewards & achievements')).to_be_visible()
     page.get_by_role('switch', name='Dark mode').press('Space')
     expect(page.locator('html')).to_have_attribute('data-theme', 'dark')

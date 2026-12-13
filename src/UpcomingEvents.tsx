@@ -6,7 +6,9 @@
  */
 import { ArrowLeft, ArrowRight, CalendarDays, MapPin, Plus } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { listAlbums } from './gallery/store';
+import { RiveArt } from './RiveArt';
 import type { KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -16,7 +18,7 @@ const SCALE_STEP = 0.15;
 const SWIPE_VELOCITY = 500;
 const SWIPE_DISTANCE = 80;
 
-function EventSlide({ event }: { event?: UpcomingEvent }) {
+function EventSlide({ event, poster, active }: { event?: UpcomingEvent; poster?: string; active: boolean }) {
   if (!event) {
     return (
       <article className="coverflow-card coverflow-card--suggest">
@@ -28,24 +30,62 @@ function EventSlide({ event }: { event?: UpcomingEvent }) {
     );
   }
 
-  return (
-    <article className="coverflow-card">
-      <div className="coverflow-art" aria-hidden="true"><CalendarDays /></div>
-      <div className="coverflow-meta"><span>{event.theme}</span><span>{event.price}</span></div>
-      <h3>{event.name}</h3>
-      <div className="coverflow-details">
-        <p><CalendarDays /> {event.date}</p>
-        <p><MapPin /> {event.venue}</p>
-      </div>
+  return <article className={`coverflow-card${poster ? ' coverflow-card--poster' : ''}`}>
+    {poster ? <img className="coverflow-poster" src={poster} alt="" draggable={false} />
+      : <div className="coverflow-art" aria-hidden="true"><CalendarDays /></div>}
+    <div className="coverflow-meta"><span>{event.theme}</span><span>{event.price}</span></div>
+    <h3>{event.name}</h3>
+    <div className="coverflow-details">
+      <p><CalendarDays /> {event.date}</p>
+      <p><MapPin /> {event.venue}</p>
+    </div>
+    <div className="coverflow-card-actions">
       <button type="button" data-act={`event:${event.id}`}>View event <ArrowRight /></button>
-    </article>
-  );
+      {active && <Registration action={event.registration.action} label={event.registration.label} />}
+    </div>
+  </article>;
 }
 
-function UpcomingEvents({ events }: { events: UpcomingEvent[] }) {
+function Registration({ action, label }: UpcomingEvent['registration']) {
+  const [pressed, setPressed] = useState(false);
+  return <button type="button" data-act={action} aria-label={label} className="registration-cta"
+    onPointerDown={() => setPressed(true)} onPointerUp={() => setPressed(false)}
+    onPointerCancel={() => setPressed(false)} onBlur={() => setPressed(false)}
+    onKeyDown={event => { if (['Enter', ' '].includes(event.key)) setPressed(true); }}
+    onKeyUp={() => setPressed(false)}>
+    {label}
+    <RiveArt name="ryuhei-button" value={pressed} />
+  </button>;
+}
+
+function useEventPosters() {
+  const [posters, setPosters] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let current = true;
+    const urls: Record<string, string> = {};
+    listAlbums().then(albums => {
+      if (!current) return;
+      for (const album of albums) {
+        const cover = album.photos.find(photo => photo.id === album.coverId);
+        if (album.published && album.eventId && cover && !urls[album.eventId]) {
+          urls[album.eventId] = URL.createObjectURL(cover.preview);
+        }
+      }
+      setPosters(urls);
+    }).catch(() => { /* Keep the original placeholder design. */ });
+    return () => {
+      current = false;
+      Object.values(urls).forEach(url => URL.revokeObjectURL(url));
+    };
+  }, []);
+  return posters;
+}
+
+export function UpcomingEvents({ events }: { events: UpcomingEvent[] }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const reducedMotion = useReducedMotion();
   const region = useRef<HTMLElement>(null);
+  const posters = useEventPosters();
   const slides = [...events, undefined];
   const last = slides.length - 1;
 
@@ -110,7 +150,7 @@ function UpcomingEvents({ events }: { events: UpcomingEvent[] }) {
                 }}
                 transition={reducedMotion ? { duration: 0 } : { type: 'spring', duration: 0.3, bounce: 0.1 }}
                 style={{ zIndex: active ? 2 : 1 }}>
-                <EventSlide event={slide} />
+                <EventSlide event={slide} active={active} poster={slide ? posters[slide.id] : undefined} />
               </motion.div>
             );
           })}

@@ -1,0 +1,9 @@
+:root {
+  --color-bg: #111b16;
+  --page-padding: clamp(14px, 4vw, 36px);
+}
+body { font-family: system-ui, sans-serif; text-transform: none; }
+.story-end { min-height: 45vh; display: grid; place-items: center; padding: 2rem; text-align: center; }
+.scene__title a { text-shadow: 0 2px 12px #000; }
+.preview__close { min-height: 44px; }
+.frame .frame__title { text-align: left; }

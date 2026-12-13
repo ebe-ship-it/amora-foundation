@@ -51,3 +51,15 @@ The browser harness requires Python Playwright and Chromium. Set `CHROMIUM` to t
 ## Backend and budget
 
 The demo is a local-only milestone with zero paid services. [The original SQL draft](supabase/001_core.sql) is a reference for the Supabase implementation. Real authentication, private file storage, transactional finance, authoritative ticket admission and database security tests are pending. The project still needs a privacy, compliance and security review before it collects any real data.
+
+## Phase 2 gallery and motion
+
+- Members, guests and the Visitor demo role can open **Gallery**. Browse only albums published on this browser, filter them by event, category or year, open the photo stack, and use the full-screen viewer. Approved cover photos also serve as Home event posters. A photo download is available only when the album editor enables it.
+- **Admin → Gallery Management** creates and edits albums. Upload approved JPEG, PNG or WebP test photos, add captions, choose a cover, and confirm approval before publishing. The gallery stores albums and photos in IndexedDB. Published albums are visible to the Visitor role on the same browser and origin. Each browser has its own demo collection.
+- **Gallery → Preview motion with vendor samples** shows the original rotating ThreeUI cylinder, Aceternity stack and Codrops scroll-driven recap using labeled ThreeUI publisher samples. Published albums use their own photos for the same components. Approved Amora photographs can be added through Gallery Management.
+- **Membership** includes the interactive card, optional original Woven Cloth, reward reveals, certificate progress, earned certificates, leadership recognition and gifts. The card and certificates have separate PDF and PNG actions.
+- Open `/?showcase` on the Vite development server to inspect each animation and control individually. The production build excludes the showcase. [Resource-by-resource integration and tests](docs/UI-INTEGRATION.csv) · [Rive runtime inspection](docs/RIVE-ARTBOARDS.json)
+
+[Phase 2 screenshots](docs/screenshots/phase-2) · [Phase 2 verification report](docs/PHASE-2-REPORT.md)
+
+[Supabase gallery migration](supabase/002_gallery.sql) prepares a private image bucket, approval-aware read policies and MFA-protected administration. The demo uses browser storage. A connected client must add validated uploads, short-lived signed URLs and a tested deletion workflow before handling real photos.

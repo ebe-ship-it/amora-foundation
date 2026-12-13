@@ -70,7 +70,7 @@ html[data-theme='dark'] {
 .actions button { width: 44px; height: 44px; }
 .actions .avatar { font-size: 15px; }
 .notification-button { padding: 0; position: relative; }
-.notification-button span {
+.notification-button .unread-dot {
   position: absolute;
   width: 9px;
   height: 9px;

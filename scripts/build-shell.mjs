@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 
 await mkdir('dist/credits', { recursive: true });
 await Promise.all([
@@ -8,16 +8,37 @@ await Promise.all([
   copyFile('vendor/interaction-library/assets/uiverse/LICENSE.txt', 'dist/credits/uiverse.txt'),
   copyFile('node_modules/@fontsource-variable/plus-jakarta-sans/LICENSE', 'dist/credits/plus-jakarta-sans.txt'),
   copyFile('vendor/motion/LICENSE.txt', 'dist/credits/lottie-assets.txt'),
+  copyFile('vendor/carousel-source/01-threeui-gallery/LICENSE.txt', 'dist/credits/threeui-gallery.txt'),
+  copyFile('vendor/carousel-source/03-aceternity-photo-stack/LICENSE.txt', 'dist/credits/aceternity.txt'),
+  copyFile('vendor/carousel-source/04-gsap-codrops-scroll-carousel/LICENSE.txt', 'dist/credits/codrops.txt'),
+  copyFile('vendor/threeui-woven-cloth/LICENSE', 'dist/credits/threeui-woven-cloth.txt'),
+  copyFile('vendor/threeui-woven-cloth/ASSET-LICENSES.md', 'dist/credits/threeui-assets.md'),
+  copyFile('vendor/interaction-library/CREDITS.md', 'dist/credits/source-pack.md'),
+  copyFile('node_modules/three/LICENSE', 'dist/credits/threejs.txt'),
   copyFile('node_modules/@lottiefiles/dotlottie-web/LICENSE', 'dist/credits/dotlottie-player.txt'),
 ]);
 
-const shellFiles = (await readdir('dist/assets')).filter(name =>
-  !name.startsWith('StatusAnimation-') && !/\.(lottie|wasm)$/.test(name));
-const paths = [
-  'index.html',
-  'manifest.webmanifest',
-  ...shellFiles.sort().map(name => `assets/${name}`),
-];
+const manifest = JSON.parse(await readFile('dist/.vite/manifest.json', 'utf8'));
+const shell = new Set(['index.html', 'manifest.webmanifest', 'assets/icon.svg']);
+const visited = new Set();
+
+function addShellEntry(key) {
+  const entry = manifest[key];
+  if (!entry || visited.has(key)) return;
+  visited.add(key);
+  shell.add(entry.file);
+  for (const css of entry.css ?? []) shell.add(css);
+  for (const asset of entry.assets ?? []) {
+    if (asset.endsWith('.woff2')) shell.add(asset);
+  }
+  for (const dependency of entry.imports ?? []) addShellEntry(dependency);
+}
+
+// The offline shell carries navigation and the welcome carousel. Cinematic,
+// WebGL and animation runtimes load on demand and retain their static fallbacks.
+addShellEntry('index.html');
+addShellEntry('src/UpcomingEvents.tsx');
+const paths = [...shell];
 const worker = await readFile('scripts/sw.js', 'utf8');
 const version = createHash('sha256').update(worker);
 for (const path of paths) version.update(await readFile(`dist/${path}`));

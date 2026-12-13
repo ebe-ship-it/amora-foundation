@@ -1,0 +1,201 @@
+{
+  "toggle": {
+    "artboards": [
+      {
+        "name": "New Artboard",
+        "animations": [
+          "Timeline 2",
+          "Timeline 1"
+        ],
+        "stateMachines": [
+          {
+            "name": "State Machine 1",
+            "inputs": [
+              {
+                "name": "howered",
+                "type": 59
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "viewModel": []
+  },
+  "checkmark-box": {
+    "artboards": [
+      {
+        "name": "Artboard",
+        "animations": [
+          "CheckmarkHide",
+          "CheckmarkShow",
+          "NotHovered",
+          "Hovered"
+        ],
+        "stateMachines": [
+          {
+            "name": "State Machine 1",
+            "inputs": []
+          }
+        ]
+      }
+    ],
+    "viewModel": [
+      {
+        "name": "Checked",
+        "type": "boolean"
+      },
+      {
+        "name": "Hovered",
+        "type": "boolean"
+      }
+    ]
+  },
+  "kellia-button": {
+    "artboards": [
+      {
+        "name": "Button",
+        "animations": [
+          "Idle State",
+          "Hover State",
+          "Punched State"
+        ],
+        "stateMachines": [
+          {
+            "name": "State Machine 1",
+            "inputs": [
+              {
+                "name": "Punching",
+                "type": 58
+              },
+              {
+                "name": "Hovering",
+                "type": 59
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "viewModel": []
+  },
+  "ryuhei-button": {
+    "artboards": [
+      {
+        "name": "button",
+        "animations": [
+          "thumbnail",
+          "pressDown - showText",
+          "pressDown - showLoading",
+          "pressUp",
+          "bounce / Nice!",
+          "bounce / One More!",
+          "bounce / Oops!",
+          "bounce / Huh?",
+          "bounce / Boop",
+          "bounce / Ding"
+        ],
+        "stateMachines": [
+          {
+            "name": "State Machine",
+            "inputs": [
+              {
+                "name": "pressDown",
+                "type": 58
+              },
+              {
+                "name": "pressUp",
+                "type": 58
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "loading",
+        "animations": [
+          "loading"
+        ],
+        "stateMachines": [
+          {
+            "name": "State Machine",
+            "inputs": []
+          }
+        ]
+      }
+    ],
+    "viewModel": []
+  },
+  "download-progress": {
+    "artboards": [
+      {
+        "name": "DownloadIcon",
+        "animations": [
+          "Idle Download",
+          "StartDownload",
+          "Downloading Pause Anim",
+          "Downloading Pay Anim",
+          "Downloading In",
+          "Downloading Out",
+          "Download Complete",
+          "Return To Idle"
+        ],
+        "stateMachines": [
+          {
+            "name": "DownloadIcon SM",
+            "inputs": [
+              {
+                "name": "Is Downloading",
+                "type": 59
+              },
+              {
+                "name": "Paused",
+                "type": 59
+              },
+              {
+                "name": "Progress",
+                "type": 56
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "HeaderBG.svg",
+        "animations": [
+          "WaveAnim"
+        ],
+        "stateMachines": [
+          {
+            "name": "Wave SM",
+            "inputs": []
+          }
+        ]
+      }
+    ],
+    "viewModel": []
+  },
+  "interactive-progress": {
+    "artboards": [
+      {
+        "name": "Artboard",
+        "animations": [
+          "Timeline 2",
+          "Timeline 1"
+        ],
+        "stateMachines": [
+          {
+            "name": "State Machine 1",
+            "inputs": [
+              {
+                "name": "Boolean 1",
+                "type": 59
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "viewModel": []
+  }
+}
