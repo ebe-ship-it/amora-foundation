@@ -266,7 +266,7 @@ export function mountPortal(host, api, adapters = {}) {
     if(roles.length){
       content.append(e("h3","Account security"),e("p","Assigned duties: "+roles.join(", ")),e("p",roles.some(r=>r!=="it"&&!can(r))?"Some protected duties require authenticator verification.":"Your assigned workspaces are available."));
       const factors=(user.factors||[]).filter(f=>f.factor_type==="totp"&&f.status==="verified");
-      if(roles.some(role=>role!=="it"&&!can(role))){
+      if(roles.some(role=>role!=="it"&&!can(role))||admin()&&!(user.factors||[]).some(f=>f.factor_type==="totp"&&f.status==="verified")){
         for(const factor of factors)content.append(form("Authenticator verification",[field("code","Six-digit authenticator code","text",{autocomplete:"one-time-code",maxLength:6})],async f=>{user=await api.mfaVerify(factor.id,value(f,"code"));await refreshIdentity();report("Authenticator verified.");if(scope&&inScope()){const target=pendingWorkspace||scope.home;pendingWorkspace=null;await go(allowedTabs().includes(target)?target:scope.home);}else await render();},"Verify"));
         if(!factors.length)content.append(button("Set up authenticator",async()=>{
           const factor=await api.enroll();if(!factor?.totp?.secret)throw Error("Authenticator setup failed.");
@@ -518,8 +518,8 @@ export function mountPortal(host, api, adapters = {}) {
       for(const [target,title,count] of queue.filter(x=>x[2]>0)){const item=button("",()=>go(target),"queue-link");item.append(e("span",title),e("strong",count),e("span","›","tile-arrow"));attention.append(item);}
       if(attention.children.length===1)attention.append(e("p","No pending work in these queues.","empty"));
       const tiles=[shortcut("People","People","Applications, directory & credentials"),shortcut("Events","Events","Drafts, publishing & suggestions"),shortcut("Admin giving","Giving","Campaigns & expense approvals"),shortcut("Communications","Communications","Announcements, support, polls & tasks"),shortcut("Recognition","Recognition","Certificates & gifts"),shortcut("Manage gallery","Gallery","Approved photos & albums")];
-      if(can("staff"))tiles.push(shortcut("Event staff","Event check-in","Assigned event tickets"));
-      if(can("treasurer"))tiles.push(shortcut("Payment queue","Payment verification","Treasurer queue"));
+      if(roles.includes("staff"))tiles.push(button("Switch to event staff",()=>chooseWorkspace("Event staff"),"section-link"));
+      if(roles.includes("treasurer"))tiles.push(button("Switch to Treasury",()=>chooseWorkspace("Treasurer"),"section-link"));
       return box(workspaceHeading("Administration","Manage your community, one action at a time."),metrics,attention,e("h2","Workspaces"),groupGrid(tiles),e("p","Start in People to issue credentials. Open the three-dot menu to switch workspaces.","inline-hint"));
     }
     const content=box(e("h1","Administration"),section("Membership applications",...list(apps,"No applications yet.",a=>row(a.full_name,a.reason+" · Nonfinancial contribution: "+a.skills+" · "+a.status,...(a.status==="pending"?[confirmAction("Approve & issue member credentials",async()=>{const issued=await api.issueAccount({action:"approve_guest",application:a.id});await render();showCredentials(issued);report("Membership approved. Hand credentials to the member privately.");}),confirmAction("Reject application",()=>action("review_membership",{p_application:a.id,p_approve:false},"Application rejected."))]:[])))));
@@ -587,8 +587,8 @@ export function mountPortal(host, api, adapters = {}) {
     };
     const layout=layouts[area];if(!layout)throw Error("Unknown administrative section");
     const result=arrangeSections(content,...layout);
-    if(area==="Events"&&can("staff"))result.append(section("Assigned ticket check-in",button("Open check-in",()=>go("Event staff"),"section-link")));
-    if(area==="Admin giving"&&can("treasurer"))result.append(section("Treasurer operations",button("Payment verification queue",()=>go("Payment queue"),"section-link"),button("Recorded ledger",()=>go("Ledger"),"section-link")));
+    if(area==="Events"&&can("staff"))result.append(section("Assigned ticket check-in",button("Open check-in",()=>chooseWorkspace("Event staff"),"section-link")));
+    if(area==="Admin giving"&&can("treasurer"))result.append(section("Treasurer operations",button("Open treasury workspace",()=>chooseWorkspace("Treasurer"),"section-link")));
     return result;
   }
   async function treasurerView(){
