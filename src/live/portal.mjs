@@ -33,7 +33,7 @@ export function mountPortal(host, api, adapters = {}) {
   }
   async function chooseWorkspace(next){
     menuOpen=false;menuSync?.();
-    if(next==="Admin"){location.href="/admin";return;}
+    if(next==="Admin"){if(!admin()){report("Administration is only available to assigned administrators.",true);return;}if(route==="admin"){await go("Admin");return;}location.href="/admin";return;}
     if(route==="admin"){location.href="/member#"+encodeURIComponent(next);return;}
     await refreshIdentity();
     const role=workspaces.find(w=>w[0]===next)?.[2];
@@ -151,14 +151,14 @@ export function mountPortal(host, api, adapters = {}) {
   }
   async function refreshIdentity(){
     if(!user)return;
-    if(await api.rpc("portal_session_is_valid")!==true)throw Error("Your session is no longer valid. Sign in again.");
+    if(await api.rpc("portal_session_is_valid")!==true)throw Object.assign(Error("Your session is no longer valid. Sign in again."),{status:401});
     let rows=await api.rows("people",{select:"id,auth_id,login_id,full_name,kind,status,created_at,must_change_password",auth_id:"eq."+user.id,limit:"1"});
      person=rows[0]||null;
-    if(!active())throw Error("Your AMORA account has not been issued or is inactive.");
+    if(!active())throw Object.assign(Error("Your AMORA account has not been issued or is inactive."),{status:403});
     roles=(await api.rpc("portal_roles")||[]).map(r=>typeof r==="string"?r:r.portal_roles).filter(Boolean);
     permitted=(await Promise.all(roles.map(async role=>await api.rpc("has_role",{wanted:role})===true?role:null))).filter(Boolean);
   }
-  async function signedIn(nextUser){user=nextUser;person=null;roles=[];permitted=[];page=scope?.home||"Home";workspaceHome=route==="admin"?"Admin":"Home";try{await refreshIdentity();if(scope&&!inScope())page="Account";else if(scope){try{const dest=decodeURIComponent((location.hash||"").slice(1))||legacyHome;if(allowedTabs().includes(dest)){page=dest;workspaceHome=workspaceFor(page);}else if(dest&&workspaces.some(w=>w[0]===dest&&roles.includes(w[2]))){pendingWorkspace=dest;page="Account";}history.replaceState({amoraPage:page},"",(route==="members"?"/member":location.pathname)+"#"+encodeURIComponent(page));}catch{}}await render();}catch(error){api.clearSession();user=null;person=null;roles=[];permitted=[];page="Sign in";await render();throw error;}}
+  async function signedIn(nextUser){user=nextUser;person=null;roles=[];permitted=[];page=scope?.home||"Home";workspaceHome=route==="admin"?"Admin":"Home";try{await refreshIdentity();if(route==="admin"&&person.kind==="member"&&!roles.some(r=>r==="owner"||r==="admin")&&!person.must_change_password){location.replace?.("/member#Home");if(!location.replace)location.href="/member#Home";return;}if(scope&&!inScope())page="Account";else if(scope){try{const dest=decodeURIComponent((location.hash||"").slice(1))||legacyHome;if(allowedTabs().includes(dest)){page=dest;workspaceHome=workspaceFor(page);}else if(dest&&workspaces.some(w=>w[0]===dest&&roles.includes(w[2]))){pendingWorkspace=dest;page="Account";}history.replaceState({amoraPage:page},"",(route==="members"?"/member":location.pathname)+"#"+encodeURIComponent(page));}catch{}}await render();}catch(error){api.clearSession();user=null;person=null;roles=[];permitted=[];page="Sign in";await render();throw error;}}
   async function signOut(){menuOpen=false;sequence++;try{history.replaceState(null,"",location.pathname);}catch{}try{await api.signOut();report("Signed out.");}catch{report("Local session cleared. Server sign-out could not be confirmed.",true);}finally{api.clearSession();user=null;person=null;roles=[];permitted=[];page=scope?"Sign in":"Home";await render();}}
   async function action(name,args,message){await api.rpc(name,args);report(message);await refreshIdentity();await render();}
   const confirmAction=(label,fn)=>button(label,async()=>{if(window.confirm(label+"?"))await fn();});
@@ -191,7 +191,7 @@ export function mountPortal(host, api, adapters = {}) {
     menuButton=menu;menuSync=syncMenu;
     menu.addEventListener("click",()=>{menuOpen=!menuOpen;syncMenu();if(menuOpen)nav.querySelector("button")?.focus?.({preventScroll:true});});
     if(tabs.length){if(user)menu.title=labelFor(page);actions.append(menu);}else actions.append(button("Help",()=>openPageHelp(),"quiet-button help-control"));
-    if(user&&inScope()){
+    if(user&&active()&&!person.must_change_password&&person.kind==="member"){
       const switcher=e("select","","role-switcher");switcher.setAttribute("aria-label","Switch workspace");
       const entries=workspaces.filter(([id,label,role])=>!role||roles.includes(role));
       if(admin())entries.push(["Admin","Administration",null]);
@@ -217,7 +217,7 @@ export function mountPortal(host, api, adapters = {}) {
       const target={Home:"/",Guest:"/guest",Gallery:"/gallery",Verify:"/verify",Guide:"/guide","Sign in":"/member","Public events":"/events"}[next];if(location.pathname!==target){location.href=target;return;}
     }
     if(user&&!allowedTabs().includes(next)){menuOpen=false;menuSync?.();report("You do not have access to this workspace.",true);return;}
-    menuOpen=false;if(scope&&user&&page!==next){try{history.pushState({amoraPage:next},"",(route==="members"?"/member":location.pathname)+"#"+encodeURIComponent(next));}catch{}}if(next!=="Account")workspaceHome=workspaceFor(next);page=next;await render();window.scrollTo({top:0,behavior:"auto"});
+    menuOpen=false;menuSync?.();if(scope&&user&&page!==next){try{history.pushState({amoraPage:next},"",(route==="members"?"/member":location.pathname)+"#"+encodeURIComponent(next));}catch{}}if(next!=="Account")workspaceHome=workspaceFor(next);page=next;await render();window.scrollTo({top:0,behavior:"auto"});
   }
 
   function guideContent(initial=route||"public"){
@@ -258,9 +258,9 @@ export function mountPortal(host, api, adapters = {}) {
     const pwd=p.elements.namedItem("password");pwd.placeholder="Enter your password";
     const reveal=e("button","Show password","quiet-button password-toggle");reveal.type="button";reveal.setAttribute("aria-pressed","false");reveal.addEventListener("click",()=>{const shown=pwd.type==="password";pwd.type=shown?"text":"password";reveal.textContent=shown?"Hide password":"Show password";reveal.setAttribute("aria-pressed",String(shown));});pwd.parentElement.append(reveal);
     const intro=e("div","","login-intro");
-    const mark=e("img");mark.src="/assets/amora-emblem.svg";mark.alt="AMORA emblem";mark.width=78;mark.height=78;
-    intro.append(mark,e("span",(scope?.label||"Member")+" portal","eyebrow"),e("h1","A better future starts together."),e("p","For the youth for future."),e("div","PRIVATE WORKSPACE  /  AMORA FOUNDATION","login-caption"));
-    const info=e("div","","login-panel");info.append(e("p","Use the ID and initial password issued by AMORA. No personal email or Google account is needed.","muted"),p,e("p","Forgot your password? Contact the foundation administrator for a secure reset.","login-help"),button("Need help signing in?",()=>openPageHelp(),"guide-launch"),href("Return to foundation","/","back-link"));
+    const mark=e("img");mark.src="/assets/amora-emblem.svg";mark.alt="AMORA emblem";mark.width=64;mark.height=64;
+    intro.append(mark,e("span",(scope?.label||"Member")+" portal","eyebrow"),e("h1","Welcome to AMORA."),e("p","For the youth. For the future."),e("div","PRIVATE WORKSPACE / AMORA FOUNDATION","login-caption"));
+    const info=e("div","","login-panel");const help=e("div","","login-utility");help.append(button("Need help?",()=>openPageHelp(),"quiet-button"),href("Back to homepage","/","back-link"));info.append(p,e("p","Use your issued AMORA ID and password. No email required.","login-help"),help);
     const layout=e("div","","login-layout");layout.append(intro,info);return layout;
   }
   function accountView(){
@@ -275,11 +275,11 @@ export function mountPortal(host, api, adapters = {}) {
       await api.changeId(person.login_id,next,String(f.get("current")||""));await signOut();report("ID changed. Sign in again using "+next+". Your records have been retained.");
     },"Change login ID"));
     if(person?.must_change_password){content.prepend(e("p","First sign-in: change your temporary password before accessing any member or staff features.","notice"));return content;}
-    if(scope&&!inScope())content.prepend(e("p",pendingMfa()?"Verify your authenticator before entering this workspace.":"This account does not have access to this portal. Sign out or use the appropriate portal link.","notice"));
+    if(scope&&!inScope()){content.prepend(e("p",pendingMfa()?"Verify your authenticator before entering this workspace.":"This account does not have access to this workspace.","notice"));if(person?.kind==="member")content.prepend(href("Continue to your member workspace","/member","primary portal-link"));}
     if(roles.length){
       content.append(e("h3","Account security"),e("p","Assigned duties: "+roles.join(", ")),e("p",roles.some(r=>r!=="it"&&!can(r))?"Some protected duties require authenticator verification.":"Your assigned workspaces are available."));
       const factors=(user.factors||[]).filter(f=>f.factor_type==="totp"&&f.status==="verified");
-      if(roles.some(role=>role!=="it"&&!can(role))||admin()&&!(user.factors||[]).some(f=>f.factor_type==="totp"&&f.status==="verified")){
+      if(roles.some(role=>role!=="it"&&!can(role))){
         for(const factor of factors)content.append(form("Authenticator verification",[field("code","Six-digit authenticator code","text",{autocomplete:"one-time-code",maxLength:6})],async f=>{user=await api.mfaVerify(factor.id,value(f,"code"));await refreshIdentity();report("Authenticator verified.");if(scope&&inScope()){const target=pendingWorkspace||scope.home;pendingWorkspace=null;await go(allowedTabs().includes(target)?target:scope.home);}else await render();},"Verify"));
         if(!factors.length)content.append(button("Set up authenticator",async()=>{
           const factor=await api.enroll();if(!factor?.totp?.secret)throw Error("Authenticator setup failed.");
