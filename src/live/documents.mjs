@@ -39,7 +39,7 @@ export async function documentDownload(data,format="pdf") {
   else if(data.detail){g.font="26px system-ui";g.fillText(data.detail,60,510,880);}
   g.fillStyle="#dce5de";g.fillRect(60,575,880,2);
   const qr=document.createElement("canvas");qr.width=qr.height=460;
-  const link=new URL(location.origin+location.pathname);link.searchParams.set("verify",data.kind);link.searchParams.set("token",data.token);
+  const link=new URL(location.origin+"/");link.searchParams.set("verify",data.kind);link.searchParams.set("token",data.token);
   await qrCanvas(qr,data.kind==="ticket"?data.token:link.href,!data.unbranded);
   g.drawImage(qr,270,600);
   g.fillStyle="#17372a";g.font="25px system-ui";g.textAlign="center";g.fillText(data.kind==="ticket"?"Save this QR code for event admission.":"Scan to verify the document with AMORA.",500,1090,880);g.textAlign="left";
