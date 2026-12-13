@@ -16,6 +16,7 @@ import subprocess
 import time
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urlparse
 
 from PIL import Image, ImageDraw
@@ -54,10 +55,29 @@ def run_sql(sql):
                     "-d", "postgres", "-v", "ON_ERROR_STOP=1"], input=sql, text=True, check=True)
 
 
+def browser_request(page, path, body=None):
+    # Chromium allows Secure cookies on a trustworthy loopback origin.
+    # Run these requests in the page so its cookie rules match the application.
+    result = page.evaluate("""async ([path, body]) => {
+      const response = await fetch(path, {
+        method: body === null ? 'GET' : 'POST',
+        headers: {'X-Amora-Request':'1','Content-Type':'application/json'},
+        body: body === null ? undefined : JSON.stringify(body),
+      });
+      return {ok:response.ok,status:response.status,data:await response.json()};
+    }""", [path, body])
+    return SimpleNamespace(ok=result["ok"], status=result["status"], json=lambda:result["data"])
+
+
 def rpc(page, name, body=None):
-    return page.request.post(ORIGIN + "/api/rest/v1/rpc/" + name, data=body or {}, headers={
-        "Origin": ORIGIN, "X-Amora-Request": "1",
-    })
+    return browser_request(page, "/api/rest/v1/rpc/" + name, body or {})
+
+
+def must_succeed(result, name):
+    if not result.ok:
+        data = result.json()
+        message = data.get("message", "") if isinstance(data, dict) else ""
+        raise AssertionError(f"{name} failed with HTTP {result.status} {message[:220]}")
 
 
 def totp(secret):
@@ -122,10 +142,10 @@ def run():
                 assert rpc(administrator, "member_payments_open").json() is False
                 assert not rpc(administrator, "set_member_payments", {"p_open": True}).ok
                 mfa(administrator)
-                assert rpc(administrator, "confirm_member_payment_destination", {
+                must_succeed(rpc(administrator, "confirm_member_payment_destination", {
                     "p_number":"000001", "p_recipient":"Fixture recipient"
-                }).ok
-                assert rpc(administrator, "set_member_payments", {"p_open": True}).ok
+                }), "Confirm payment destination")
+                must_succeed(rpc(administrator, "set_member_payments", {"p_open": True}), "Open isolated member intake")
                 assert rpc(administrator, "intake_is_open").json() is False
 
                 payer_context, payer = authenticate(browser, "/member", "AMR-PAYERTEST")
@@ -152,8 +172,7 @@ def run():
                 assert duplicate.value.json()["id"] == proof
 
                 other_context, other = authenticate(browser, "/member", "AMR-OTHERTEST")
-                denied = other.request.get(ORIGIN + "/api/rest/v1/payment_proofs",params={"select":"id","id":"eq."+proof},
-                                           headers={"X-Amora-Request":"1"})
+                denied = browser_request(other, "/api/rest/v1/payment_proofs?select=id&id=eq."+proof)
                 assert denied.ok and denied.json() == []
                 other_context.close()
 
