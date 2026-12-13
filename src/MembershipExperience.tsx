@@ -10,6 +10,7 @@ const WovenCloth = lazy(() => import('./WovenClothPanel'));
 export interface MemberModel {
   name: string;
   id: string;
+  live?: boolean;
   role: string;
   status: string;
   joined: string;
@@ -41,14 +42,14 @@ export default function MembershipExperience({ member }: { member: MemberModel }
           <motion.div className="member-card-faces" animate={{ rotateY: flipped ? 180 : 0 }}
             transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 220, damping: 21 }}>
             <div className="membership-card-test member-card-front" aria-hidden={flipped} inert={flipped}>
-              <div className="row"><strong><Heart size={20} /> AMORA Foundation</strong><Shield aria-hidden="true" size={22} /></div>
+              <div className="row"><strong>{member.live ? <img src="./assets/amora-emblem.svg" width="24" height="24" alt="" /> : <Heart size={20} />} AMORA Foundation</strong><Shield aria-hidden="true" size={22} /></div>
               <div><h2>{member.name}</h2><p>{member.role} · {member.status}</p></div>
               <div className="row"><p>Member ID</p><strong>{member.id}</strong></div>
             </div>
             <div className="member-card-back" aria-hidden={!flipped} inert={!flipped}>
               <div className="row"><strong>Membership details</strong><BadgeCheck size={22} aria-hidden="true" /></div>
-              <div><p>Member since</p><h2>{member.joined}</h2></div>
-              <div className="row"><p>Demo member card</p><strong>{member.id}</strong></div>
+              <div><p>{member.live ? 'Account since' : 'Member since'}</p><h2>{member.joined}</h2></div>
+              <div className="row"><p>{member.live ? 'Membership ID' : 'Demo member card'}</p><strong>{member.id}</strong></div>
             </div>
           </motion.div>
         </motion.div>
@@ -76,7 +77,7 @@ export default function MembershipExperience({ member }: { member: MemberModel }
         <span className="green">{percent}%</span><RiveArt name="interactive-progress" value={qualified} />
       </div>
       <progress value={percent} max={100} aria-label="Consistent Giver progress" />
-      {qualified ? <button type="button" onClick={() => setReveal({ title: 'Consistent Giver', kind: 'certificate', id: 'consistent' })}>Reveal certificate</button>
+      {qualified ? (member.live ? <p className="muted">Eligible for certificate review. Only issued certificates can be downloaded.</p> : <button type="button" onClick={() => setReveal({ title: 'Consistent Giver', kind: 'certificate', id: 'consistent' })}>Reveal certificate</button>)
         : <p className="muted">{Math.max(0, goal - member.streak)} qualifying months remaining.</p>}
     </section>
     <section className="card">
