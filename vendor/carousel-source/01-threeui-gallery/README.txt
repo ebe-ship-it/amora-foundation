@@ -1,0 +1,1 @@
+ThreeUI Community — Gallery, by Meng To / Design+Code. Original rotating WebGL photo cylinder. React + three. The component and both style files match their registered hashes. Five original sample images are included; replace them with Amora photos before publishing. It is an ambient rotating presentation, not a ready-made accessible gallery control.
