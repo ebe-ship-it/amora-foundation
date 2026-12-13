@@ -350,12 +350,26 @@ export function mountPortal(host, api, adapters = {}) {
       all("announcements",{select:"id,title,message",published:"eq.true",order:"created_at.desc"},false)]);
     const wrapper=box();
     if(!user){
-      const hero=e("section","","public-hero editorial-hero");const copy=e("div","","hero-copy");copy.append(e("span","AMORA FOUNDATION / YOUTH-LED COMMUNITY","eyebrow"),e("h1","A future we build together."),e("p","We believe young people can make a difference through giving, service and showing up for one another."),(()=>{const c=e("div","","hero-ctas");c.append(href("Discover our purpose","#our-purpose","primary portal-link pack-story"),href("Explore events","/events","secondary-cta"));return c;})());const art=e("div","","hero-emblem editorial-art");const mark=e("img");mark.src="/assets/amora-emblem.svg";mark.alt="AMORA Foundation community emblem";art.append(e("span","GIVING / CONNECTION / ACTION","art-kicker"),mark,e("span","01 — THE POWER OF TOGETHER","hero-index"));hero.append(copy,art);wrapper.append(hero);
-      const mission=e("section","","public-mission editorial-mission");mission.id="our-purpose";mission.append(e("span","01 / OUR PURPOSE","eyebrow"),e("h2","Small acts. Shared purpose."),e("p","AMORA brings young people together through giving, service, connection and collective action. Our community is a place to contribute ideas, participate in gatherings and build meaningful connections."));const pillars=e("div","","mission-pillars");for(const [index,title,detail] of [["01","Give with purpose","Support foundation initiatives and keep a clear record of verified contributions."],["02","Show up","Take part in gatherings, service and shared experiences."],["03","Grow together","Contribute your time, ideas and skills to a community led by young people."]]){const p=e("article","","mission-pillar");p.append(e("span",index,"eyebrow"),e("h3",title),e("p",detail));pillars.append(p);}mission.append(pillars);wrapper.append(mission);
+      const hero=e("section","","public-hero editorial-hero motion-hero");
+      const copy=e("div","","hero-copy");
+      copy.append(e("span","AMORA FOUNDATION  /  YOUTH-LED COMMUNITY","eyebrow"),e("h1","Together, we shape tomorrow."),e("p","A community of young people united by compassion, meaningful connections and collective action."));
+      const c=e("div","","hero-ctas");c.append(href("Explore our purpose","#our-purpose","primary portal-link pack-story"),href("Upcoming events","/events","secondary-cta"));copy.append(c);
+      const art=e("div","","hero-emblem editorial-art motion-stage");art.setAttribute("aria-hidden","true");
+      const orbit=e("div","","hero-orbit");const mark=e("img");mark.src="/assets/amora-emblem.svg";mark.alt="";mark.width=240;mark.height=240;orbit.append(mark);
+      for(const [i,name] of ["Compassion","Connection","Action","Growth","Giving"].entries()){const dot=e("div","","orbit-dot orbit-dot-"+i);dot.append(e("span",name));orbit.append(dot);}
+      const frame=e("div","","hero-art-frame");frame.append(orbit);art.append(e("span","FIVE COLORS / ONE COMMUNITY","art-kicker"),frame,e("span","FOR THE YOUTH. FOR THE FUTURE.","hero-index"));hero.append(copy,art);wrapper.append(hero);
+      const ribbon=e("div","","purpose-ribbon");ribbon.setAttribute("aria-label","Our values");for(const label of ["Compassion","Giving","Community","Service","Togetherness"])ribbon.append(e("span",label));wrapper.append(ribbon);
+      const mission=e("section","","public-mission editorial-mission");mission.id="our-purpose";
+      const intro=e("div","","purpose-intro");intro.append(e("span","01 / WHO WE ARE","eyebrow"),e("h2","Small acts. Shared purpose."),e("p","AMORA brings young people together through giving, service and shared experiences. We believe everyone can contribute something meaningful, whether it is time, ideas, skills or resources."));mission.append(intro);
+      const pillars=e("div","","mission-pillars");
+      for(const [index,title,detail,icon] of [["01","Give with purpose","Support initiatives and contribute to a community that values accountability.","Giving"],["02","Show up","Take part in gatherings, volunteer your time and build connections.","Tickets"],["03","Grow together","Share skills and ideas, and help shape the future of the foundation.","Membership"]]){
+        const p=e("article","","mission-pillar");const line=e("div","","pillar-top");line.append(navIcon(icon),e("span",index,"eyebrow"));p.append(line,e("h3",title),e("p",detail));pillars.append(p);
+      }mission.append(pillars);wrapper.append(mission);
       const feature=e("section","","public-gallery-feature");const fc=box(e("span","THE AMORA ARCHIVE","eyebrow"),e("h2","Our moments. Our story."),e("p","Explore approved photographs from our gatherings and community projects."),href("Explore the gallery","/gallery","portal-link"));feature.append(fc);
       const preview=e("div","","public-gallery-preview");feature.append(preview);wrapper.append(feature);
       void (async()=>{try{const albums=await api.rows("gallery_albums",{select:"id,title,published",published:"eq.true",limit:"3"},false);for(const album of albums){const photos=await api.rows("gallery_photos",{select:"caption,preview_path",album_id:"eq."+album.id,approved:"eq.true",order:"position.asc",limit:"1"},false);if(photos[0]){const a=href("","/gallery","home-photo");const img=e("img");img.loading="lazy";img.decoding="async";img.alt=photos[0].caption;img.src=await api.signedUrl("amora-gallery",photos[0].preview_path,false);a.append(img,e("span",album.title));preview.append(a);}}if(!preview.children.length)preview.append(e("p","Approved event photographs will appear here.","gallery-empty"));}catch{preview.append(e("p","Gallery preview unavailable.","gallery-empty"));}})();
-      const gettingStarted=e("section","","getting-started");const startCopy=box(e("span","NEW TO AMORA?","eyebrow"),e("h2","Get started in three steps."),e("p","Receive an issued ID, set your private password and open your workspace."));gettingStarted.append(startCopy,href("Read the user guide","/guide","portal-link"));/* Member access stays in the header menu; the public page is not a portal directory. */
+      const invite=e("section","","public-invitation");const inviteCopy=box(e("span","03 / TAKE PART","eyebrow"),e("h2","There is room for you here."),e("p","Explore a gathering, discover the foundation, or connect with our community. Guests do not need a membership account."));invite.append(inviteCopy,href("Explore guest access","/guest","portal-link pack-story"));wrapper.append(invite);
+
     }
     const stage=e("div","","section");
     const eventCards=events.map(event=>row(event.name,(event.venue||"Venue to be announced")+" · "+date(event.starts_at)+" · "+money(event.price_tzs),...(active()&&intake?[button(event.price_tzs===0?"Register":"Contribute",()=>event.price_tzs===0?action("register_free_event",{p_event:event.id},"Ticket created. Open Tickets to save it."):go("Giving"),"primary")]:[])));
@@ -794,11 +808,11 @@ export function mountPortal(host, api, adapters = {}) {
       if(!reducedMotion()){
         result.classList.add("pack-enter");
         for(const node of result.querySelectorAll("button")){
-          const label=node.textContent.trim();
+          const label=node.textContent.trim();node.classList.add("amora-interactive");
           if(/^(Download|Save card|Copy)/i.test(label))node.classList.add("pack-save");
           else if(/^Approve|^Verify payment/i.test(label))node.classList.add("pack-approve");
         }
-        if(typeof IntersectionObserver==="function"){const observer=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){entry.target.classList.add("pack-revealed");observer.unobserve(entry.target);}}},{threshold:.12});for(const child of result.children)if(child.tagName==="SECTION"||child.classList.contains("workspace-grid")){child.classList.add("pack-reveal");observer.observe(child);}cleanups.push(()=>observer.disconnect());}
+        if(typeof IntersectionObserver==="function"){const observer=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){entry.target.classList.add("pack-revealed");observer.unobserve(entry.target);}}},{threshold:.12});for(const child of result.children)if(child.tagName==="SECTION"||child.classList.contains("workspace-grid")||child.classList.contains("public-gallery-feature")){child.classList.add("pack-reveal");observer.observe(child);}cleanups.push(()=>observer.disconnect());}
       }
       if(adapters.decorate)try{const dispose=adapters.decorate(result,page,{reduced:reducedMotion()});if(typeof dispose==="function")cleanups.push(dispose);}catch{}
     }
