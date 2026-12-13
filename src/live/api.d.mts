@@ -8,6 +8,7 @@ export interface LiveApi {
   changePassword(id:string,current:string,password:string):Promise<any>;
   changeId(id:string,next:string,current:string):Promise<any>;
   guestRequest(data:FormData):Promise<any>;
+  submitProof(data:FormData):Promise<any>;
   signOut():Promise<void>;
   restore():Promise<any|null>;
   enroll():Promise<any>;
