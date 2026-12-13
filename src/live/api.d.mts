@@ -3,9 +3,9 @@ export interface LiveApi {
   rows(table:string,query?:Record<string,string>,authenticated?:boolean):Promise<any[]>;
   insert(table:string,body:Record<string,unknown>):Promise<any[]>;
   patch(table:string,id:string,body:Record<string,unknown>):Promise<any[]>;
-  login(email:string,password:string):Promise<any>;
-  sendCode(email:string,createUser:boolean):Promise<any>;
-  verifyCode(email:string,code:string):Promise<any>;
+  login(id:string,password:string):Promise<any>;
+  issueAccount(body:Record<string,unknown>):Promise<any>;
+  changePassword(current:string,password:string):Promise<any>;
   signOut():Promise<void>;
   enroll():Promise<any>;
   mfaVerify(id:string,code:string):Promise<any>;
@@ -14,7 +14,5 @@ export interface LiveApi {
   clearSession():void;
   remove(table:string,id:string):Promise<any>;
   removeObjects(bucket:string,paths:string[]):Promise<any>;
-  recover(email:string):Promise<any>;
-  recoverCode(email:string,code:string,password:string):Promise<void>;
 }
 export function makeApi(config:{url?:string;key?:string},fetcher?:typeof fetch):LiveApi;
