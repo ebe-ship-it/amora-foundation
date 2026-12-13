@@ -1,0 +1,2 @@
+# Import status
+This is a partial import of the original AMORA v0.1 archive. The runnable frontend and selected documentation are present. The original archive still needs to be extracted into this repository to restore remaining files, including all vendor assets, design references, database migration and tests. Do not assume production readiness or use real personal or payment data. Preserve original licenses.

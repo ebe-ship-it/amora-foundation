@@ -1,0 +1,1 @@
+PASS: home, carousel, totals, QR, PDF/PNG, duplicate references, pending exclusion, treasurer verification, guest ticket, application approval, retained history, duplicate check-in, membership, theme, mobile overflow. Browser executed with in-memory storage shim; not a hosted or live backend test.
