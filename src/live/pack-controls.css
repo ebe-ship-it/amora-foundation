@@ -259,3 +259,18 @@
     background-position: 0% 50%;
   }
 }
+
+
+/* Adapted from AbanoubMagdy1 pink-panda and AIVIIID hungry-robin (MIT).
+   Native inputs remain focusable and submit their real values. */
+#app .pack-theme-toggle{position:relative;display:inline-flex;gap:7px;align-items:center;padding-inline:8px;font-size:11px}
+#app .pack-theme-toggle:before{content:"";width:24px;height:14px;border-radius:20px;background:radial-gradient(circle at 7px 7px,#fff 0 4px,transparent 4.5px),#9aa3ad;transition:background .25s}
+#app .pack-theme-toggle[aria-pressed=true]:before{background:radial-gradient(circle at 17px 7px,#fff 0 4px,transparent 4.5px),#45648c}
+#app .role-choice{position:relative}
+#app .role-choice input{position:absolute;width:1px!important;height:1px!important;opacity:0}
+#app .pack-checkmark{width:24px;height:24px;border-radius:50%;border:1px solid var(--amora-line);background:var(--amora-paper);position:relative;flex:0 0 24px;transition:background .2s,box-shadow .3s}
+#app .role-choice input:checked+.pack-checkmark{background:#294e79;border-color:#294e79;box-shadow:0 0 9px #bd8b3e80}
+#app .role-choice input:checked+.pack-checkmark:after{content:"";position:absolute;top:5px;left:8px;width:6px;height:11px;border:solid #f3d29b;border-width:0 2px 2px 0;transform:rotate(45deg);animation:pack-check .25s ease both}
+#app .role-choice input:focus-visible+.pack-checkmark{outline:2px solid var(--amora-blue);outline-offset:3px}
+@keyframes pack-check{from{transform:rotate(-45deg) scale(0)}to{transform:rotate(45deg) scale(1)}}
+@media(prefers-reduced-motion:reduce){#app .pack-checkmark,#app .pack-checkmark:after,#app .pack-theme-toggle:before{transition:none!important;animation:none!important}}
