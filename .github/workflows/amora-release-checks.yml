@@ -1,7 +1,5 @@
 name: AMORA release checks
 on:
-  push:
-    branches: ["chatgpt/amora-production-redesign"]
   pull_request:
     branches: ["chatgpt/amora-workspace-layout"]
   workflow_dispatch:

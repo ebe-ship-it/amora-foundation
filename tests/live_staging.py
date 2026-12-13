@@ -89,7 +89,9 @@ def mfa(page):
         page.get_by_role("button", name="Set up authenticator").click()
     secret = response.value.json()["totp"]["secret"]
     page.get_by_label("Six-digit code").fill(totp(secret))
-    page.get_by_role("button", name="Confirm", exact=True).click()
+    with page.expect_response(lambda r: "/api/auth/v1/factors/" in r.url and r.url.endswith("/verify")) as verified:
+        page.get_by_role("button", name="Confirm", exact=True).click()
+    assert verified.value.ok, f"Auth factor verification failed with HTTP {verified.value.status}"
     expect(page.get_by_text("Authenticator verified.", exact=True)).to_be_visible(timeout=15000)
 
 

@@ -292,10 +292,26 @@ export function mountPortal(host, api, adapters = {}) {
       content.append(e("h3","Account security"),e("p","Assigned duties: "+roles.join(", ")),e("p",roles.some(r=>r!=="it"&&!can(r))?"Some protected duties require authenticator verification.":"Your assigned workspaces are available."));
       const factors=(user.factors||[]).filter(f=>f.factor_type==="totp"&&f.status==="verified");
       if(roles.some(role=>role!=="it"&&!can(role))||roles.includes("owner")||roles.includes("treasurer")){
-        for(const factor of factors)content.append(form("Authenticator verification",[field("code","Six-digit authenticator code","text",{autocomplete:"one-time-code",maxLength:6})],async f=>{user=await api.mfaVerify(factor.id,value(f,"code"));await refreshIdentity();report("Authenticator verified.");if(scope&&inScope()){const target=pendingWorkspace||scope.home;pendingWorkspace=null;await go(allowedTabs().includes(target)?target:scope.home);}else await render();},"Verify"));
+        const finishAuthenticator=async (id,code)=>{
+          user=await api.mfaVerify(id,code);
+          await refreshIdentity();
+          if(scope&&inScope()){
+            const target=pendingWorkspace||legacyHome||scope.home;
+            pendingWorkspace=null;
+            await go(allowedTabs().includes(target)?target:scope.home);
+          }else await render();
+          report("Authenticator verified.");
+        };
+        for(const factor of factors)content.append(form("Authenticator verification",[
+          field("code","Six-digit authenticator code","text",{autocomplete:"one-time-code",maxLength:6}),
+        ],f=>finishAuthenticator(factor.id,value(f,"code")),"Verify"));
         if(!factors.length)content.append(button("Set up authenticator",async()=>{
-          const factor=await api.enroll();if(!factor?.totp?.secret)throw Error("Authenticator setup failed.");
-          content.append(e("p","Enter this secret in your authenticator app. Keep it private."),e("code",factor.totp.secret),form("Confirm authenticator",[field("code","Six-digit code","text",{maxLength:6,autocomplete:"one-time-code"})],async f=>{user=await api.mfaVerify(factor.id,value(f,"code"));await refreshIdentity();report("Authenticator verified.");if(scope&&inScope()){const target=pendingWorkspace||scope.home;pendingWorkspace=null;await go(allowedTabs().includes(target)?target:scope.home);}else await render();},"Confirm"));
+          const factor=await api.enroll();
+          if(!factor?.totp?.secret)throw Error("Authenticator setup failed.");
+          content.append(e("p","Enter this secret in your authenticator app. Keep it private."),
+            e("code",factor.totp.secret),form("Confirm authenticator",[
+              field("code","Six-digit code","text",{autocomplete:"one-time-code",maxLength:6}),
+            ],f=>finishAuthenticator(factor.id,value(f,"code")),"Confirm"));
         }));
       }
     }
