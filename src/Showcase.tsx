@@ -9,7 +9,6 @@ import './gallery/gallery.css';
 
 const SampleGallery = lazy(() => import('./gallery/GalleryPage').then(module => ({ default: module.SampleGallery })));
 const UpcomingEvents = lazy(() => import('./UpcomingEvents').then(module => ({ default: module.UpcomingEvents })));
-const Woven = lazy(() => import('./WovenClothPanel'));
 
 const lottie = [
   'payment-success', 'payment-success-alternate', 'payment-spinner', 'payment-error', 'charity',
@@ -57,7 +56,6 @@ function UniverseSample({ variant }: { variant: UniverseVariant }) {
 }
 
 function Showcase() {
-  const [woven, setWoven] = useState(false);
   return <main className="wrap stack">
     <a href="./">Back to Amora</a><h1>Amora component showcase</h1>
     <p className="muted">Development samples with fictional states and publisher demonstration images.</p>
@@ -67,10 +65,6 @@ function Showcase() {
         { id:'sample-2', name:'Sample charity visit', theme:'Developer sample', date:'Sample date', venue:'Sample venue', price:'TZS 25,000', registration:{ action:'sample', label:'Contribution example' } },
       ]} />
       <SampleGallery />
-      <section className="card stack">
-        <h2>Woven Cloth</h2><button type="button" onClick={() => setWoven(!woven)}>{woven ? 'Close cloth' : 'Render cloth'}</button>
-        {woven && <Woven />}
-      </section>
     </Suspense>
     <h2>dotLottie states</h2><div className="gallery-albums">{lottie.map(name => <LottieSample key={name} name={name} />)}</div>
     <h2>Rive controls</h2><div className="gallery-albums">{rive.map(name => <RiveSample key={name} name={name} />)}</div>

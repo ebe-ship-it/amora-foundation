@@ -1,0 +1,212 @@
+"""Exercise the bundled Worker against a disposable Supabase project.
+
+Requires the local CLI's status JSON, the live build, Docker and Playwright.
+All writes are restricted to the local AMORA stack.
+"""
+import base64
+import datetime
+import hashlib
+import hmac
+import io
+import json
+import os
+import secrets
+import struct
+import subprocess
+import time
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlparse
+
+from PIL import Image, ImageDraw
+from playwright.sync_api import expect, sync_playwright
+
+CONFIG = json.loads(Path(os.environ["AMORA_SUPABASE_STATUS"]).read_text())
+API = CONFIG["API_URL"].rstrip("/")
+SERVICE = CONFIG["SERVICE_ROLE_KEY"]
+ANON = CONFIG.get("ANON_KEY") or CONFIG["PUBLISHABLE_KEY"]
+DB = CONFIG["DB_URL"]
+ORIGIN = "http://127.0.0.1:3000"
+assert urlparse(API).hostname in {"127.0.0.1", "localhost"}
+assert urlparse(DB).hostname in {"127.0.0.1", "localhost"}
+PASSWORD = "Fixture!" + secrets.token_urlsafe(20)
+FIXTURE_EVENT = "00000000-0000-4000-8000-00000000a001"
+
+
+def create_identity(login, name, roles):
+    profile = {"email": login.lower() + "@accounts.amora.invalid", "password": PASSWORD, "email_confirm": True,
+               "app_metadata": {"amora_issued": True}}
+    req = urllib.request.Request(API + "/auth/v1/admin/users", data=json.dumps(profile).encode(), headers={
+        "Authorization": "Bearer " + SERVICE, "apikey": SERVICE, "Content-Type": "application/json",
+    })
+    with urllib.request.urlopen(req, timeout=10) as response:
+        user = json.load(response)["id"]
+    assert len(user) == 36 and all(c in "0123456789abcdef-" for c in user)
+    sql = f"insert into public.people (auth_id,login_id,full_name,kind,status,must_change_password) values ('{user}','{login}','{name}','member','active',false);"
+    for role in roles:
+        sql += f"insert into public.user_roles (user_id,role) values ('{user}','{role}');"
+    run_sql(sql)
+    return user
+
+
+def run_sql(sql):
+    subprocess.run(["docker", "exec", "-i", "supabase_db_amora-redesign", "psql", "-q", "-U", "postgres",
+                    "-d", "postgres", "-v", "ON_ERROR_STOP=1"], input=sql, text=True, check=True)
+
+
+def rpc(page, name, body=None):
+    return page.request.post(ORIGIN + "/api/rest/v1/rpc/" + name, data=body or {}, headers={
+        "Origin": ORIGIN, "X-Amora-Request": "1",
+    })
+
+
+def totp(secret):
+    if time.time() % 30 > 27:
+        time.sleep(4)
+    key = base64.b32decode(secret.upper().ljust((len(secret) + 7) // 8 * 8, "="))
+    mac = hmac.new(key, struct.pack(">Q", int(time.time()) // 30), hashlib.sha1).digest()
+    offset = mac[-1] & 15
+    return str((int.from_bytes(mac[offset:offset + 4], "big") & 0x7fffffff) % 1_000_000).zfill(6)
+
+
+def authenticate(browser, path, login):
+    context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    if path == "/staff":
+        context.add_init_script("delete window.BarcodeDetector")
+    page = context.new_page()
+    page.on("dialog", lambda dialog: dialog.accept())
+    page.goto(ORIGIN + path)
+    page.get_by_label("AMORA membership ID", exact=True).fill(login)
+    page.locator('input[name="password"]').fill(PASSWORD)
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    expect(page.get_by_role("button", name="Sign out")).to_be_visible(timeout=15000)
+    return context, page
+
+
+def mfa(page):
+    page.get_by_role("button", name="Profile & settings", exact=True).click()
+    with page.expect_response(lambda r: r.url.endswith("/api/auth/v1/factors") and r.request.method == "POST") as response:
+        page.get_by_role("button", name="Set up authenticator").click()
+    secret = response.value.json()["totp"]["secret"]
+    page.get_by_label("Six-digit code").fill(totp(secret))
+    page.get_by_role("button", name="Confirm", exact=True).click()
+    expect(page.get_by_text("Authenticator verified.", exact=True)).to_be_visible(timeout=15000)
+
+
+def run():
+    owner = create_identity("AMR-OWNERTEST", "Fixture Owner", ["owner"])
+    assert owner
+    create_identity("AMR-PAYERTEST", "Fixture Payer", [])
+    create_identity("AMR-OTHERTEST", "Fixture Other Member", [])
+    create_identity("AMR-TREASTEST", "Fixture Treasurer", ["treasurer"])
+    staff = create_identity("AMR-STAFFTEST", "Fixture Event Staff", ["staff", "it"])
+    run_sql(f"""
+      insert into public.events (id,name,description,venue,starts_at,price_tzs,capacity,status,guests_allowed)
+      values ('{FIXTURE_EVENT}','Fixture event','Published fixture','Fixture hall',now()+interval '10 days',25000,20,'published',true);
+      insert into public.event_staff_assignments (event_id,user_id) values ('{FIXTURE_EVENT}','{staff}');
+    """)
+    env = dict(os.environ, SUPABASE_URL=API, SUPABASE_PUBLISHABLE_KEY=ANON, AMORA_SESSION_KEY=secrets.token_urlsafe(32))
+    with subprocess.Popen(["node", "deploy/preview.mjs"], env=env) as server:
+        try:
+            for _ in range(50):
+                try:
+                    urllib.request.urlopen(ORIGIN + "/", timeout=1).close()
+                    break
+                except OSError:
+                    time.sleep(.2)
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+                owner_context, administrator = authenticate(browser, "/admin", "AMR-OWNERTEST")
+                assert rpc(administrator, "member_payments_open").json() is False
+                assert not rpc(administrator, "set_member_payments", {"p_open": True}).ok
+                mfa(administrator)
+                assert rpc(administrator, "confirm_member_payment_destination", {
+                    "p_number":"000001", "p_recipient":"Fixture recipient"
+                }).ok
+                assert rpc(administrator, "set_member_payments", {"p_open": True}).ok
+                assert rpc(administrator, "intake_is_open").json() is False
+
+                payer_context, payer = authenticate(browser, "/member", "AMR-PAYERTEST")
+                assert any(cookie["httpOnly"] and cookie["secure"] for cookie in payer_context.cookies() if cookie["name"]=="__Host-amora")
+                payer.reload()
+                expect(payer.get_by_role("heading", name="Welcome, Fixture Payer.")).to_be_visible()
+                payer.get_by_role("button", name="Giving", exact=True).click()
+                payer.get_by_label("Payment purpose").select_option("event:" + FIXTURE_EVENT)
+                image = Image.new("RGB", (750, 300), "white")
+                ImageDraw.Draw(image).text((35, 30), "Fixture payment\nAmount paid: TZS 25,000\nTransaction reference: AMORA-TEST-01", fill="black")
+                buffer = io.BytesIO()
+                image.save(buffer, format="PNG")
+                evidence = {"name":"fixture-proof.png","mimeType":"image/png","buffer":buffer.getvalue()}
+                payer.get_by_label("Receipt file (up to 4 MB)").set_input_files(evidence)
+                with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.ok) as submitted:
+                    payer.get_by_role("button",name="Submit proof").click()
+                proof = submitted.value.json()["id"]
+                expect(payer.get_by_text("Proof submitted",exact=True)).to_be_visible()
+                payer.get_by_label("Payment purpose").select_option("event:" + FIXTURE_EVENT)
+                payer.get_by_label("Receipt file (up to 4 MB)").set_input_files(evidence)
+                with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.ok) as duplicate:
+                    payer.get_by_role("button",name="Submit proof").click()
+                assert duplicate.value.json()["existing"] is True
+                assert duplicate.value.json()["id"] == proof
+
+                other_context, other = authenticate(browser, "/member", "AMR-OTHERTEST")
+                denied = other.request.get(ORIGIN + "/api/rest/v1/payment_proofs",params={"select":"id","id":"eq."+proof},
+                                           headers={"X-Amora-Request":"1"})
+                assert denied.ok and denied.json() == []
+                other_context.close()
+
+                finance_context, finance = authenticate(browser, "/treasurer", "AMR-TREASTEST")
+                mfa(finance)
+                assert rpc(finance, "start_payment_proof_review", {"p_id":proof}).ok
+                args = {"p_id":proof,"p_amount":25000,"p_reference":"AMORA-TEST-01",
+                        "p_paid_at":datetime.datetime.now(datetime.timezone.utc).isoformat()}
+                approvals = finance.evaluate("""args => Promise.all([1,2].map(() => fetch('/api/rest/v1/rpc/review_payment_proof', {
+                  method:'POST',headers:{'Content-Type':'application/json','X-Amora-Request':'1'},body:JSON.stringify(args)
+                }).then(response => response.ok)))""", args)
+                assert approvals.count(True) == 1, approvals
+                payer.get_by_role("button",name="Tickets",exact=True).click()
+                expect(payer.get_by_text("Ticket issued",exact=True)).to_be_visible(timeout=15000)
+                payer.get_by_text("Show private ticket code",exact=True).click()
+                ticket = payer.locator(".cinema-ticket code").inner_text()
+                with payer.expect_download() as pdf:
+                    payer.get_by_role("button",name="Download PDF",exact=True).click()
+                assert Path(pdf.value.path()).read_bytes().startswith(b"%PDF")
+
+                with payer.expect_download() as png:
+                    payer.get_by_role("button",name="Download PNG",exact=True).click()
+                png_path=png.value.path()
+                assert png_path
+                finance.get_by_role("button",name="Reports",exact=True).click()
+                finance.get_by_label("Report type").select_option("event")
+                finance.get_by_label("Record",exact=True).select_option(FIXTURE_EVENT)
+                with finance.expect_download() as report:
+                    finance.get_by_role("button",name="Download PDF",exact=True).click()
+                assert Path(report.value.path()).read_bytes().startswith(b"%PDF")
+
+                staff_context, scanner = authenticate(browser, "/staff", "AMR-STAFFTEST")
+                scanner.get_by_label("Scan a saved QR image").set_input_files({
+                    "name":"ticket.png","mimeType":"image/png","buffer":Path(png_path).read_bytes(),
+                })
+                expect(scanner.get_by_label("QR ticket identifier")).to_have_value(ticket, timeout=15000)
+                scanner.get_by_role("button",name="Verify ticket",exact=True).click()
+                scanner.get_by_role("button",name="Confirm admission").click()
+                scanner.get_by_role("button",name="Verify ticket",exact=True).click()
+                expect(scanner.get_by_text("Already admitted",exact=True)).to_be_visible(timeout=10000)
+
+                assert rpc(administrator, "set_member_payments", {"p_open": False}).ok
+                payer.get_by_role("button",name="Sign out",exact=True).click()
+                expect(payer.get_by_role("button",name="Sign in",exact=True)).to_be_visible()
+                payer.go_back()
+                expect(payer.get_by_role("button",name="Sign in",exact=True)).to_be_visible()
+                for context in (staff_context, finance_context, payer_context, owner_context):
+                    context.close()
+                browser.close()
+            print("Isolated Supabase checks completed for issued login, MFA, upload, duplicate prevention, RLS, verification, PDF, QR image fallback and sign-out.")
+            if os.getenv("AMORA_RUN_PUBLIC_MATRIX") == "1":
+                subprocess.run(["python", "tests/live_public_audit.py"], env=dict(os.environ, AMORA_BASE_URL=ORIGIN), check=True)
+        finally:
+            server.terminate()
+
+
+if __name__ == "__main__":
+    run()

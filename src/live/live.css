@@ -439,8 +439,6 @@ html[data-theme=dark]{--amora-paper:#14191f;--amora-card:#202730;--amora-ink:#f5
 #app .pack-revealed .mission-pillar:nth-child(3),#app .pack-revealed .workspace-tile:nth-child(3){animation:motion-reveal .65s .18s cubic-bezier(.16,1,.3,1) both}
 #app .pack-motion.feature-art{min-height:100px;border-top:1px solid var(--amora-line);padding-top:16px}
 #app .pack-motion.feature-art iframe{width:116px;height:116px;flex:0 0 116px}
-#app .woven-stage{margin-top:12px;border-radius:18px;overflow:hidden;background:#16090b;aspect-ratio:16/10;min-height:180px}
-#app .woven-stage iframe{width:100%;height:100%;border:0;display:block}
 #app .motion-pause{font-size:12px;color:var(--amora-muted);padding:9px 12px;min-height:38px}
 @media(hover:hover) and (pointer:fine){#app .workspace-tile:hover,#app .mission-pillar:hover,#app .album-tile:hover{transform:translateY(-4px);box-shadow:0 12px 32px #15233213}#app .workspace-tile:hover .workspace-tile-top svg{transform:translateY(-3px) rotate(-7deg)}#app .amora-interactive:not(:disabled):hover{box-shadow:0 5px 14px #172b3b12}}
 @keyframes motion-headline{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}

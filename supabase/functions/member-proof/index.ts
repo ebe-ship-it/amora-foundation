@@ -1,4 +1,4 @@
-const origin="https://amora-foundation.amorafoundation-tz.workers.dev";
+const origin=Deno.env.get("AMORA_ALLOWED_ORIGIN") || "https://amora-foundation.amorafoundation-tz.workers.dev";
 const base=Deno.env.get("SUPABASE_URL")!,service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,anon=Deno.env.get("SUPABASE_ANON_KEY")!;
 const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"authorization, apikey, content-type","Cache-Control":"no-store","Content-Type":"application/json","Vary":"Origin"};
 const reply=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers});
@@ -28,7 +28,14 @@ Deno.serve(async req=>{
  const r=await fetch(base+"/storage/v1/object/payment-evidence/"+record.id+"/evidence",{method:"POST",headers:{apikey:service,Authorization:serviceAuth,"Content-Type":file.type,"x-upsert":"false"},body:bytes});
  if(!r.ok&&r.status!==409&&r.status!==400)return reply({message:"Upload interrupted. Retry the same file."},503);
  // Finalization checks object existence; a retry of the same hash cannot create another record.
- await rpc("finish_payment_proof",{p_person:person,p_id:record.id},service,serviceAuth);
+ const rawAmount=String(f.get("suggested_amount")||"");
+ const rawReference=String(f.get("suggested_reference")||"").trim();
+ const rawDate=String(f.get("suggested_date")||"");
+ const suggestedAmount=/^\d{1,10}$/.test(rawAmount)&&Number(rawAmount)>0&&Number(rawAmount)<=1000000000?Number(rawAmount):null;
+ const parsed=/^\d{4}-\d{2}-\d{2}$/.test(rawDate)?new Date(rawDate+"T00:00:00Z"):null;
+ const suggestedDate=parsed&&!Number.isNaN(parsed.getTime())&&parsed.toISOString().slice(0,10)===rawDate?rawDate:null;
+ const suggestedReference=rawReference.length<=100?rawReference||null:null;
+ await rpc("finish_payment_proof_with_hints",{p_person:person,p_id:record.id,p_amount:suggestedAmount,p_reference:suggestedReference,p_date:suggestedDate},service,serviceAuth);
  return reply({id:record.id,status:"submitted"});
  }catch{return reply({message:"Submission could not be confirmed. Check your payment history or retry the same file. Duplicate proofs cannot be submitted."},409);}
 });

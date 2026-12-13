@@ -1,13 +1,17 @@
 import { createRoot } from 'react-dom/client';
-import { useCallback, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { UpcomingEvents } from '../UpcomingEvents';
-import MembershipExperience, { type MemberModel } from '../MembershipExperience';
-import { Gallery } from '../gallery/ThreeCylinder';
-import PhotoStack from '../gallery/PhotoStack';
-import CodropsFrame, { type Recap } from '../gallery/CodropsFrame';
-import { PhotoViewer } from '../gallery/Media';
+import type { MemberModel } from '../MembershipExperience';
+import type { Recap } from '../gallery/CodropsFrame';
 import { motionAllowed } from '../MotionArt';
 import '../gallery/gallery.css';
+
+const MembershipExperience = lazy(() => import('../MembershipExperience'));
+const Gallery = lazy(() => import('../gallery/ThreeCylinder').then(module => ({ default: module.Gallery })));
+const PhotoStack = lazy(() => import('../gallery/PhotoStack'));
+const CodropsFrame = lazy(() => import('../gallery/CodropsFrame'));
+const PhotoViewer = lazy(() => import('../gallery/Media').then(module => ({ default: module.PhotoViewer })));
+const waiting = <p className="muted" role="status">Loading…</p>;
 
 type Action = (name: string) => Promise<void> | void;
 type ReportError = (error: Error) => void;
@@ -34,7 +38,7 @@ export function mountLiveEvents(host: HTMLElement, events: UpcomingEvent[], acti
 export function mountLiveMembership(host: HTMLElement, member: MemberModel, action: Action, report: ReportError) {
   const root = createRoot(host);
   const cleanup = bind(host, action, report);
-  root.render(<MembershipExperience member={member} />);
+  root.render(<Suspense fallback={waiting}><MembershipExperience member={member} /></Suspense>);
   return () => { cleanup(); root.unmount(); };
 }
 function LiveGallery({ recap }: {recap: Recap}) {
@@ -55,5 +59,5 @@ function LiveGallery({ recap }: {recap: Recap}) {
   </>;
 }
 export function mountLiveGallery(host:HTMLElement,recap:Recap) {
-  const root=createRoot(host);root.render(<LiveGallery recap={recap}/>);return ()=>root.unmount();
+  const root=createRoot(host);root.render(<Suspense fallback={waiting}><LiveGallery recap={recap}/></Suspense>);return ()=>root.unmount();
 }

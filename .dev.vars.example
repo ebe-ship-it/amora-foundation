@@ -1,0 +1,4 @@
+# Local Supabase only. Generate a random 32-byte base64url key for this environment.
+SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_PUBLISHABLE_KEY=
+AMORA_SESSION_KEY=

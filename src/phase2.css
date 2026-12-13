@@ -29,7 +29,6 @@
 .award-grid .tagicon { margin-bottom:8px; }
 .member-progress { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
 .member-progress progress { display:block; width:100%; height:12px; accent-color:var(--green); margin:9px 0; }
-.woven-frame { position:relative; min-height:230px; height:min(54vw,350px); overflow:hidden; border-radius:14px; background:#16090b; }
 .member-reveal { display:grid; justify-items:center; text-align:center; gap:10px; }
 .member-reveal .status-art { width:110px; }
 .phase2-toast { padding:7px !important; color: var(--text) !important; background: transparent !important; border:0 !important; }
@@ -78,8 +77,6 @@ html, body, #app { min-inline-size:0; inline-size:100%; max-inline-size:100%; }
 .member-card-faces svg { flex-shrink:0; }
 .member-document-actions { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
 .member-document-actions button { display:inline-flex; align-items:center; gap:5px; }
-.woven-experience .row { flex-wrap:wrap; }
-.woven-experience .woven-frame { margin-top:12px; width:100%; }
 @media(max-width:1079px) {
   html[data-theme='dark'] #app { padding-inline-start:0; }
 }

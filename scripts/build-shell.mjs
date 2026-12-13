@@ -12,14 +12,23 @@ await Promise.all([
   copyFile('vendor/carousel-source/01-threeui-gallery/LICENSE.txt', 'dist/credits/threeui-gallery.txt'),
   copyFile('vendor/carousel-source/03-aceternity-photo-stack/LICENSE.txt', 'dist/credits/aceternity.txt'),
   copyFile('vendor/carousel-source/04-gsap-codrops-scroll-carousel/LICENSE.txt', 'dist/credits/codrops.txt'),
-  copyFile('vendor/threeui-woven-cloth/LICENSE', 'dist/credits/threeui-woven-cloth.txt'),
-  copyFile('vendor/threeui-woven-cloth/ASSET-LICENSES.md', 'dist/credits/threeui-assets.md'),
   copyFile('vendor/interaction-library/CREDITS.md', 'dist/credits/source-pack.md'),
   copyFile('node_modules/three/LICENSE', 'dist/credits/threejs.txt'),
   copyFile('node_modules/@lottiefiles/dotlottie-web/LICENSE', 'dist/credits/dotlottie-player.txt'),
 ]);
 
-if (live) process.exit(0); // Do not ship the standalone demo or its service worker.
+if (live) {
+  await mkdir("dist/ocr", { recursive: true });
+  await Promise.all([
+    copyFile('assets/jsqr.js', 'dist/assets/jsqr.js'),
+    copyFile('assets/jsqr-LICENSE.txt', 'dist/credits/jsqr.txt'),
+    copyFile('docs/QR-LICENSE.txt', 'dist/credits/qr.txt'),
+    copyFile('node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', 'dist/ocr/eng.traineddata.gz'),
+    copyFile('node_modules/tesseract.js/LICENSE.md', 'dist/credits/tesseract-js.txt'),
+    copyFile('node_modules/pdfjs-dist/LICENSE', 'dist/credits/pdfjs.txt'),
+  ]);
+  process.exit(0);
+} // Do not ship the standalone demo or its service worker.
 
 const manifest = JSON.parse(await readFile('dist/.vite/manifest.json', 'utf8'));
 const shell = new Set(['index.html', 'manifest.webmanifest', 'assets/icon.svg']);
