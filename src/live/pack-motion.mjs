@@ -17,6 +17,7 @@ export function decoratePack(root,page,{reduced=false}={}){
     appendIf(root,'.pack-rewards[data-earned="true"]',"award-badge","Recognition earned.",{});
     appendIf(root,'.pack-certificates[data-earned="true"]',"certificate","Issued certificates.",{});
   }
+  if(page==="Giving")appendIf(root,".proof-received","completion-check","Proof sent. Awaiting review.",{});
   if(page==="Updates"){
     const target=root.querySelector("section");if(target)target.append(art("notification-bell","Your foundation updates."));
   }
