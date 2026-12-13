@@ -88,3 +88,5 @@ html[data-theme=dark] #app .nav-item[aria-current=page]{background:#234c37;color
 .verification-result{padding:20px;border-radius:15px}.verification-result[data-valid=true]{background:#dceee1;color:#174e2c}.verification-result[data-valid=false]{background:#fae6e5;color:#8e2828}
 @media(max-width:700px){.album-grid{grid-template-columns:1fr}.metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metric-tile{padding:15px}.event-rail{grid-auto-columns:87%}.gallery-hero{min-height:230px}.gallery-dialog{padding:12px}}
 @media(prefers-reduced-motion:reduce){.album-cover img{transition:none}.album-tile:hover img{transform:none}}
+
+#app .public-hero .portal-link{align-self:start}.public-mode #content> .stack{gap:24px}.login-mode .login-panel .live-form input:focus{outline:2px solid #77b995;outline-offset:2px}.gallery-dialog h2{color:#fff}#app .metric-tile strong{font-variant-numeric:tabular-nums}.verification-result:empty{display:none}
