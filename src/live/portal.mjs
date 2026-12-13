@@ -2,8 +2,12 @@
 export function mountPortal(host, api, adapters = {}) {
   const routes={members:{label:"Member",home:"Home"},admin:{label:"Administrator",home:"Admin",roles:["admin","owner"]},treasurer:{label:"Treasurer",home:"Treasurer",roles:["treasurer"]},staff:{label:"Event staff",home:"Event staff",roles:["staff"]},guest:{label:"Guest",home:"Home"}};
   const path=location.pathname.replace(/\/+$/,"").split("/")[1]||"";
-  const route=path==="member"?"members":Object.hasOwn(routes,path)?path:"";
+  const route=["member","members","staff","treasurer"].includes(path)?"members":Object.hasOwn(routes,path)?path:"";
   const scope=route&&route!=="guest"?routes[route]:null;
+  const legacyHome=path==="staff"?"Event staff":path==="treasurer"?"Treasurer":null;
+  let workspaceHome=route==="admin"?"Admin":"Home",pendingWorkspace=null;
+  const workspaces=[["Home","Member",null],["Event staff","Event staff","staff"],["Treasurer","Treasury","treasurer"],["IT workspace","IT","it"]];
+  const memberPages=["Home","Membership","Giving","Tickets","Updates","Gallery"];
   let user=null, person=null, roles=[], permitted=[], intake=false, page=scope?"Sign in":path==="guest"?"Guest":path==="events"?"Public events":path==="gallery"?"Gallery":path==="verify"?"Verify":path==="setup"?"Setup":path==="guide"?"Guide":"Home", sequence=0, busy=false;
   let cleanups=[];
   let menuOpen=false;
@@ -11,14 +15,32 @@ export function mountPortal(host, api, adapters = {}) {
   const treasuryPages=["Treasurer","Payment queue","Ledger","Finance history","Expenses"];
   const pageLabels={"Public events":"Events",Admin:"Overview","Admin giving":"Giving",Treasurer:"Overview","Event staff":"Check-in",Tickets:"Events & tickets",Account:"Profile & settings",Home:"Home","Manage gallery":"Gallery management","Payment queue":"Payment verification","Finance history":"Payment history"};
   const labelFor=name=>pageLabels[name]||name;
+  const workspaceFor=name=>treasuryPages.includes(name)?"Treasurer":name==="Event staff"?"Event staff":name==="IT workspace"?"IT workspace":adminPages.includes(name)?"Admin":memberPages.includes(name)?"Home":workspaceHome;
+  const workspaceLabel=()=>workspaceHome==="Admin"?"Administration":workspaces.find(x=>x[0]===workspaceHome)?.[1]||"Member";
   const adminIcons={"Public events":"Tickets",People:"Account",Events:"Tickets","Admin giving":"Giving",Communications:"Updates",Recognition:"Membership","Payment queue":"Giving",Ledger:"Treasurer","Finance history":"Treasurer",Expenses:"Treasurer",Guest:"Giving",Verify:"Admin"};
   function allowedTabs(){
     if(!user)return scope?[]:["Home","Public events","Gallery","Guest","Verify"];
     if(!inScope())return ["Account"];
-    if(route==="admin")return [...adminPages,...(can("staff")?["Event staff"]:[]),...(can("treasurer")?treasuryPages.slice(1):[]),"Account"];
-    if(route==="treasurer")return [...treasuryPages,"Account"];
-    if(route==="staff")return ["Event staff","Account"];
-    return ["Home","Membership","Giving","Tickets","Updates","Gallery","Account"];
+    if(route==="admin")return [...adminPages,"Account"];
+    return [...memberPages,...(can("staff")?["Event staff"]:[]),...(can("treasurer")?treasuryPages:[]),...(roles.includes("it")?["IT workspace"]:[]),"Account"];
+  }
+  function visibleTabs(){
+    const allowed=allowedTabs();if(!user||!inScope()||route==="admin")return allowed;
+    if(workspaceHome==="Treasurer")return allowed.filter(p=>treasuryPages.includes(p)||p==="Account");
+    if(workspaceHome==="Event staff")return allowed.filter(p=>p==="Event staff"||p==="Account");
+    if(workspaceHome==="IT workspace")return allowed.filter(p=>p==="IT workspace"||p==="Updates"||p==="Account");
+    return allowed.filter(p=>memberPages.includes(p)||p==="Account");
+  }
+  async function chooseWorkspace(next){
+    if(next==="Admin"){location.href="/admin";return;}
+    if(route==="admin"){location.href="/member#"+encodeURIComponent(next);return;}
+    await refreshIdentity();
+    const role=workspaces.find(w=>w[0]===next)?.[2];
+    if(role&&!roles.includes(role)){report("This role is no longer assigned.",true);workspaceHome="Home";await go("Home");return;}
+    if(role&&role!=="it"&&!can(role)){
+      pendingWorkspace=next;workspaceHome="Home";await go("Account");report("Your "+(role==="staff"?"event staff":"treasury")+" role is assigned. Verify your authenticator to unlock its protected actions.");return;
+    }
+    pendingWorkspace=null;workspaceHome=next;await go(next);
   }
   // This preference stores no identity, credentials, or financial data.
   try{const saved=localStorage.getItem("amora-appearance");if(saved==="dark"||saved==="light")document.documentElement.dataset.theme=saved;}catch{}
@@ -28,9 +50,9 @@ export function mountPortal(host, api, adapters = {}) {
     members:[["Get your ID","Ask an AMORA administrator for your membership ID and temporary password. There is no self-registration or personal email requirement."],["Sign in and change your password","Use Member portal. Choose a new private password at first sign-in, then sign in again. Never share your password."],["Explore your workspace","Home shows upcoming events. Membership contains your card and rewards. Giving, Tickets and Updates contain your own records."],["Contributions and tickets","When intake is open, follow official treasurer instructions, submit evidence and wait for verification. Save issued QR tickets privately."],["Need help?","Use Updates to contact support when enabled, or contact the administrator for a password reset."]],
     guest:[["Open guest access","No membership ID, password or email is required."],["Submit payment","Choose an invited event, enter your name and submit evidence of a completed transfer when payments are open."],["Save your private reference","Use this reference to retrieve a verified receipt and issued ticket. Do not share it."],["Become a member","Submit the three-question request directly to the administrator."]],
     admin:[["Activate the first owner","Only the authorized foundation owner uses the one-time setup page and a private activation code from the project administrator."],["Sign in securely","Use Administrator portal and verify your authenticator. Other users cannot access this workspace just by knowing its URL."],["Issue accounts","Use Generate membership ID & password for members and staff. Give the displayed temporary credentials directly and privately to the recipient."],["Manage the foundation","Review member applications, publish real events and approved photographs, assign staff, tasks and roles."],["Recover access","Use audited password resets for ordinary accounts. Never ask a user to reveal their current password."]],
-    treasurer:[["Receive your authorized account","The owner must assign your treasurer role. Change your initial password."],["Verify MFA","Sign in to Treasury and verify your authenticator."],["Review payments","Compare evidence with the actual foundation bank or mobile-money transaction. Never mark a payment verified just because an image was uploaded."],["Keep records","Use the ledger and CSV export for reconciliation. Propose expenses for independent approval; do not approve your own expense."]],
-    staff:[["Receive staff access","Ask the owner for an authorized staff account and event assignment."],["Verify MFA","Sign in and complete authenticator verification."],["Check admission","Select your assigned event. Scan the ticket or enter its code manually. Confirm admission only after the server accepts it."],["Protect attendee data","Do not share ticket codes or admit people based only on a screenshot."]],
-    public:[["Choose your workspace","Open Member, Guest, Administrator, Treasury or Event staff from the homepage."],["Get an issued account","Members and staff receive IDs and temporary passwords. Guests can pay for invited events and request membership without logging in."],["View public information","Browse published events and approved photographs. Document verification checks a current foundation record."],["Need assistance?","Contact AMORA leadership directly if you do not yet have an account."]]
+    treasurer:[["Receive your authorized account","The owner must assign your treasurer role. Change your initial password."],["Verify MFA","Sign in once as a member, then switch to Treasury and verify your authenticator."],["Review payments","Compare evidence with the actual foundation bank or mobile-money transaction. Never mark a payment verified just because an image was uploaded."],["Keep records","Use the ledger and CSV export for reconciliation. Propose expenses for independent approval; do not approve your own expense."]],
+    staff:[["Receive staff access","Ask an administrator to assign staff duties and an event to your existing member account."],["Verify MFA","Sign in and complete authenticator verification."],["Check admission","Select your assigned event. Scan the ticket or enter its code manually. Confirm admission only after the server accepts it."],["Protect attendee data","Do not share ticket codes or admit people based only on a screenshot."]],
+    public:[["Choose your workspace","Open Member, Guest or Administrator. Additional duties are available from the member workspace switcher."],["Get an issued account","Members and staff receive IDs and temporary passwords. Guests can pay for invited events and request membership without logging in."],["View public information","Browse published events and approved photographs. Document verification checks a current foundation record."],["Need assistance?","Contact AMORA leadership directly if you do not yet have an account."]]
   };
   const e=(tag,text="",cls="")=>{const n=document.createElement(tag);n.textContent=String(text??"");if(cls)n.className=cls;return n;};
   const box=(...children)=>{const n=e("div","","stack");n.append(...children);return n;};
@@ -67,7 +89,7 @@ export function mountPortal(host, api, adapters = {}) {
     }
   }
   function workspaceHeading(title,description){
-    const head=e("div","","workspace-heading");head.append(e("span",scope?.label?.toUpperCase()||"AMORA","eyebrow"),e("h1",title));
+    const head=e("div","","workspace-heading");head.append(e("span",(user?workspaceLabel():scope?.label)?.toUpperCase()||"AMORA","eyebrow"),e("h1",title));
     if(description)head.append(e("p",description,"muted"));return head;
   }
   function shortcut(target,title,detail,count){
@@ -135,7 +157,7 @@ export function mountPortal(host, api, adapters = {}) {
     roles=(await api.rpc("portal_roles")||[]).map(r=>typeof r==="string"?r:r.portal_roles).filter(Boolean);
     permitted=(await Promise.all(roles.map(async role=>await api.rpc("has_role",{wanted:role})===true?role:null))).filter(Boolean);
   }
-  async function signedIn(nextUser){user=nextUser;person=null;roles=[];permitted=[];page=scope?.home||"Home";try{await refreshIdentity();if(scope&&!inScope())page="Account";else if(scope){try{const dest=decodeURIComponent((location.hash||"").slice(1));if(allowedTabs().includes(dest))page=dest;history.replaceState({amoraPage:page},"",location.pathname+"#"+encodeURIComponent(page));}catch{}}await render();}catch(error){api.clearSession();user=null;person=null;roles=[];permitted=[];page="Sign in";await render();throw error;}}
+  async function signedIn(nextUser){user=nextUser;person=null;roles=[];permitted=[];page=scope?.home||"Home";workspaceHome=route==="admin"?"Admin":"Home";try{await refreshIdentity();if(scope&&!inScope())page="Account";else if(scope){try{const dest=decodeURIComponent((location.hash||"").slice(1))||legacyHome;if(allowedTabs().includes(dest)){page=dest;workspaceHome=workspaceFor(page);}else if(dest&&workspaces.some(w=>w[0]===dest&&roles.includes(w[2]))){pendingWorkspace=dest;page="Account";}history.replaceState({amoraPage:page},"",(route==="members"?"/member":location.pathname)+"#"+encodeURIComponent(page));}catch{}}await render();}catch(error){api.clearSession();user=null;person=null;roles=[];permitted=[];page="Sign in";await render();throw error;}}
   async function signOut(){menuOpen=false;sequence++;try{history.replaceState(null,"",location.pathname);}catch{}try{await api.signOut();report("Signed out.");}catch{report("Local session cleared. Server sign-out could not be confirmed.",true);}finally{api.clearSession();user=null;person=null;roles=[];permitted=[];page=scope?"Sign in":"Home";await render();}}
   async function action(name,args,message){await api.rpc(name,args);report(message);await refreshIdentity();await render();}
   const confirmAction=(label,fn)=>button(label,async()=>{if(window.confirm(label+"?"))await fn();});
@@ -152,20 +174,29 @@ export function mountPortal(host, api, adapters = {}) {
     const actions=e("div","","live-actions");
     const theme=button(document.documentElement.dataset.theme==="dark"?"Light":"Dark",()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==="dark"?"light":"dark";try{localStorage.setItem("amora-appearance",document.documentElement.dataset.theme);}catch{}drawShell();},"theme-control");theme.setAttribute("aria-label","Toggle light and dark appearance");actions.append(theme);
     if(!user&&!scope)actions.append(href("Events","/events","public-header-link"),href("Gallery","/gallery","public-header-link"));
-    const tabs=allowedTabs(),menu=e("button","⋯","workspace-menu-toggle");menu.type="button";menu.setAttribute("aria-controls","workspace-navigation");
+    const tabs=visibleTabs(),menu=e("button","⋯","workspace-menu-toggle");menu.type="button";menu.setAttribute("aria-controls","workspace-navigation");
     const syncMenu=()=>{host.classList.toggle("menu-open",menuOpen);menu.setAttribute("aria-expanded",String(menuOpen));menu.setAttribute("aria-label",menuOpen?"Close navigation menu":"Open navigation menu");};
     menu.addEventListener("click",()=>{menuOpen=!menuOpen;syncMenu();});
     if(tabs.length){if(user)menu.title=labelFor(page);actions.append(menu);}else actions.append(button("Help",()=>openPageHelp(),"quiet-button help-control"));
+    if(user&&inScope()){
+      const switcher=e("select","","role-switcher");switcher.setAttribute("aria-label","Switch workspace");
+      const entries=workspaces.filter(([id,label,role])=>!role||roles.includes(role));
+      if(admin())entries.push(["Admin","Administration",null]);
+      for(const [id,label,role] of entries){const o=e("option",label+(role&&role!=="it"&&!can(role)?" · locked":""));o.value=id;switcher.append(o);}
+      switcher.value=workspaceHome;switcher.addEventListener("change",()=>{const next=switcher.value;void chooseWorkspace(next).catch(error=>{report(error.message,true);drawShell();});});
+      actions.prepend(switcher);
+    }
     header.replaceChildren(brand,actions);syncMenu();
     nav.id="workspace-navigation";nav.hidden=!tabs.length;
-    const label=e("div",scope?scope.label+" workspace":"Explore AMORA","nav-heading");
+    const label=e("div",scope?(user?workspaceLabel():scope.label)+" workspace":"Explore AMORA","nav-heading");
     nav.replaceChildren(label,...tabs.map(name=>{const b=button("",()=>go(name),"nav-item");b.append(navIcon(name),e("span",labelFor(name)));if(name===page)b.setAttribute("aria-current","page");return b;}));
     if(user){
-      const links=e("div","","portal-switch");
-      if(inScope()){if(route!=="admin"&&(can("owner")||can("admin")))links.append(href("Administration","/admin"));if(route!=="treasurer"&&can("treasurer"))links.append(href("Treasury","/treasurer"));if(route!=="staff"&&can("staff"))links.append(href("Event staff","/staff"));if(route!=="members"&&person?.kind==="member")links.append(href("Member portal","/member"));}
-      if(links.children.length)nav.append(links);
+      if(inScope()){const links=e("div","","portal-switch");links.append(e("span","SWITCH WORKSPACE","eyebrow"));
+        for(const [id,label,role] of workspaces.filter(w=>!w[2]||roles.includes(w[2])))links.append(button(label+(role&&role!=="it"&&!can(role)?" · locked":""),()=>chooseWorkspace(id),"quiet-button"));
+        if(admin()&&route!=="admin")links.append(href("Administration","/admin"));nav.append(links);
+      }
       const end=e("div","","workspace-nav-end");end.append(button("Help",()=>openPageHelp(),"quiet-button"),button("Sign out",signOut,"quiet-button"));nav.append(end);
-    }else if(!scope){const links=e("div","","public-portal-menu");links.append(e("span","PORTAL ACCESS","eyebrow"),href("Member sign-in","/member"),href("Administrator","/admin"),href("Treasury","/treasurer"),href("Event staff","/staff"),href("Help & instructions","/guide"));nav.append(links);}
+    }else if(!scope){const links=e("div","","public-portal-menu");links.append(e("span","PORTAL ACCESS","eyebrow"),href("Member sign-in","/member"),href("Administrator","/admin"),href("Guest access","/guest"),href("Help & instructions","/guide"));nav.append(links);}
     nav.onkeydown=event=>{if(event.key==="Escape"){menuOpen=false;syncMenu();menu.focus();}};
   }
   async function go(next){
@@ -173,7 +204,7 @@ export function mountPortal(host, api, adapters = {}) {
       const target={Home:"/",Guest:"/guest",Gallery:"/gallery",Verify:"/verify",Guide:"/guide","Sign in":"/member","Public events":"/events"}[next];if(location.pathname!==target){location.href=target;return;}
     }
     if(user&&!allowedTabs().includes(next)){report("You do not have access to this workspace.",true);return;}
-    menuOpen=false;if(scope&&user&&page!==next){try{history.pushState({amoraPage:next},"",location.pathname+"#"+encodeURIComponent(next));}catch{}}page=next;await render();window.scrollTo({top:0,behavior:"auto"});
+    menuOpen=false;if(scope&&user&&page!==next){try{history.pushState({amoraPage:next},"",(route==="members"?"/member":location.pathname)+"#"+encodeURIComponent(next));}catch{}}if(next!=="Account")workspaceHome=workspaceFor(next);page=next;await render();window.scrollTo({top:0,behavior:"auto"});
   }
 
   function guideContent(initial=route||"public"){
@@ -233,13 +264,13 @@ export function mountPortal(host, api, adapters = {}) {
     if(person?.must_change_password){content.prepend(e("p","First sign-in: change your temporary password before accessing any member or staff features.","notice"));return content;}
     if(scope&&!inScope())content.prepend(e("p",pendingMfa()?"Verify your authenticator before entering this workspace.":"This account does not have access to this portal. Sign out or use the appropriate portal link.","notice"));
     if(roles.length){
-      content.append(e("h3","Account security"),e("p","Assigned roles: "+roles.join(", ")),e("p",permitted.length?"Privileged session verified.":"Privileged access requires authenticator verification."));
+      content.append(e("h3","Account security"),e("p","Assigned duties: "+roles.join(", ")),e("p",roles.some(r=>r!=="it"&&!can(r))?"Some protected duties require authenticator verification.":"Your assigned workspaces are available."));
       const factors=(user.factors||[]).filter(f=>f.factor_type==="totp"&&f.status==="verified");
-      if(!permitted.length){
-        for(const factor of factors)content.append(form("Authenticator verification",[field("code","Six-digit authenticator code","text",{autocomplete:"one-time-code",maxLength:6})],async f=>{user=await api.mfaVerify(factor.id,value(f,"code"));await refreshIdentity();report("Authenticator verified.");if(scope&&inScope())page=scope.home;await render();},"Verify"));
+      if(roles.some(role=>role!=="it"&&!can(role))){
+        for(const factor of factors)content.append(form("Authenticator verification",[field("code","Six-digit authenticator code","text",{autocomplete:"one-time-code",maxLength:6})],async f=>{user=await api.mfaVerify(factor.id,value(f,"code"));await refreshIdentity();report("Authenticator verified.");if(scope&&inScope()){const target=pendingWorkspace||scope.home;pendingWorkspace=null;await go(allowedTabs().includes(target)?target:scope.home);}else await render();},"Verify"));
         if(!factors.length)content.append(button("Set up authenticator",async()=>{
           const factor=await api.enroll();if(!factor?.totp?.secret)throw Error("Authenticator setup failed.");
-          content.append(e("p","Enter this secret in your authenticator app. Keep it private."),e("code",factor.totp.secret),form("Confirm authenticator",[field("code","Six-digit code","text",{maxLength:6,autocomplete:"one-time-code"})],async f=>{user=await api.mfaVerify(factor.id,value(f,"code"));await refreshIdentity();report("Authenticator verified.");if(scope&&inScope())page=scope.home;await render();},"Confirm"));
+          content.append(e("p","Enter this secret in your authenticator app. Keep it private."),e("code",factor.totp.secret),form("Confirm authenticator",[field("code","Six-digit code","text",{maxLength:6,autocomplete:"one-time-code"})],async f=>{user=await api.mfaVerify(factor.id,value(f,"code"));await refreshIdentity();report("Authenticator verified.");if(scope&&inScope()){const target=pendingWorkspace||scope.home;pendingWorkspace=null;await go(allowedTabs().includes(target)?target:scope.home);}else await render();},"Confirm"));
         }));
       }
     }
@@ -492,13 +523,19 @@ export function mountPortal(host, api, adapters = {}) {
       return box(workspaceHeading("Administration","Manage your community, one action at a time."),metrics,attention,e("h2","Workspaces"),groupGrid(tiles),e("p","Start in People to issue credentials. Open the three-dot menu to switch workspaces.","inline-hint"));
     }
     const content=box(e("h1","Administration"),section("Membership applications",...list(apps,"No applications yet.",a=>row(a.full_name,a.reason+" · Nonfinancial contribution: "+a.skills+" · "+a.status,...(a.status==="pending"?[confirmAction("Approve & issue member credentials",async()=>{const issued=await api.issueAccount({action:"approve_guest",application:a.id});await render();showCredentials(issued);report("Membership approved. Hand credentials to the member privately.");}),confirmAction("Reject application",()=>action("review_membership",{p_application:a.id,p_approve:false},"Application rejected."))]:[])))));
-    const issue=form("Issue AMORA credentials",[field("name","Full name","text",{maxLength:150}),field("kind","Account type","text",{options:[opt("member","Member")]}),...(can("owner")?[field("role","Privileged role (optional)","text",{required:false,options:[opt("","Ordinary account"),...["admin","treasurer","staff","it"].map(x=>opt(x,x))]})]:[])],async (f,n)=>{
-      const created=await api.issueAccount({action:"create",name:value(f,"name"),kind:value(f,"kind"),role:value(f,"role")||null});
+    const directoryRoles=area==="People"?await api.rpc("member_directory_roles"):[];
+    const roleMap=new Map((directoryRoles||[]).map(r=>[r.person_id,r.assigned_roles||[]]));
+    const assignable=[["staff","Event staff"],["treasurer","Treasurer"],["it","IT"],...(can("owner")?[["admin","Administrator"]]:[])];
+    const issue=form("Issue AMORA credentials",[field("name","Full name","text",{maxLength:150})],async (f,n)=>{
+      const created=await api.issueAccount({action:"create",name:value(f,"name"),kind:"member",roles:f.getAll("roles")});
       n.reset();await render();showCredentials(created);report("Account issued. Hand the credentials to the recipient privately.");
     },"Generate membership ID & password");
-    content.append(issue);
+    const choices=e("fieldset","","role-choices");choices.append(e("legend","Additional duties"),e("p","Every account is a member. Select any additional duties for this person.","muted"));
+    for(const [id,label] of assignable){const l=e("label","","role-choice"),input=e("input");input.type="checkbox";input.name="roles";input.value=id;l.append(input,e("span",label));choices.append(l);}
+    issue.insertBefore(choices,issue.lastElementChild||issue.children[issue.children.length-1]);content.append(issue);
     content.append(section("People",...list(people,"No profiles yet.",p=>{
-      const n=row(p.full_name,(p.login_id||"Unissued")+" · "+p.kind+" · "+p.status);
+      const assigned=roleMap.get(p.id)||[];
+      const n=row(p.full_name,(p.login_id||"Unissued")+" · "+p.status+" · "+["Member",...assigned].join(" / "));
       if(admin()&&p.id!==person?.id&&p.status==="active"&&p.login_id)n.append(confirmAction("Reset ordinary account password",async()=>{const issued=await api.issueAccount({action:"reset",person:p.id});showCredentials(issued);report("New password issued. Previous sessions revoked.");}));
       if(p.id!==person?.id&&p.status!=="suspended")n.append(confirmAction("Suspend account",()=>action("set_portal_account_status",{p_person:p.id,p_status:"suspended"},"Account suspended.")));
       if(p.status==="suspended"){n.append(confirmAction("Activate account",()=>action("set_portal_account_status",{p_person:p.id,p_status:"active"},"Account activated.")));
@@ -509,7 +546,11 @@ export function mountPortal(host, api, adapters = {}) {
           await action("delete_suspended_account",{p_person:p.id,p_confirm_id:typed},"Unused account permanently deleted.");
         },"danger-action"));
       }
-      if(can("owner")&&p.status==="active"&&p.id!==person?.id)n.append(form("Role management",[field("role","Role","text",{options:["admin","treasurer","staff","it"].map(x=>opt(x,x))}),field("assign","Assign role","text",{options:yesNo})],f=>action("set_portal_role",{p_person:p.id,p_role:value(f,"role"),p_assign:value(f,"assign")==="true"},"Role assignment updated."),"Apply"));
+      if(admin()&&p.kind==="member"&&p.login_id&&p.status==="active"&&p.id!==person?.id&&!assigned.includes("owner")&&(can("owner")||!assigned.includes("admin"))){
+        const duties=e("div","","role-editor");duties.append(e("h3","Assigned duties"),e("p","Member access is always included.","muted"));
+        for(const [id,label] of assignable){const enabled=assigned.includes(id),line=e("div","","role-editor-line");line.append(e("span",label+(enabled?" · assigned":" · not assigned")),confirmAction((enabled?"Remove ":"Assign ")+label,()=>action("set_portal_role",{p_person:p.id,p_role:id,p_assign:!enabled},"Role assignment updated.")));duties.append(line);}
+        n.append(duties);
+      }
       return n;
     })));
     content.append(form("Create event",[field("name","Event name","text",{maxLength:120}),field("description","Description","textarea",{maxLength:2000}),field("venue","Venue","text",{maxLength:180}),field("starts","Date and time (Tanzania)","datetime-local"),field("price","Admission price (TZS)","number",{min:"0",max:"1000000000",step:"1"}),field("capacity","Capacity","number",{min:"1",max:"100000",step:"1"}),field("guest","Allow guests","text",{options:yesNo})],async f=>{
@@ -735,6 +776,7 @@ export function mountPortal(host, api, adapters = {}) {
       else if(page==="Manage gallery")result=await galleryAdminView();
       else if(treasuryPages.includes(page))result=await treasurerView();
       else if(page==="Event staff")result=await staffView();
+      else if(page==="IT workspace"&&roles.includes("it"))result=box(workspaceHeading("IT workspace","Your assigned technology duties."),section("Your work",e("p","Access your assigned tasks and support requests. Administrative and treasury permissions are separate."),button("Tasks & updates",()=>go("Updates"),"section-link"),button("Return to member home",()=>chooseWorkspace("Home"),"section-link")));
       else result=section("Unavailable",e("p","You are not authorized for this page."));
     }catch(error){result=section("Unable to load",e("p",error?.message||"The request failed."),button("Retry",render));}
     if(version===sequence){
@@ -759,7 +801,18 @@ export function mountPortal(host, api, adapters = {}) {
       try{const valid=await api.rpc("verify_document",{p_kind:kind,p_token:token},false);report(valid===true?"AMORA document verified.":"This document is invalid or revoked.",valid!==true);}catch{report("Document verification is currently unavailable.",true);}
     }
   }
-  window.addEventListener?.("popstate",()=>{if(!scope||!user)return;let next=scope.home;try{next=decodeURIComponent((location.hash||"").slice(1))||scope.home;}catch{}page=allowedTabs().includes(next)?next:allowedTabs()[0]||"Account";menuOpen=false;void render();});
+  window.addEventListener?.("popstate",()=>{if(!scope||!user)return;let next=scope.home;try{next=decodeURIComponent((location.hash||"").slice(1))||scope.home;}catch{}page=allowedTabs().includes(next)?next:allowedTabs()[0]||"Account";workspaceHome=workspaceFor(page);menuOpen=false;void render();});
   window.addEventListener?.("pageshow",event=>{if(event.persisted&&scope&&api.restore)void start();});
+  let syncingRoles=false;
+  async function syncAssignedRoles(){
+    if(!scope||!user||busy||syncingRoles||document.visibilityState==="hidden")return;
+    syncingRoles=true;const prior=roles.join("|")+":"+permitted.join("|");
+    try{await refreshIdentity();if(prior!==roles.join("|")+":"+permitted.join("|")){if(!allowedTabs().includes(page)){page=inScope()?scope.home:"Account";workspaceHome=workspaceFor(page);}await render();report("Your assigned workspaces have been updated.");}}
+    catch(error){if(error.status===401||error.status===403||!active()){api.clearSession();user=null;person=null;roles=[];permitted=[];page="Sign in";await render();}}
+    finally{syncingRoles=false;}
+  }
+  window.addEventListener?.("focus",()=>void syncAssignedRoles());
+  document.addEventListener?.("visibilitychange",()=>void syncAssignedRoles());
+  window.setInterval?.(()=>void syncAssignedRoles(),30000);
   void start();
 }
