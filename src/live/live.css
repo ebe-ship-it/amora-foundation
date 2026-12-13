@@ -90,3 +90,39 @@ html[data-theme=dark] #app .nav-item[aria-current=page]{background:#234c37;color
 @media(prefers-reduced-motion:reduce){.album-cover img{transition:none}.album-tile:hover img{transform:none}}
 
 #app .public-hero .portal-link{align-self:start}.public-mode #content> .stack{gap:24px}.login-mode .login-panel .live-form input:focus{outline:2px solid #77b995;outline-offset:2px}.gallery-dialog h2{color:#fff}#app .metric-tile strong{font-variant-numeric:tabular-nums}.verification-result:empty{display:none}
+
+/* Live-only responsive and onboarding pass. Override legacy demo offsets. */
+html[data-theme] #app,html[data-theme='dark'] #app{padding-inline-start:0!important;width:100%;max-width:100%;min-width:0}
+#app,#app *{box-sizing:border-box}
+#app main,#app .stack,#app .card,#app .section,#app form,#app .row,#app .line{min-width:0}
+#app .stack>*{min-width:0;max-width:100%}
+#app :is(h1,h2,h3,p,label,code,strong,figcaption){overflow-wrap:anywhere}
+#app :is(input,select,textarea,button){max-width:100%;min-width:0}
+#app :is(input,select,textarea){font-size:16px}
+#app img,#app canvas,#app video,#app svg:not(.icon){max-width:100%}
+#app button:focus-visible,#app a:focus-visible,dialog button:focus-visible,dialog a:focus-visible{outline:3px solid #75a987;outline-offset:3px}
+#app .live-header{gap:8px}#app .live-header .live-actions{gap:6px}
+#app .live-header .portal-link{font-size:12px;padding:10px 12px}
+#app .public-mode .wrap{padding-bottom:45px}
+#app .nav-item{min-height:44px}
+.guide-dialog{width:min(92vw,740px);max-height:90dvh;overflow:auto;border:1px solid var(--amora-line);background:var(--amora-card);color:var(--amora-ink);border-radius:22px;padding:clamp(17px,4vw,32px)}
+.guide-dialog::backdrop{background:#10261ddb}
+.guide-dialog>button{margin-bottom:20px}.guide-dialog h1{font-size:clamp(25px,5vw,40px);letter-spacing:-.04em;line-height:1.1}
+.guide-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}.guide-tab{padding:9px 12px;background:var(--amora-card);color:var(--amora-ink);border:1px solid var(--amora-line);border-radius:100px;min-height:44px;font-size:13px}.guide-tab[aria-pressed=true]{background:#176747;color:white}
+.guide-steps{display:grid;gap:10px;padding:0;list-style:none;margin:10px 0 20px}
+.guide-step{display:grid;grid-template-columns:42px minmax(0,1fr);gap:14px;align-items:start;background:var(--amora-paper);border:1px solid var(--amora-line);padding:16px;border-radius:14px}
+.guide-step strong{font-size:15px}.guide-step p{line-height:1.55;color:var(--amora-muted);font-size:13px;margin:4px 0 0}.step-number{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#deeee1;color:#176747;font-weight:800;font-size:14px}
+.getting-started,.member-guide-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:clamp(18px,4vw,32px);border:1px solid var(--amora-line);border-radius:20px;background:var(--amora-card)}
+.guide-launch{min-height:44px;color:var(--amora-ink);background:var(--amora-paper);border:1px solid var(--amora-line)}
+.password-toggle{margin-top:6px;min-height:36px!important}
+.gallery-pagination{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.native-membership{width:min(100%,580px);margin:0 auto 18px;padding:clamp(16px,4vw,28px)!important;min-height:0;perspective:900px;overflow:visible!important}
+.native-member-faces{display:grid;transform-style:preserve-3d;transition:transform .48s cubic-bezier(.22,.61,.36,1);min-height:190px}
+.native-member-faces.is-flipped{transform:rotateY(180deg)}
+.native-member-front,.native-member-back{grid-area:1/1;display:flex;flex-direction:column;justify-content:center;gap:11px;backface-visibility:hidden;-webkit-backface-visibility:hidden;min-width:0}
+.native-member-back{transform:rotateY(180deg)}.native-card-brand{display:flex;gap:10px;align-items:center;font-size:11px;letter-spacing:1.3px}.native-card-id{font-family:monospace;font-size:13px;letter-spacing:.5px}
+.native-membership button{margin:6px 6px 0 0;background:#e3f2e6;color:#18432b;min-height:44px}
+@media(max-width:380px){#app .live-header{padding:10px 9px!important}#app .amora-brand{gap:5px}#app .brand-words strong{font-size:17px}#app .brand-words small{font-size:7px;letter-spacing:1.2px}#app .amora-brand img{width:28px;height:28px}#app .live-header .live-actions{gap:4px}#app .theme-control,#app .quiet-button{padding:7px 8px;font-size:11px}#app .live-header .portal-link{padding:9px;font-size:11px}#app .wrap{padding-inline:12px}#app .access-grid{grid-template-columns:1fr}#app .public-hero h1{font-size:clamp(35px,12vw,45px)}#app .login-intro h1{font-size:31px!important}#app .metrics-grid{gap:8px}#app .metric-tile{padding:12px}}
+@media(min-width:701px) and (max-width:999px){#app .live-nav{flex-wrap:wrap}#app .metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-height:450px) and (orientation:landscape){#app .live-header{position:static;min-height:0}#app .login-mode #content{min-height:0}.guide-dialog{max-height:88dvh}}
+@media(prefers-reduced-motion:reduce){#app *,dialog *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}.native-member-faces{transition:none}.native-membership{transform:none!important}}
