@@ -27,7 +27,7 @@ export function Loading({ label = 'Loading gallery…' }: { label?: string }) {
 }
 
 export function ImmersiveGallery({ photos }: { photos: DisplayPhoto[] }) {
-  const [started, setStarted] = useState(false);
+  const [started, setStarted] = useState(() => motionAllowed());
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -52,7 +52,7 @@ export function ImmersiveGallery({ photos }: { photos: DisplayPhoto[] }) {
 
 export function SampleGallery() {
   const [viewer, setViewer] = useState<number>();
-  const [recap, setRecap] = useState(false);
+  const [recap, setRecap] = useState(() => motionAllowed());
   return <section className="section">
     <div className="card">
       <h2>Vendor sample photographs</h2>
@@ -166,8 +166,9 @@ function AlbumPage({ album, cinematic }: { album: Album; cinematic: boolean }) {
         <CodropsFrame recap={{ title: album.title, date: dateLabel(album.date), description: album.description, photos }} />
       </Suspense>
       : <>
-        <a href={`#gallery/recap/${album.id}`}>Open cinematic {album.category === 'charity' ? 'impact story' : 'recap'}</a>
         {photos.length > 0 && <Suspense fallback={<Loading />}><PhotoStack photos={photos} date={dateLabel(album.date)} title={album.title} onOpen={setViewer} /></Suspense>}
+        {photos.length > 0 && motionAllowed() && <Suspense fallback={<Loading />}><CodropsFrame recap={{ title: album.title, date: dateLabel(album.date), description: album.description, photos }} /></Suspense>}
+        <a href={`#gallery/recap/${album.id}`}>Open cinematic {album.category === 'charity' ? 'impact story' : 'recap'}</a>
       </>}
     <PhotoGrid photos={photos} onOpen={setViewer} />
     {viewer !== undefined && <PhotoViewer photos={photos} start={viewer} onClose={() => setViewer(undefined)} />}
