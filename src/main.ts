@@ -3,7 +3,6 @@ import '../assets/app.css';
 import './portal.css';
 import './phase2.css';
 import '../assets/qr.js';
-import { startDemo } from '../assets/app.js';
 import type { Phase2View } from './Phase2Portal';
 import { mountAnimation } from './MotionArt';
 import { mountRive } from './RiveArt';
@@ -49,12 +48,17 @@ function mountUi(host: HTMLElement) {
   });
 }
 
-if (import.meta.env.DEV && new URLSearchParams(location.search).has('showcase')) {
+if (import.meta.env.MODE === 'live') {
+  import('./LiveLaunch').then(({ mountLiveLaunch }) => {
+    const host = document.getElementById('app');
+    if (host) mountLiveLaunch(host);
+  });
+} else if (import.meta.env.DEV && new URLSearchParams(location.search).has('showcase')) {
   import('./Showcase').then(module => module.mountShowcase());
 } else {
-  startDemo({ mountEvents, mountAnimation, mountPhase2, mountRive, mountUi });
+  import('../assets/app.js').then(({ startDemo }) => startDemo({ mountEvents, mountAnimation, mountPhase2, mountRive, mountUi }));
 }
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+if (import.meta.env.PROD && import.meta.env.MODE !== 'live' && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => { /* Online use remains available. */ });
 }
