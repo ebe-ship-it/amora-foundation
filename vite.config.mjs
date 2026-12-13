@@ -39,7 +39,7 @@ export default defineConfig(({mode}) => {
     throw new Error('Cloudflare deployment is blocked for the demonstration. Use npm run build:live for the read-only launch mode.');
   }
   return {
-    base: './',
+    base: mode === 'live' ? '/' : './',
     plugins: [localWovenRuntime, tailwindcss()],
     build: { manifest: true, rollupOptions: { input: entries } },
   };
