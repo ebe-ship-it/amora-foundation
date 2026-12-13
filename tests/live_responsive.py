@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 BASE = os.environ.get("AMORA_BASE_URL", "http://localhost:4173").rstrip("/")
 SCREENS = [(320,568),(360,640),(390,844),(430,932),(768,1024),(1024,768),(1440,900),(853,384)]
 PAGES = [("/", "For the youth"), ("/member","Welcome back"), ("/admin","Welcome back"),
-         ("/treasurer","Welcome back"), ("/guest","Welcome back"), ("/staff","Welcome back"),
+         ("/treasurer","Welcome back"), ("/guest","Come as you are."), ("/staff","Welcome back"),
          ("/gallery","Moments that matter"), ("/verify","Verify a document"),
          ("/guide","Your guide to AMORA"), ("/setup","Activate foundation ownership")]
 
@@ -35,6 +35,10 @@ def run():
                     page.get_by_role("heading",name=heading,exact=False).first.wait_for(timeout=15000)
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (width,height,color,path,"horizontal overflow")
                     assert not errors, (path,errors)
+                    if path=="/guest":
+                        assert page.locator('input[name="id"]').count()==0
+                        assert page.get_by_role("heading", name="Want to become an AMORA member?").count()==1
+                        assert page.get_by_role("button", name="Request membership", exact=True).count()==1
                     if path=="/member":
                         assert page.locator('input[name="id"]').count()==1
                         assert page.locator('input[type="email"]').count()==0
