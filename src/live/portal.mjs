@@ -3,8 +3,8 @@ export function mountPortal(host, api, adapters = {}) {
   const routes={members:{label:"Member",home:"Home"},admin:{label:"Administrator",home:"Admin",roles:["admin","owner"]},treasurer:{label:"Treasurer",home:"Treasurer",roles:["treasurer"]},staff:{label:"Event staff",home:"Event staff",roles:["staff"]},guest:{label:"Guest",home:"Home"}};
   const path=location.pathname.replace(/\/+$/,"").split("/")[1]||"";
   const route=path==="member"?"members":Object.hasOwn(routes,path)?path:"";
-  const scope=route?routes[route]:null;
-  let user=null, person=null, roles=[], permitted=[], intake=false, page=scope?"Sign in":path==="gallery"?"Gallery":path==="verify"?"Verify":path==="setup"?"Setup":path==="guide"?"Guide":"Home", sequence=0, busy=false;
+  const scope=route&&route!=="guest"?routes[route]:null;
+  let user=null, person=null, roles=[], permitted=[], intake=false, page=scope?"Sign in":path==="guest"?"Guest":path==="gallery"?"Gallery":path==="verify"?"Verify":path==="setup"?"Setup":path==="guide"?"Guide":"Home", sequence=0, busy=false;
   let cleanups=[];
   // This preference stores no identity, credentials, or financial data.
   try{const saved=localStorage.getItem("amora-appearance");if(saved==="dark"||saved==="light")document.documentElement.dataset.theme=saved;}catch{}
@@ -12,7 +12,7 @@ export function mountPortal(host, api, adapters = {}) {
   const motionBehavior=()=>reducedMotion()?"auto":"smooth";
   const guideSteps={
     members:[["Get your ID","Ask an AMORA administrator for your membership ID and temporary password. There is no self-registration or personal email requirement."],["Sign in and change your password","Use Member portal. Choose a new private password at first sign-in, then sign in again. Never share your password."],["Explore your workspace","Home shows upcoming events. Membership contains your card and rewards. Giving, Tickets and Updates contain your own records."],["Contributions and tickets","When intake is open, follow official treasurer instructions, submit evidence and wait for verification. Save issued QR tickets privately."],["Need help?","Use Updates to contact support when enabled, or contact the administrator for a password reset."]],
-    guest:[["Receive a guest ID","Ask the foundation for an issued guest account."],["Sign in","Use Guest portal, change your temporary password and sign in again."],["Events and membership","Check eligible events and use Membership to apply when applications are open."],["Keep your ticket private","Save your issued QR ticket and present it at the event entrance."]],
+    guest:[["Open guest access","No membership ID, password or email is required."],["Submit payment","Choose an invited event, enter your name and submit evidence of a completed transfer when payments are open."],["Save your private reference","Use this reference to retrieve a verified receipt and issued ticket. Do not share it."],["Become a member","Submit the three-question request directly to the administrator."]],
     admin:[["Activate the first owner","Only the authorized foundation owner uses the one-time setup page and a private activation code from the project administrator."],["Sign in securely","Use Administrator portal and verify your authenticator. Other users cannot access this workspace just by knowing its URL."],["Issue accounts","Use Generate membership ID & password. Give the displayed temporary credentials directly and privately to the recipient."],["Manage the foundation","Review member applications, publish real events and approved photographs, assign staff, tasks and roles."],["Recover access","Use audited password resets for ordinary accounts. Never ask a user to reveal their current password."]],
     treasurer:[["Receive your authorized account","The owner must assign your treasurer role. Change your initial password."],["Verify MFA","Sign in to Treasury and verify your authenticator."],["Review payments","Compare evidence with the actual foundation bank or mobile-money transaction. Never mark a payment verified just because an image was uploaded."],["Keep records","Use the ledger and CSV export for reconciliation. Propose expenses for independent approval; do not approve your own expense."]],
     staff:[["Receive staff access","Ask the owner for an authorized staff account and event assignment."],["Verify MFA","Sign in and complete authenticator verification."],["Check admission","Select your assigned event. Scan the ticket or enter its code manually. Confirm admission only after the server accepts it."],["Protect attendee data","Do not share ticket codes or admit people based only on a screenshot."]],
@@ -110,7 +110,7 @@ export function mountPortal(host, api, adapters = {}) {
     if(user){
       if(inScope()){if(route==="admin")tabs=["Admin","Manage gallery","Account"];else if(route==="treasurer")tabs=["Treasurer","Account"];else if(route==="staff")tabs=["Event staff","Account"];else tabs=["Home","Giving","Tickets","Membership","Updates","Gallery","Account"];}
       else tabs=["Account"];
-    }else if(!scope)tabs=["Home","Gallery","Verify","Guide"];
+    }else if(!scope)tabs=["Home","Guest","Gallery","Verify"];
     nav.hidden=!tabs.length;
     const label=e("div",scope?scope.label+" workspace":"Explore AMORA","nav-heading");
     nav.replaceChildren(label,...tabs.map(name=>{const b=button("",()=>go(name),"nav-item");b.append(navIcon(name),e("span",name==="Admin"?"Overview":name==="Treasurer"?"Finance":name==="Event staff"?"Admission":name));if(name===page)b.setAttribute("aria-current","page");return b;}));
@@ -118,7 +118,7 @@ export function mountPortal(host, api, adapters = {}) {
       const links=e("div","","portal-switch");if(roles.includes("owner")||roles.includes("admin"))links.append(href("Administration","/admin"));if(roles.includes("treasurer"))links.append(href("Treasury","/treasurer"));if(roles.includes("staff"))links.append(href("Event staff","/staff"));if(links.children.length)nav.append(links);
     }
   }
-  async function go(next){if(!scope&&["Home","Gallery","Verify","Guide","Sign in"].includes(next)){const target={Home:"/",Gallery:"/gallery",Verify:"/verify",Guide:"/guide","Sign in":"/member"}[next];if(location.pathname!==target){location.href=target;return;}}page=next;await render();window.scrollTo({top:0,behavior:"auto"});}
+  async function go(next){if(!scope&&["Home","Guest","Gallery","Verify","Guide","Sign in"].includes(next)){const target={Home:"/",Guest:"/guest",Gallery:"/gallery",Verify:"/verify",Guide:"/guide","Sign in":"/member"}[next];if(location.pathname!==target){location.href=target;return;}}page=next;await render();window.scrollTo({top:0,behavior:"auto"});}
   function guideContent(initial=route||"public"){
     const content=box(e("span","AMORA / START HERE","eyebrow"),e("h1","Your guide to AMORA"),e("p","Choose a workspace to see how to get started and use it safely.","muted"));
     const choices=e("div","","guide-tabs"),steps=e("ol","","guide-steps");
@@ -179,6 +179,43 @@ export function mountPortal(host, api, adapters = {}) {
     const suggest=e("article","","event-slide suggestion-slide");suggest.append(e("span","YOUR IDEAS MATTER","eyebrow"),e("h3",events.length?"Suggest the next event":"The next chapter starts with you."),e("p",events.length?"Help shape the foundation's next gathering.":"No events have been published yet. Check back for new gatherings."),user?button("Suggest an event",()=>{if(!intake)return report("Suggestions are currently closed.");[...document.querySelectorAll("form")].find(f=>f.querySelector("h2")?.textContent==="Suggest an event")?.scrollIntoView({behavior:motionBehavior()});},"primary"):href("Member access","/member","portal-link"));items.push(suggest);
     rail.append(...items);const controls=e("div","","event-controls");controls.append(button("←",()=>rail.scrollBy({left:-rail.clientWidth*.75,behavior:motionBehavior()})),button("→",()=>rail.scrollBy({left:rail.clientWidth*.75,behavior:motionBehavior()})));block.append(rail,controls);return block;
   }
+  async function guestView(){
+    const events=await all("events",{select:"id,name,venue,starts_at,price_tzs,description",status:"eq.published",guests_allowed:"eq.true",order:"starts_at.asc.nullslast"},false);
+    const available=events.filter(ev=>ev.price_tzs>0&&(!ev.starts_at||Date.parse(ev.starts_at)>Date.now()));
+    const content=box(),hero=e("section","","guest-hero");hero.append(e("span","YOU ARE INVITED","eyebrow"),e("h1","Come as you are."),e("p","Join an AMORA event, submit a payment or request membership. No account needed."));content.append(hero);
+    const actions=e("div","","guest-actions");
+    for(const [label,target] of [["Pay for an event","guest-pay"],["Check payment & ticket","guest-status"],["Request membership","guest-apply"]])actions.append(button(label,()=>content.querySelector("#"+target)?.scrollIntoView({behavior:motionBehavior()}),"primary"));content.append(actions);
+    const pay=section("Event payment",e("p","Choose an event you have been invited to. Make a transfer only using verified payment instructions supplied by AMORA. This portal records completed transfers; it does not charge your bank or mobile-money account.","muted"));
+    pay.id="guest-pay";
+    if(!intake)pay.append(e("p","Payment submissions are currently closed. Do not send money until AMORA provides official payment details.","notice"));
+    if(!available.length)pay.append(e("p","No paid guest events are currently published.","empty"));
+    if(available.length){const pf=form("Submit payment information",[field("name","Full name","text",{maxLength:150}),field("event","Invited event","text",{options:available.map(ev=>opt(ev.id,ev.name+" · "+money(ev.price_tzs)))}),field("reference","Transaction reference","text",{maxLength:100}),field("paid","Payment date and time (Tanzania)","datetime-local"),fileInput()],async(f,n)=>{
+      const ev=available.find(x=>x.id===value(f,"event"));if(!ev)throw Error("Choose a valid event.");
+      const paid=new Date(value(f,"paid")+"+03:00");if(Number.isNaN(paid.getTime()))throw Error("Enter a valid payment date.");
+      const file=evidenceFile(f);if(!window.confirm("Confirm you have already paid the correct amount to the official AMORA treasurer."))return;
+      const code=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
+      const retrieval=section("Save your private reference",e("p","Keep this code private. It is not an account password. Save it before leaving; it lets you check your payment and retrieve issued documents."),e("code",code,"guest-code"));
+      retrieval.append(button("Copy reference",async()=>{await navigator.clipboard.writeText(code);report("Private reference copied.");}));
+      pay.append(retrieval);
+      const data=new FormData();for(const [k,v] of Object.entries({action:"payment",code,name:value(f,"name"),event:ev.id,amount:String(ev.price_tzs),reference:value(f,"reference"),paid:paid.toISOString()}))data.append(k,v);data.append("evidence",file);
+      const result=await api.guestRequest(data);if(result?.submitted!==true)throw Error("Submission not confirmed. Save the reference and check status before retrying.");
+      n.reset();report("Payment submitted. Wait for treasurer verification.");pay.append(e("p","Awaiting verification. Save your private reference.","notice"));
+    },"Submit completed transfer",!intake);pay.append(pf);}
+    content.append(pay);
+    const statusPanel=section("Retrieve payment, receipt & ticket");statusPanel.id="guest-status";
+    const result=e("div","","guest-result");
+    statusPanel.append(form("Check your submission",[field("code","Private payment reference","password",{maxLength:64,autocomplete:"off"})],async f=>{
+      const data=new FormData();data.append("action","status");data.append("code",value(f,"code"));const record=await api.guestRequest(data);
+      result.replaceChildren(e("h3",record.status==="verified"?"Payment verified":record.status==="pending"?"Awaiting verification":"Payment "+record.status),e("p",record.name+" · "+record.event+" · "+money(record.amount)));
+      if(record.receipt&&adapters.document)for(const format of ["pdf","png"])result.append(button("Receipt "+format.toUpperCase(),()=>adapters.document({kind:"receipt",title:record.event,name:record.name,serial:record.receipt,token:record.receipt,date:date(record.date),amount:record.amount},format)));
+      if(record.ticket&&adapters.document){result.append(e("p","Save your QR ticket privately before the event."));for(const format of ["pdf","png"])result.append(button("Ticket "+format.toUpperCase(),()=>adapters.document({kind:"ticket",title:record.event,name:record.name,serial:record.ticket_id,token:record.ticket,date:date(record.date)},format)));}
+    },"Check status"),result);content.append(statusPanel);
+    const membership=section("Want to become an AMORA member?",e("p","Your answers go directly to the membership administrator, not the treasurer. If approved, the administrator will privately give you a membership ID and temporary password."));
+    membership.id="guest-apply";if(!intake)membership.append(e("p","Membership request submissions are currently closed.","notice"));
+    membership.append(form("Request membership",[field("name","What is your full name?","text",{maxLength:150}),field("reason","Why do you want to join AMORA?","textarea",{maxLength:2000}),field("skills","What can you contribute apart from money?","textarea",{maxLength:2000}),field("code","Private guest payment reference (optional)","password",{required:false,maxLength:64})],async(f,n)=>{
+      const data=new FormData();for(const k of ["name","reason","skills","code"])data.append(k,value(f,k));data.append("action","application");const result=await api.guestRequest(data);if(result?.submitted!==true)throw Error("Application not confirmed");n.reset();report("Membership request sent to the administrator. Contact AMORA leadership directly for the decision.");
+    },"Send membership request",!intake));content.append(membership,href("Explore AMORA gallery","/gallery","portal-link"));return content;
+  }
   async function homeView(){
     const [events,campaigns,announcements]=await Promise.all([
       all("events",{select:"id,name,description,venue,starts_at,price_tzs,guests_allowed,status",status:"eq.published",order:"starts_at.asc.nullslast"},false),
@@ -187,12 +224,20 @@ export function mountPortal(host, api, adapters = {}) {
     const wrapper=box();
     if(!user){
       const hero=e("section","","public-hero");const copy=e("div","","hero-copy");copy.append(e("span","YOUTH-LED  /  COMMUNITY-DRIVEN","eyebrow"),e("h1","For the youth. For the future."),e("p","A community built around giving, connection and collective action."),href("Enter member portal","/member","primary portal-link"));const art=e("div","","hero-emblem");const mark=e("img");mark.src="/assets/amora-emblem.svg";mark.alt="AMORA Foundation community emblem";art.append(mark,e("span","01 / TOGETHER","hero-index"));hero.append(copy,art);wrapper.append(hero);
-      const accesses=e("section","","access-section");accesses.append(e("p","YOUR AMORA WORKSPACE","eyebrow"),e("h2","One foundation. Your own space."));const tiles=e("div","","access-grid");for(const [url,title,description,icon] of [["/member","Member portal","Giving, tickets and your membership card","Membership"],["/guest","Guest portal","Access an issued guest account","Account"],["/admin","Administration","Members, events and foundation operations","Admin"],["/treasurer","Treasury","Contributions and financial records","Treasurer"],["/staff","Event staff","Ticket verification and admission","Event staff"]]){const tile=href("",url,"access-tile");tile.append(navIcon(icon),e("h3",title),e("p",description),e("span","Open portal ↗","tile-action"));tiles.append(tile);}accesses.append(tiles);wrapper.append(accesses);
+      const accesses=e("section","","access-section");accesses.append(e("p","YOUR AMORA WORKSPACE","eyebrow"),e("h2","One foundation. Your own space."));const tiles=e("div","","access-grid");for(const [url,title,description,icon] of [["/member","Member portal","Giving, tickets and your membership card","Membership"],["/guest","Guest access","Event payments and membership requests, without login","Giving"],["/admin","Administration","Members, events and foundation operations","Admin"],["/treasurer","Treasury","Contributions and financial records","Treasurer"],["/staff","Event staff","Ticket verification and admission","Event staff"]]){const tile=href("",url,"access-tile");tile.append(navIcon(icon),e("h3",title),e("p",description),e("span","Open portal ↗","tile-action"));tiles.append(tile);}accesses.append(tiles);wrapper.append(accesses);
+      const feature=e("section","","public-gallery-feature");const fc=box(e("span","THE AMORA ARCHIVE","eyebrow"),e("h2","Our moments. Our story."),e("p","Explore approved photographs from our gatherings and community projects."),href("Explore the gallery","/gallery","portal-link"));feature.append(fc);
+      const preview=e("div","","public-gallery-preview");feature.append(preview);wrapper.append(feature);
+      void (async()=>{try{const albums=await api.rows("gallery_albums",{select:"id,title,published",published:"eq.true",limit:"3"},false);for(const album of albums){const photos=await api.rows("gallery_photos",{select:"caption,preview_path",album_id:"eq."+album.id,approved:"eq.true",order:"position.asc",limit:"1"},false);if(photos[0]){const a=href("","/gallery","home-photo");const img=e("img");img.loading="lazy";img.decoding="async";img.alt=photos[0].caption;img.src=await api.signedUrl("amora-gallery",photos[0].preview_path,false);a.append(img,e("span",album.title));preview.append(a);}}if(!preview.children.length)preview.append(e("p","Approved event photographs will appear here.","gallery-empty"));}catch{preview.append(e("p","Gallery preview unavailable.","gallery-empty"));}})();
       const gettingStarted=e("section","","getting-started");const startCopy=box(e("span","NEW TO AMORA?","eyebrow"),e("h2","Get started in three steps."),e("p","Receive an issued ID, set your private password and open your workspace."));gettingStarted.append(startCopy,href("Read the user guide","/guide","portal-link"));wrapper.append(gettingStarted);
     }else{
       const hero=e("section","","member-hero");hero.append(e("span","YOUR AMORA / "+(person.kind==="member"?"MEMBERSHIP":"GUEST"),"eyebrow"),e("h1","Welcome, "+person.full_name.split(" ")[0]+"."),e("p","Your foundation, your impact."),e("span",person.login_id,"member-id-chip"));wrapper.append(hero);
       const quick=e("div","","quick-grid");for(const [name,title,detail] of [["Giving","My giving","Verified contributions"],["Tickets","Event passes","Tickets and admission"],["Membership","Membership","Card and rewards"],["Updates","My updates","Tasks and notifications"]]){const tile=button("",()=>go(name),"quick-tile");tile.append(navIcon(name),e("strong",title),e("small",detail));quick.append(tile);}wrapper.append(quick);
       const guide=e("div","","member-guide-banner");guide.append(box(e("strong","New to your workspace?"),e("p","Learn how giving, tickets and membership work.","muted")),button("Read guide",()=>openGuide(),"quiet-button"));wrapper.append(guide);
+      const onboarding=e("section","","onboarding-panel");onboarding.append(e("span","YOUR FIRST STEPS","eyebrow"),e("h2","What would you like to do?"));
+      for(const [index,title,description,target] of [[1,"Complete your profile","Add or update your name and secure your account.","Account"],[2,"Explore the gallery","See published foundation memories.","Gallery"],[3,"Make a contribution","View payment instructions and your contribution history.","Giving"],[4,"View your membership","Access your card, certificates and rewards.","Membership"],[5,"Find your event tickets","Save your issued QR passes.","Tickets"]]){
+        const step=button("",()=>go(target),"onboarding-step");step.replaceChildren(e("span",String(index).padStart(2,"0"),"step-number"),box(e("strong",title),e("p",description)),e("span","Open →","tile-action"));
+        onboarding.append(step);
+      }wrapper.append(onboarding);
     }
     const stage=e("div","","section");
     const eventCards=events.map(event=>row(event.name,(event.venue||"Venue to be announced")+" · "+date(event.starts_at)+" · "+money(event.price_tzs),...(active()&&intake?[button(event.price_tzs===0?"Register":"Contribute",()=>event.price_tzs===0?action("register_free_event",{p_event:event.id},"Ticket created. Open Tickets to save it."):go("Giving"),"primary")]:[])));
@@ -315,8 +360,8 @@ export function mountPortal(host, api, adapters = {}) {
   async function adminView(){
     if(!admin())throw Error("Membership administrator privileges required.");
     const [people,apps,events,campaigns,announcements,suggestions]=await Promise.all([all("people",{select:"id,login_id,full_name,kind,status"}),all("membership_applications"),all("events"),all("campaigns"),all("announcements"),all("event_suggestions")]);
-    const content=box(e("h1","Administration"),section("Membership applications",...list(apps,"No applications yet.",a=>row(a.full_name,a.reason+" · Nonfinancial contribution: "+a.skills+" · "+a.status,...(a.status==="pending"?[confirmAction("Approve membership",()=>action("review_membership",{p_application:a.id,p_approve:true},"Membership approved.")),confirmAction("Reject application",()=>action("review_membership",{p_application:a.id,p_approve:false},"Application rejected."))]:[])))));
-    const issue=form("Issue AMORA credentials",[field("name","Full name","text",{maxLength:150}),field("kind","Account type","text",{options:[opt("member","Member"),opt("guest","Guest")]}),...(can("owner")?[field("role","Privileged role (optional)","text",{required:false,options:[opt("","Ordinary account"),...["admin","treasurer","staff","it"].map(x=>opt(x,x))]})]:[])],async (f,n)=>{
+    const content=box(e("h1","Administration"),section("Membership applications",...list(apps,"No applications yet.",a=>row(a.full_name,a.reason+" · Nonfinancial contribution: "+a.skills+" · "+a.status,...(a.status==="pending"?[confirmAction("Approve & issue member credentials",async()=>{const issued=await api.issueAccount({action:"approve_guest",application:a.id});await render();showCredentials(issued);report("Membership approved. Hand credentials to the member privately.");}),confirmAction("Reject application",()=>action("review_membership",{p_application:a.id,p_approve:false},"Application rejected."))]:[])))));
+    const issue=form("Issue AMORA credentials",[field("name","Full name","text",{maxLength:150}),field("kind","Account type","text",{options:[opt("member","Member")]}),...(can("owner")?[field("role","Privileged role (optional)","text",{required:false,options:[opt("","Ordinary account"),...["admin","treasurer","staff","it"].map(x=>opt(x,x))]})]:[])],async (f,n)=>{
       const created=await api.issueAccount({action:"create",name:value(f,"name"),kind:value(f,"kind"),role:value(f,"role")||null});
       n.reset();await render();showCredentials(created);report("Account issued. Hand the credentials to the recipient privately.");
     },"Generate membership ID & password");
@@ -504,6 +549,7 @@ export function mountPortal(host, api, adapters = {}) {
       else if(user&&person?.must_change_password)result=accountView();
       else if(scope&&user&&!inScope())result=accountView();
       else if(page==="Home")result=await homeView();
+      else if(page==="Guest")result=await guestView();
       else if(page==="Gallery")result=await galleryView();
       else if(page==="Verify")result=verificationView();
       else if(page==="Guide")result=guideContent("public");
