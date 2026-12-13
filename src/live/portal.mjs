@@ -76,7 +76,7 @@ export function mountPortal(host, api, adapters = {}) {
     tile.append(top,e("strong",title),e("small",detail));if(count!==undefined)tile.append(e("span",String(count),"tile-count"));return tile;
   }
   function groupGrid(items){const grid=e("div","","workspace-grid");grid.append(...items);return grid;}
-  function listWithForm(node,forms=[]){for(const form of forms.filter(Boolean))node.append(formDisclosure(form));return node;}
+  function listWithForm(node,forms=[]){const firstRecord=node.children[1]||null;for(const form of forms.filter(Boolean))node.insertBefore(formDisclosure(form),firstRecord);return node;}
   function arrangeSections(source,title,description,groups){
     const parts=[...source.children],heading=node=>node.querySelector("h2")?.textContent;
     const find=(name,tag)=>parts.find(node=>node.tagName===tag&&heading(node)===name);
@@ -155,7 +155,7 @@ export function mountPortal(host, api, adapters = {}) {
     const tabs=allowedTabs(),menu=e("button","⋯","workspace-menu-toggle");menu.type="button";menu.setAttribute("aria-controls","workspace-navigation");
     const syncMenu=()=>{host.classList.toggle("menu-open",menuOpen);menu.setAttribute("aria-expanded",String(menuOpen));menu.setAttribute("aria-label",menuOpen?"Close navigation menu":"Open navigation menu");};
     menu.addEventListener("click",()=>{menuOpen=!menuOpen;syncMenu();});
-    if(tabs.length)actions.append(menu);else actions.append(button("Help",()=>openGuide(),"quiet-button help-control"));
+    if(tabs.length){if(user)menu.title=labelFor(page);actions.append(menu);}else actions.append(button("Help",()=>openGuide(),"quiet-button help-control"));
     header.replaceChildren(brand,actions);syncMenu();
     nav.id="workspace-navigation";nav.hidden=!tabs.length;
     const label=e("div",scope?scope.label+" workspace":"Explore AMORA","nav-heading");
@@ -513,7 +513,8 @@ export function mountPortal(host, api, adapters = {}) {
   }
   async function treasurerView(){
     if(!can("treasurer"))throw Error("Treasurer privileges required.");
-    const [payments,ledger,expenses,people]=await Promise.all([all("payments"),all("ledger"),all("expenses"),all("people",{select:"id,full_name"})]);
+    const load=(areas,table,query={})=>areas.includes(page)?all(table,query):Promise.resolve([]);
+    const [payments,ledger,expenses,people]=await Promise.all([load(["Treasurer","Payment queue","Finance history"],"payments"),load(["Treasurer","Ledger"],"ledger"),load(["Treasurer","Expenses"],"expenses"),load(["Payment queue","Finance history"],"people",{select:"id,full_name"})]);
     const personName=id=>people.find(p=>p.id===id)?.full_name||id;
     const review=section("Payment verification",...list(payments.filter(p=>p.status==="pending"),"No pending payments.",p=>row(personName(p.person_id),money(p.amount_tzs)+" · "+p.reference+" · "+p.purpose,button("View private evidence",async()=>{const link=await api.signedUrl("payment-evidence",p.id+"/evidence");const a=e("a","Open verified file link");a.href=link;a.target="_blank";a.rel="noopener noreferrer";status.replaceChildren(a);status.hidden=false;}),button("Verify transfer",async()=>{if(window.confirm("Have you independently confirmed the actual transfer in the treasurer account?"))await action("verify_payment",{p_id:p.id},"Payment verified.");},"primary"),button("Reject",()=>{const reason=window.prompt("Rejection reason");if(reason?.trim())return action("reject_payment",{p_id:p.id,p_reason:reason.trim()},"Payment rejected.");}))));
     const history=section("Financial history",...list(payments,"No payments.",p=>row(personName(p.person_id),money(p.amount_tzs)+" · "+p.status+" · "+p.reference,...(p.status==="verified"?[button("Reverse",()=>{const reason=window.prompt("Reason for the audited reversal");if(reason?.trim()&&window.confirm("Record a financial reversal?"))return action("reverse_verified_payment",{p_id:p.id,p_reason:reason.trim()},"Reversal recorded.");})]:[]))));
@@ -686,8 +687,8 @@ export function mountPortal(host, api, adapters = {}) {
     }catch(error){result=section("Unable to load",e("p",error?.message||"The request failed."),button("Retry",render));}
     if(version===sequence){
       status.hidden=!status.textContent&&!status.children.length;
-      if(user&&page==="Account"&&inScope()&&!person.must_change_password){
-        for(const node of [...result.children].filter(n=>n.tagName==="FORM")){const fold=formDisclosure(node);result.append(fold);}
+      if(user&&page==="Account"&&!person.must_change_password){
+        for(const node of [...result.children].filter(n=>n.tagName==="FORM"&&["Profile","Change your password","Change your membership login ID"].includes(n.querySelector("h2")?.textContent))){const fold=formDisclosure(node);result.append(fold);}
       }
       if(user&&page==="Updates"){
         for(const node of [...result.querySelectorAll("form")]){const parent=node.parentNode,next=node.nextSibling;const fold=formDisclosure(node);parent.insertBefore(fold,next);}
