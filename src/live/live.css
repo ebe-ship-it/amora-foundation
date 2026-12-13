@@ -293,3 +293,19 @@ html[data-theme=dark] #app .workspace-heading .eyebrow{color:#a6d6b5}
 #app button:not(:disabled):active{transform:scale(.98)}
 @media(max-width:700px){#app .public-hero{grid-template-columns:1fr;min-height:0;padding:32px 22px}#app .hero-emblem{max-height:160px;min-height:0}#app .hero-emblem img{max-height:150px;width:auto;max-width:100%}#app .hero-ctas{gap:8px}#app .hero-ctas a{flex:1 1 auto;font-size:13px;text-align:center}#app .public-header-link{display:none!important}#app .public-mode.menu-open .live-nav{width:100%}.credential-row{grid-template-columns:minmax(0,1fr) auto}.credential-dialog{padding:18px}}
 @media(prefers-reduced-motion:reduce){#app .amora-coverflow{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;perspective:none;gap:10px;height:280px}#app .coverflow-photo,#app .coverflow-photo[hidden]{display:flex!important;position:static;width:85%;height:100%;flex:0 0 85%;transform:none!important;opacity:1!important;scroll-snap-align:center;transition:none}#app button:not(:disabled):active{transform:none!important}}
+
+
+/* One identity, several workspaces. Keep the switch within reach on small screens. */
+#app .role-switcher{min-width:0;width:auto;max-width:180px;min-height:40px;padding:8px 28px 8px 11px;border:1px solid var(--amora-line);border-radius:11px;font-size:13px;font-weight:700;color:var(--amora-ink);background:var(--amora-card)}
+#app .role-choices{min-width:0;border:1px solid var(--amora-line);border-radius:14px;padding:13px;display:grid;gap:8px}
+#app .role-choices legend{font-weight:750;font-size:14px;padding:0 6px}
+#app .role-choices p{font-size:12px;margin:0 0 4px}
+#app .role-choice{display:flex;flex-direction:row;align-items:center;gap:11px;min-height:44px;padding:10px;border:1px solid var(--amora-line);border-radius:9px;background:var(--amora-card);color:var(--amora-ink);font-size:13px;cursor:pointer}
+#app .role-choice input{appearance:auto;display:block;width:19px!important;height:19px;min-width:19px;accent-color:#258456;margin:0;flex:0 0 19px}
+#app .role-editor{display:grid;gap:8px;min-width:0}
+#app .role-editor h3{font-size:16px}
+#app .role-editor-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--amora-line);padding:8px 0;font-size:12px}
+#app .role-editor-line button{max-width:100%;min-height:40px}
+#app .portal-switch .eyebrow{width:100%;font-size:10px}
+@media(max-width:620px){#app.workspace-layout .live-header .live-actions{flex:1;min-width:0;justify-content:flex-end;gap:5px}#app .role-switcher{max-width:128px;font-size:12px;padding:7px 6px;min-height:38px}#app.workspace-layout .brand-words strong{font-size:17px}#app.workspace-layout .brand-words small{font-size:7px;letter-spacing:1px}#app.workspace-layout .amora-brand img{width:28px;height:28px}#app.workspace-layout .amora-brand{gap:5px}}
+@media(max-width:350px){#app.workspace-layout .live-header{flex-wrap:wrap!important}#app.workspace-layout .live-header .live-actions{flex-wrap:wrap}#app .role-switcher{max-width:120px}}
