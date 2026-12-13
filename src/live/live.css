@@ -1,0 +1,23 @@
+.live-header .brand { min-width:0; gap:10px; }
+.live-header .brand .stack { gap:1px; }
+.live-header .brand strong { font-size:clamp(17px,4vw,23px); }
+.live-header .brand img { flex:none; }
+.live-header { width:100%; min-width:0; flex-wrap:wrap; height:auto; min-height:66px; padding-block:12px; }
+.live-nav { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; max-width:1220px; margin:auto; padding:12px 16px; }
+.live-nav button { padding:8px 13px; }
+.live-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.live-actions button { min-height:44px; white-space:normal; }
+.live-line { flex-wrap:wrap; align-items:flex-start; min-width:0; overflow-wrap:anywhere; }
+.live-line > .stack { min-width:min(100%,180px); flex:1 1 180px; }
+.live-line > form { width:100%; }
+.live-form { display:grid; gap:12px; min-width:0; }
+.live-form label { min-width:0; }
+.live-form input,.live-form textarea,.live-form select { display:block; width:100%; max-width:100%; min-width:0; }
+.live-qr { display:block; max-width:100%; height:auto; margin:16px auto; }
+.live-video { display:block; max-width:100%; border-radius:12px; }
+.live-gallery-photo { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:12px; }
+.live-form code, .member-experience code, #content code { overflow-wrap:anywhere; white-space:normal; }
+#content { min-width:0; max-width:1220px; }
+#content .membership { overflow-wrap:anywhere; }
+#content .section { min-width:0; }
+@media(max-width:520px) { .live-header .brand img { width:28px;height:28px; } .live-header .live-actions button { padding:6px 10px;font-size:12px; } .live-nav { padding-inline:12px;justify-content:flex-start; } .live-nav button { flex:1 1 auto; font-size:13px; } .live-form .card {padding:14px;} }
