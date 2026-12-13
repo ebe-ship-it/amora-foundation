@@ -1,0 +1,17 @@
+AMORA FOUNDATION — SOURCE PACK
+
+43 usable items, counted by asset or component rather than individual supporting files:
+* Four publisher-source carousel packages in carousel-source/.
+* 38 animation and UI files: 15 dotLottie files, 6 Rive files, and 17 Uiverse HTML/CSS controls.
+* Your Woven Cloth integration prompt in prompts/.
+
+Best concept for Amora's event photos: start with SmoothUI Coverflow if the gallery must be directly navigable. ThreeUI's rotating cylinder is an alternative for a visual entrance. Aceternity provides a rotating stack with captions; Codrops provides a more demanding scroll-led 3D scene.
+
+Where to find payment motion:
+* motion/payment-success.lottie — the original animation.
+* interaction-library/assets/lottiefiles/payment-spinner.lottie — pending confirmation.
+* interaction-library/assets/lottiefiles/payment-error.lottie — unsuccessful processing.
+* interaction-library/assets/lottiefiles/payment-success-alternate.lottie — alternate success.
+Only play a success animation after payment is confirmed.
+
+No link-only catalogs or generated component prompts are included. Source code may contain original technical references, and documentation retains license/creator attribution. No component has been installed on the live Amora site.
