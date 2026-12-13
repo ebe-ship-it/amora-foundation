@@ -501,7 +501,14 @@ export function mountPortal(host, api, adapters = {}) {
       const n=row(p.full_name,(p.login_id||"Unissued")+" · "+p.kind+" · "+p.status);
       if(admin()&&p.id!==person?.id&&p.status==="active"&&p.login_id)n.append(confirmAction("Reset ordinary account password",async()=>{const issued=await api.issueAccount({action:"reset",person:p.id});showCredentials(issued);report("New password issued. Previous sessions revoked.");}));
       if(p.id!==person?.id&&p.status!=="suspended")n.append(confirmAction("Suspend account",()=>action("set_portal_account_status",{p_person:p.id,p_status:"suspended"},"Account suspended.")));
-      if(p.status==="suspended")n.append(confirmAction("Activate account",()=>action("set_portal_account_status",{p_person:p.id,p_status:"active"},"Account activated.")));
+      if(p.status==="suspended"){n.append(confirmAction("Activate account",()=>action("set_portal_account_status",{p_person:p.id,p_status:"active"},"Account activated.")));
+        if(p.id!==person?.id&&p.kind==="member"&&p.login_id)n.append(button("Permanently delete unused account",async()=>{
+          const typed=window.prompt("Permanent deletion is allowed only for a suspended ordinary account with no dependent records. Type "+p.login_id+" to confirm.");
+          if(typed!==p.login_id)return;
+          if(!window.confirm("Permanently remove this account and revoke its sessions? This cannot be undone."))return;
+          await action("delete_suspended_account",{p_person:p.id,p_confirm_id:typed},"Unused account permanently deleted.");
+        },"danger-action"));
+      }
       if(can("owner")&&p.status==="active"&&p.id!==person?.id)n.append(form("Role management",[field("role","Role","text",{options:["admin","treasurer","staff","it"].map(x=>opt(x,x))}),field("assign","Assign role","text",{options:yesNo})],f=>action("set_portal_role",{p_person:p.id,p_role:value(f,"role"),p_assign:value(f,"assign")==="true"},"Role assignment updated."),"Apply"));
       return n;
     })));
@@ -562,7 +569,7 @@ export function mountPortal(host, api, adapters = {}) {
     const expenseForm=form("Propose expense",[field("title","Expense title","text",{maxLength:180}),field("amount","Amount in TZS","number",{min:"1",max:"1000000000",step:"1"})],f=>action("propose_expense",{p_title:value(f,"title"),p_amount:amount(f)},"Expense proposed."),"Submit expense");
     const expenseList=listWithForm(section("Expenses",...list(expenses,"No expenses.",x=>row(x.title,money(x.amount_tzs)+" · "+x.status))),[expenseForm]);
     const selected={"Payment queue":review,"Ledger":balance,"Finance history":history,"Expenses":expenseList}[page];
-    if(!selected)throw Error("Unknown treasury section");compactRows(selected);
+    if(!selected)throw Error("Unknown treasury section");if(page==="Payment queue"){selected.prepend(e("p","Review private evidence and independently confirm the actual transfer before verifying. Never approve from a screenshot alone.","notice"));}else compactRows(selected);
     return box(workspaceHeading(labelFor(page),"Authorized treasury workspace."),selected);
   }
   async function staffView(){
@@ -690,7 +697,7 @@ export function mountPortal(host, api, adapters = {}) {
       track.tabIndex=0;track.setAttribute("role","region");track.setAttribute("aria-label","Featured album carousel");
       let activeIndex=0;const count=e("p","","muted");
       const cards=pictures.map((p,index)=>{const c=button("",async()=>{if(index===activeIndex)await showAlbum(album);else{activeIndex=index;paintFlow();}},"coverflow-photo");const img=e("img");img.alt=p.caption;img.loading="lazy";img.decoding="async";c.append(img,e("span",p.caption));void api.signedUrl("amora-gallery",p.preview_path,false).then(url=>{img.src=url;}).catch(()=>{img.remove();});return c;});
-      function paintFlow(){cards.forEach((c,index)=>{const delta=index-activeIndex;c.dataset.offset=String(Math.max(-3,Math.min(3,delta)));c.hidden=Math.abs(delta)>2;c.tabIndex=delta===0?0:-1;c.setAttribute("aria-current",delta===0?"true":"false");});count.textContent=(activeIndex+1)+" / "+pictures.length;}
+      function paintFlow(){cards.forEach((c,index)=>{const delta=index-activeIndex;c.dataset.offset=String(Math.max(-3,Math.min(3,delta)));c.hidden=Math.abs(delta)>2;c.tabIndex=delta===0?0:-1;c.setAttribute("aria-current",delta===0?"true":"false");});count.textContent=(activeIndex+1)+" / "+pictures.length;if(reducedMotion()&&cards[activeIndex]?.isConnected)cards[activeIndex].scrollIntoView({behavior:"auto",block:"nearest",inline:"center"});}
       function move(n){activeIndex=Math.max(0,Math.min(pictures.length-1,activeIndex+n));paintFlow();}
       track.append(...cards);track.addEventListener("keydown",event=>{if(event.key==="ArrowLeft"||event.key==="ArrowRight"){event.preventDefault();move(event.key==="ArrowLeft"?-1:1);}});
       let startX=null;track.addEventListener("touchstart",ev=>{startX=ev.changedTouches[0]?.clientX??null;},{passive:true});track.addEventListener("touchend",ev=>{if(startX===null)return;const delta=ev.changedTouches[0].clientX-startX;startX=null;if(Math.abs(delta)>45)move(delta<0?1:-1);},{passive:true});
@@ -739,6 +746,7 @@ export function mountPortal(host, api, adapters = {}) {
         for(const node of [...result.querySelectorAll("form")]){const parent=node.parentNode,next=node.nextSibling;const fold=formDisclosure(node);parent.insertBefore(fold,next);}
         compactRows(result);
       }
+      if(user&&inScope()&&["Admin","Treasurer","Event staff"].includes(page)){const key="amora.firststeps.v2:"+person.id+":"+page;let seen=false;try{seen=localStorage.getItem(key)==="done";}catch{}if(!seen){const panel=e("div","","role-welcome");panel.append(e("strong","First time here?"),e("p",page==="Admin"?"Start with People to issue member credentials, or open Events to publish a gathering.":page==="Treasurer"?"Open Payment verification to review submitted transfers. Use Ledger for the recorded balance.":"Select your assigned event and scan an issued ticket."),button("Got it",()=>{try{localStorage.setItem(key,"done");}catch{}panel.remove();},"section-link"));result.insertBefore(panel,result.children[1]||null);}}
       main.replaceChildren(status,result);
     }
   }
