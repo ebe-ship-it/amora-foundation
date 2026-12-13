@@ -1,0 +1,1 @@
+Aceternity UI — Animated Testimonials. Exact upstream registry source by Manu Arora; the same author lists this component under MIT on 21st.dev. The photo stack rotates as the active photo changes. Uses Tailwind, @tabler/icons-react and motion. Use real photos and captions; do not present sample quotes as Amora testimonials.
