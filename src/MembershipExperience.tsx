@@ -25,12 +25,12 @@ type Reveal = { title: string; kind: 'award-badge' | 'certificate'; id?: string 
 export default function MembershipExperience({ member }: { member: MemberModel }) {
   const [flipped, setFlipped] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [cloth, setCloth] = useState(false);
+  const [cloth, setCloth] = useState(true);
   const [reveal, setReveal] = useState<Reveal>();
-  const [progressActive, setProgressActive] = useState(false);
   const reduced = useReducedMotion();
-  const qualified = member.streak >= member.goal;
-  const percent = Math.min(100, Math.floor(member.streak / member.goal * 100));
+  const goal = Math.max(1, member.goal);
+  const qualified = member.streak >= goal;
+  const percent = Math.max(0, Math.min(100, Math.floor(member.streak / goal * 100)));
 
   return <div className="member-experience">
     <section aria-label="Interactive membership card">
@@ -59,10 +59,6 @@ export default function MembershipExperience({ member }: { member: MemberModel }
         <button type="button" data-act="membercard:png"><Download size={17} /> Save card PNG</button>
         {!reduced && <UniverseTooltip label="Card controls" hint="Drag the card and release it to return it to its original position." />}
       </div>
-      {motionAllowed() && <div className="member-card-actions">
-        <UniverseButton variant="browse" onClick={() => setCloth(!cloth)}>{cloth ? 'Close Woven Cloth' : 'View Woven Cloth'}</UniverseButton>
-      </div>}
-      {cloth && <Suspense fallback={<p role="status" className="empty"><Art name="loading-spinner" loop /> Loading Woven Cloth…</p>}><WovenCloth /></Suspense>}
     </section>
     <section className="card">
       <h2>Rewards & achievements</h2>
@@ -76,19 +72,22 @@ export default function MembershipExperience({ member }: { member: MemberModel }
     </section>
     <section className="card">
       <h2>Progress toward certificates</h2>
-      <div className="member-progress"><div><h3>Consistent Giver Certificate</h3><p className="muted">{Math.min(member.streak, member.goal)} of {member.goal} consecutive months</p></div>
-        <span className="green">{percent}%</span><RiveArt name="interactive-progress" value={progressActive || qualified} />
+      <div className="member-progress"><div><h3>Consistent Giver Certificate</h3><p className="muted">{Math.min(member.streak, goal)} of {goal} consecutive months</p></div>
+        <span className="green">{percent}%</span><RiveArt name="interactive-progress" value={qualified} />
       </div>
       <progress value={percent} max={100} aria-label="Consistent Giver progress" />
       {qualified ? <button type="button" onClick={() => setReveal({ title: 'Consistent Giver', kind: 'certificate', id: 'consistent' })}>Reveal certificate</button>
-        : <button type="button" aria-expanded={progressActive} onClick={() => setProgressActive(!progressActive)}>Milestone details</button>}
-      {progressActive && <p className="muted">{Math.max(0, member.goal - member.streak)} qualifying months remaining.</p>}
+        : <p className="muted">{Math.max(0, goal - member.streak)} qualifying months remaining.</p>}
     </section>
     <section className="card">
       <h2>Earned certificates</h2>
       {member.certificates.length ? member.certificates.map(certificate => <div className="line" key={certificate.id}>
         <div><h3>{certificate.title}</h3><p className="muted">{certificate.date}</p></div>
-        <button type="button" onClick={() => setReveal({ title: certificate.title, kind: 'certificate', id: certificate.id })}>Reveal certificate</button>
+        <div className="member-document-actions">
+          <button type="button" data-act={`cert:${certificate.id}:pdf`}><Download size={16} /> PDF</button>
+          <button type="button" data-act={`cert:${certificate.id}:png`}><Download size={16} /> PNG</button>
+          <button type="button" onClick={() => setReveal({ title: certificate.title, kind: 'certificate', id: certificate.id })}>View certificate</button>
+        </div>
       </div>) : <p className="empty">No issued certificates yet.</p>}
     </section>
     <section className="card">
@@ -101,6 +100,10 @@ export default function MembershipExperience({ member }: { member: MemberModel }
       {member.gifts.length ? member.gifts.map((gift, index) => <p className="line" key={index}><Gift size={20} /> {gift.title} · {gift.status}</p>)
         : <p className="empty">No gifts allocated yet.</p>}
     </section>
+    {motionAllowed() && <section className="card woven-experience" aria-label="Woven Cloth">
+      <div className="row"><h3>Interactive Woven Cloth</h3><UniverseButton variant="browse" onClick={() => setCloth(!cloth)}>{cloth ? 'Close Woven Cloth' : 'View Woven Cloth'}</UniverseButton></div>
+      {cloth && <Suspense fallback={<p role="status" className="empty"><Art name="loading-spinner" loop /> Loading Woven Cloth…</p>}><WovenCloth /></Suspense>}
+    </section>}
     {reveal && <RevealDialog reveal={reveal} close={() => setReveal(undefined)} />}
   </div>;
 }
