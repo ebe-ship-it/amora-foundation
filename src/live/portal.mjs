@@ -48,7 +48,9 @@ export function mountPortal(host, api, adapters = {}) {
   async function all(table,query={},authenticated=true) {
     const records=[];
     for(let offset=0;offset<20000;offset+=500){
-      const batch=await api.rows(table,{...query,limit:"500",offset:String(offset)},authenticated);
+      const primaryOrder=table==="ballots"?"poll_id,person_id":table==="event_staff_assignments"?"event_id,user_id":"id";
+      const order=query.order?query.order+","+primaryOrder:primaryOrder;
+      const batch=await api.rows(table,{...query,order,limit:"500",offset:String(offset)},authenticated);
       if(!Array.isArray(batch))throw Error("Unexpected database result.");
       records.push(...batch);if(batch.length<500)return records;
     }
@@ -179,9 +181,9 @@ export function mountPortal(host, api, adapters = {}) {
       const card=section(label,e("p",t.revoked_at?"Revoked":t.checked_in_at?"Already admitted":"Ticket issued"),e("p",event?date(event.starts_at):""));
       if(!t.revoked_at){
         card.append(e("p","Download and save your QR ticket now. You will need to present it at the event entrance. Keep your ticket private and do not share it with anyone else.","notice"));
-        if(adapters.qr){const canvas=e("canvas");canvas.width=canvas.height=288;canvas.className="live-qr";adapters.qr(canvas,t.token);card.append(canvas);}
+        if(adapters.qr){const canvas=e("canvas");canvas.width=canvas.height=288;canvas.className="live-qr";void adapters.qr(canvas,t.token).catch(error=>report(error.message,true));card.append(canvas,button("Unbranded QR",()=>adapters.qr(canvas,t.token,false)));}
         card.append(e("code",t.token));
-        if(adapters.document)for(const format of ["pdf","png"])card.append(button("Download "+format.toUpperCase(),()=>adapters.document({kind:"ticket",title:label,name:person.full_name,serial:t.id,token:t.token,date:event?date(event.starts_at):""},format)));
+        if(adapters.document){for(const format of ["pdf","png"])card.append(button("Download "+format.toUpperCase(),()=>adapters.document({kind:"ticket",title:label,name:person.full_name,serial:t.id,token:t.token,date:event?date(event.starts_at):""},format)));card.append(button("Download unbranded ticket PNG",()=>adapters.document({kind:"ticket",title:label,name:person.full_name,serial:t.id,token:t.token,date:event?date(event.starts_at):"",unbranded:true},"png")));}
       }
       return card;
     }));
@@ -377,7 +379,7 @@ export function mountPortal(host, api, adapters = {}) {
     if(version===sequence)main.replaceChildren(status,result);
   }
   async function start(){
-    try{intake=await api.rpc("intake_is_open",{},false)===true;}catch{report("The live backend is unavailable. No demonstration data will be shown.",true);}
+    try{intake=await api.rpc("intake_is_open",{},false)===true&&!adapters.intakeLocked;}catch{report("The live backend is unavailable. No demonstration data will be shown.",true);}
     await render();
     const params=new URLSearchParams(location.search);const kind=params.get("verify"),token=params.get("token");
     if(["member","receipt","certificate"].includes(kind)&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(token||"")){
