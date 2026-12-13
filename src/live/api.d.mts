@@ -5,7 +5,7 @@ export interface LiveApi {
   patch(table:string,id:string,body:Record<string,unknown>):Promise<any[]>;
   login(id:string,password:string):Promise<any>;
   issueAccount(body:Record<string,unknown>):Promise<any>;
-  changePassword(current:string,password:string):Promise<any>;
+  changePassword(id:string,current:string,password:string):Promise<any>;
   signOut():Promise<void>;
   enroll():Promise<any>;
   mfaVerify(id:string,code:string):Promise<any>;
