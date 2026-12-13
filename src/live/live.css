@@ -611,3 +611,22 @@ html[data-theme=dark] #app[data-workspace=it]{--duty:#6954a2;--duty-soft:#332d49
 #app .live-line button:focus-visible,#app .proof-step select:focus-visible{outline:3px solid var(--duty);outline-offset:2px}
 @media(max-width:400px){#app .proof-step{grid-template-columns:30px minmax(0,1fr);gap:8px}#app .proof-step .proof-number{width:28px;height:28px}#app .proof-step>select,#app .proof-step>.payment-destination,#app .proof-step>form{grid-column:1/-1}#app .proof-journey .payment-destination{padding:14px}}
 @media(prefers-reduced-motion:reduce){#app .proof-review-card *,#app .proof-journey *{animation:none!important;transition:none!important}}
+
+/* Operational feedback stays visible next to the action. */
+#app .form-feedback:not([hidden]){display:block;padding:10px 12px;background:#f9e7e2;color:#852c25;border:1px solid #dcaba4;border-radius:9px;font-size:13px;line-height:1.5}
+html[data-theme=dark] #app .form-feedback:not([hidden]){background:#4e2928;color:#ffd2c8;border-color:#85524c}
+#app .view-utilities{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;padding:8px 0}
+#app .proof-received{padding:16px;border:1px solid var(--duty);border-radius:12px;background:var(--duty-soft);display:grid;gap:6px;animation:proof-received .36s ease both}
+#app .proof-received>strong{font-size:17px}
+#app .proof-received p{font-size:13px;margin:0}
+#app .proof-received .pack-motion{display:flex;gap:10px;align-items:center}
+#app .proof-received .pack-motion iframe{width:56px;height:56px;flex:0 0 56px}
+#app .live-form .pack-busy{cursor:progress}
+#app .motion-hero h1{max-width:12ch;font-size:clamp(48px,7.2vw,106px)}
+#app .motion-hero .hero-copy{padding:0}
+#app .motion-hero .motion-stage{min-height:360px;max-height:none}
+#app .workspace-tile{border-radius:14px}
+#app .public-invitation{margin-top:8px}
+@keyframes proof-received{from{opacity:.4;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:700px){#app .motion-hero{padding:30px 20px;min-height:0}#app .motion-hero .motion-stage{min-height:0;max-height:none;aspect-ratio:1.2}#app .motion-hero h1{font-size:clamp(44px,12vw,72px)}}
+@media(prefers-reduced-motion:reduce){#app .proof-received{animation:none!important}}
