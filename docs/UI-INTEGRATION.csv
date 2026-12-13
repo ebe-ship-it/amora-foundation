@@ -1,0 +1,44 @@
+Source,Type,Status
+vendor/carousel-source/01-threeui-gallery,carousel source,Preserved; original runtime integration pending
+vendor/carousel-source/02-21st-smoothui-coverflow,carousel source,Preserved; original runtime integration pending
+vendor/carousel-source/03-aceternity-photo-stack,carousel source,Preserved; original runtime integration pending
+vendor/carousel-source/04-gsap-codrops-scroll-carousel,carousel source,Preserved; original runtime integration pending
+vendor/interaction-library/assets/lottiefiles/completion-check.lottie,dotLottie,Preserved; playback runtime integration pending
+vendor/interaction-library/assets/lottiefiles/empty-notifications.lottie,dotLottie,Preserved; playback runtime integration pending
+vendor/interaction-library/assets/lottiefiles/generic-error.lottie,dotLottie,Preserved; playback runtime integration pending
+vendor/interaction-library/assets/lottiefiles/loading-error.lottie,dotLottie,Preserved; playback runtime integration pending
+vendor/interaction-library/assets/lottiefiles/loading-spinner.lottie,dotLottie,Preserved; playback runtime integration pending
+vendor/interaction-library/assets/lottiefiles/notification-bell.lottie,dotLottie,Preserved; playback runtime integration pending
+vendor/interaction-library/assets/lottiefiles/payment-error.lottie,dotLottie,Preserved; playback runtime integration pending
+vendor/interaction-library/assets/lottiefiles/payment-spinner.lottie,dotLottie,Preserved; playback runtime integration pending
+vendor/interaction-library/assets/lottiefiles/payment-success-alternate.lottie,dotLottie,Preserved; playback runtime integration pending
+vendor/interaction-library/assets/lottiefiles/transactions.lottie,dotLottie,Preserved; playback runtime integration pending
+vendor/motion/award-badge.lottie,dotLottie,Preserved; playback runtime integration pending
+vendor/motion/certificate.lottie,dotLottie,Preserved; playback runtime integration pending
+vendor/motion/charity.lottie,dotLottie,Preserved; playback runtime integration pending
+vendor/motion/giving-heart.lottie,dotLottie,Preserved; playback runtime integration pending
+vendor/motion/payment-success.lottie,dotLottie,Preserved; playback runtime integration pending
+vendor/interaction-library/assets/rive/checkmark-box.riv,Rive,Preserved; state-machine integration pending
+vendor/interaction-library/assets/rive/download-progress.riv,Rive,Preserved; state-machine integration pending
+vendor/interaction-library/assets/rive/interactive-progress.riv,Rive,Preserved; state-machine integration pending
+vendor/interaction-library/assets/rive/kellia-button.riv,Rive,Preserved; state-machine integration pending
+vendor/interaction-library/assets/rive/ryuhei-button.riv,Rive,Preserved; state-machine integration pending
+vendor/interaction-library/assets/rive/toggle.riv,Rive,Preserved; state-machine integration pending
+vendor/interaction-library/assets/uiverse/Buttons/0x-Sarthak_hungry-penguin-30.html,Uiverse,Preserved; integration pending
+vendor/interaction-library/assets/uiverse/Buttons/0x3ther_heavy-dragon-56.html,Uiverse,Preserved; integration pending
+vendor/interaction-library/assets/uiverse/Buttons/1osm_black-chicken-65.html,Uiverse,Preserved; integration pending
+vendor/interaction-library/assets/uiverse/Buttons/212004ALJI_sour-bullfrog-96.html,Uiverse,Preserved; integration pending
+vendor/interaction-library/assets/uiverse/Buttons/2Fl00rian6_empty-dolphin-52.html,Uiverse,Preserved; integration pending
+vendor/interaction-library/assets/uiverse/Buttons/3bdel3ziz-T_dangerous-newt-76.html,Uiverse,Preserved; integration pending
+vendor/interaction-library/assets/uiverse/Buttons/A3zra_empty-lionfish-28.html,Uiverse,Preserved; integration pending
+vendor/interaction-library/assets/uiverse/Checkboxes/AIVIIID_hungry-robin-21.html,Uiverse,Preserved; integration pending
+vendor/interaction-library/assets/uiverse/Checkboxes/AKAspidey01_itchy-wombat-76.html,Uiverse,Preserved; integration pending
+vendor/interaction-library/assets/uiverse/Notifications/Gianluks90_funny-impala-78.html,Uiverse,Preserved; integration pending
+vendor/interaction-library/assets/uiverse/Toggle-switches/AbanoubMagdy1_pink-panda-32.html,Uiverse,Adapted theme toggle in demo
+vendor/interaction-library/assets/uiverse/Toggle-switches/AbanoubMagdy1_ugly-dodo-38.html,Uiverse,Preserved; integration pending
+vendor/interaction-library/assets/uiverse/Tooltips/Cksunandh_afraid-snail-51.html,Uiverse,Preserved; integration pending
+vendor/interaction-library/assets/uiverse/loaders/A-nshuman_fluffy-fox-90.html,Uiverse,Preserved; integration pending
+vendor/interaction-library/assets/uiverse/loaders/AHMED-MIT_cold-ape-73.html,Uiverse,Preserved; integration pending
+vendor/interaction-library/assets/uiverse/loaders/AHMED-MIT_dry-wolverine-85.html,Uiverse,Preserved; integration pending
+vendor/interaction-library/assets/uiverse/loaders/AbanoubMagdy1_evil-bullfrog-30.html,Uiverse,Preserved; integration pending
+vendor/prompts/woven-cloth-integration.md,Woven Cloth,Instructions only; original code retrieval pending

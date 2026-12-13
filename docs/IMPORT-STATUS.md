@@ -1,2 +1,5 @@
-# Import status
-This is a partial import of the original AMORA v0.1 archive. The runnable frontend and selected documentation are present. The original archive still needs to be extracted into this repository to restore remaining files, including all vendor assets, design references, database migration and tests. Do not assume production readiness or use real personal or payment data. Preserve original licenses.
+# AMORA v0.1 import status
+
+The complete original `amora-foundation-build-v0.1.zip` project is present under the repository root. This includes the website source, SQL migration, browser test, both design references, licenses, and the complete 43-item vendor pack (four carousel source packages, 15 Lottie files, six Rive files, 17 Uiverse controls, and the Woven Cloth prompt).
+
+The 88 files from the original build archive were imported byte-for-byte; the original path names were preserved. The two files `docs/selected-reference-light.png` and `docs/selected-reference-dark.png` retain their original names even though their bytes are encoded as WebP. This is a source import only, not a live deployment or evidence that the components are wired into the site. Keep real payment and personal data out of the demo.
