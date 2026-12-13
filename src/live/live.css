@@ -568,3 +568,15 @@ html[data-theme=dark] #app[data-workspace=it]{--duty:#6954a2;--duty-soft:#332d49
  #app .scanner-frame{min-height:190px}
 }
 @media(max-width:340px){#app.workspace-layout .live-header{grid-template-columns:1fr}#app.workspace-layout .live-header .live-actions{grid-template-columns:minmax(0,1fr) 40px 40px;justify-self:stretch}#app.workspace-layout .role-switcher{max-width:none}}
+
+/* Final operational polish: legible action controls and consistent mobile navigation. */
+#app.workspace-layout .live-header .role-switcher{font-weight:700;border-radius:10px}
+#app .payment-guide .live-form label{font-weight:650;font-size:14px}
+#app .payment-guide .live-form button[type=submit]{width:100%;min-height:48px}
+#app .payment-guide .payment-destination button{min-height:44px}
+#app .payment-guide input[type=file]::file-selector-button{border:0;border-radius:8px;padding:10px 12px;margin-right:8px;background:var(--duty);color:white;font:inherit;cursor:pointer}
+#app .payment-guide input:disabled,#app .payment-guide select:disabled{opacity:.65}
+#app .scanner-stage .primary{min-height:48px}
+#app .scanner-stage .section-link{min-height:44px}
+#app .workspace-tile:focus-visible,#app .role-switcher:focus-visible{outline:3px solid var(--duty);outline-offset:3px}
+@media(max-width:620px){#app.workspace-layout .live-header .live-actions{grid-template-columns:minmax(0,1fr) 44px 44px;max-width:100%;gap:5px!important}#app.workspace-layout .theme-control,#app.workspace-layout .workspace-menu-toggle{width:44px;height:44px;min-width:44px}#app.workspace-layout .role-switcher{min-height:44px}}
