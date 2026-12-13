@@ -58,9 +58,10 @@ function Registration({ action, label }: UpcomingEvent['registration']) {
   </button>;
 }
 
-function useEventPosters() {
+function useEventPosters(live: boolean) {
   const [posters, setPosters] = useState<Record<string, string>>({});
   useEffect(() => {
+    if (live) return;
     let current = true;
     const urls: Record<string, string> = {};
     listAlbums().then(albums => {
@@ -77,15 +78,15 @@ function useEventPosters() {
       current = false;
       Object.values(urls).forEach(url => URL.revokeObjectURL(url));
     };
-  }, []);
+  }, [live]);
   return posters;
 }
 
-export function UpcomingEvents({ events }: { events: UpcomingEvent[] }) {
+export function UpcomingEvents({ events, live = false }: { events: UpcomingEvent[]; live?: boolean }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const reducedMotion = useReducedMotion();
   const region = useRef<HTMLElement>(null);
-  const posters = useEventPosters();
+  const posters = useEventPosters(live);
   const slides = [...events, undefined];
   const last = slides.length - 1;
 
