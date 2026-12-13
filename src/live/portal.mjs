@@ -10,7 +10,7 @@ export function mountPortal(host, api, adapters = {}) {
   const memberPages=["Home","Membership","Giving","Tickets","Updates","Gallery"];
   let user=null, person=null, roles=[], permitted=[], intake=false, page=scope?"Sign in":path==="guest"?"Guest":path==="events"?"Public events":path==="gallery"?"Gallery":path==="verify"?"Verify":path==="setup"?"Setup":path==="guide"?"Guide":"Home", sequence=0, busy=false;
   let cleanups=[];
-  let menuOpen=false;
+  let menuOpen=false,menuButton=null,menuSync=null;
   const adminPages=["Admin","People","Events","Admin giving","Communications","Recognition","Manage gallery"];
   const treasuryPages=["Treasurer","Payment queue","Ledger","Finance history","Expenses"];
   const pageLabels={"Public events":"Events",Admin:"Overview","Admin giving":"Giving",Treasurer:"Overview","Event staff":"Check-in",Tickets:"Events & tickets",Account:"Profile & settings",Home:"Home","Manage gallery":"Gallery management","Payment queue":"Payment verification","Finance history":"Payment history"};
@@ -32,6 +32,7 @@ export function mountPortal(host, api, adapters = {}) {
     return allowed.filter(p=>memberPages.includes(p)||p==="Account");
   }
   async function chooseWorkspace(next){
+    menuOpen=false;menuSync?.();
     if(next==="Admin"){location.href="/admin";return;}
     if(route==="admin"){location.href="/member#"+encodeURIComponent(next);return;}
     await refreshIdentity();
@@ -175,8 +176,20 @@ export function mountPortal(host, api, adapters = {}) {
     const theme=button(document.documentElement.dataset.theme==="dark"?"Light":"Dark",()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==="dark"?"light":"dark";try{localStorage.setItem("amora-appearance",document.documentElement.dataset.theme);}catch{}drawShell();},"theme-control");theme.setAttribute("aria-label","Toggle light and dark appearance");theme.setAttribute("aria-pressed",String(document.documentElement.dataset.theme==="dark"));theme.classList.add("pack-theme-toggle");actions.append(theme);
     if(!user&&!scope)actions.append(href("Events","/events","public-header-link"),href("Gallery","/gallery","public-header-link"));
     const tabs=visibleTabs(),menu=e("button","⋯","workspace-menu-toggle");menu.type="button";menu.setAttribute("aria-controls","workspace-navigation");
-    const syncMenu=()=>{host.classList.toggle("menu-open",menuOpen);menu.setAttribute("aria-expanded",String(menuOpen));menu.setAttribute("aria-label",menuOpen?"Close navigation menu":"Open navigation menu");};
-    menu.addEventListener("click",()=>{menuOpen=!menuOpen;syncMenu();});
+    const syncMenu=()=>{
+      host.classList.toggle("menu-open",menuOpen);nav.dataset.menuOpen=String(menuOpen);
+      menu.setAttribute("aria-expanded",String(menuOpen));menu.setAttribute("aria-label",menuOpen?"Close navigation menu":"Open navigation menu");
+      menu.textContent=menuOpen?"×":"⋯";
+      const desktopSidebar=!!user&&window.matchMedia?.("(min-width:900px)").matches;
+      // Explicit display state overrides incompatible legacy bottom-navigation rules.
+      nav.style.setProperty("display",tabs.length?(desktopSidebar?"flex":menuOpen?"grid":"none"):"none","important");
+      if(menuOpen&&!desktopSidebar){
+        const top=Math.max(0,header.getBoundingClientRect?.().bottom||64);
+        nav.style.setProperty("--menu-top",top+"px");
+      }
+    };
+    menuButton=menu;menuSync=syncMenu;
+    menu.addEventListener("click",()=>{menuOpen=!menuOpen;syncMenu();if(menuOpen)nav.querySelector("button")?.focus?.({preventScroll:true});});
     if(tabs.length){if(user)menu.title=labelFor(page);actions.append(menu);}else actions.append(button("Help",()=>openPageHelp(),"quiet-button help-control"));
     if(user&&inScope()){
       const switcher=e("select","","role-switcher");switcher.setAttribute("aria-label","Switch workspace");
@@ -197,13 +210,13 @@ export function mountPortal(host, api, adapters = {}) {
       }
       const end=e("div","","workspace-nav-end");end.append(button("Help",()=>openPageHelp(),"quiet-button"),button("Sign out",signOut,"quiet-button"));nav.append(end);
     }else if(!scope){const links=e("div","","public-portal-menu");links.append(e("span","PORTAL ACCESS","eyebrow"),href("Member sign-in","/member"),href("Administrator","/admin"),href("Guest access","/guest"),href("Help & instructions","/guide"));nav.append(links);}
-    nav.onkeydown=event=>{if(event.key==="Escape"){menuOpen=false;syncMenu();menu.focus();}};
+    nav.onkeydown=event=>{if(event.key==="Escape"){event.preventDefault?.();menuOpen=false;syncMenu();menu.focus();}};syncMenu();
   }
   async function go(next){
     if(!scope&&["Home","Guest","Gallery","Verify","Guide","Sign in","Public events"].includes(next)){
       const target={Home:"/",Guest:"/guest",Gallery:"/gallery",Verify:"/verify",Guide:"/guide","Sign in":"/member","Public events":"/events"}[next];if(location.pathname!==target){location.href=target;return;}
     }
-    if(user&&!allowedTabs().includes(next)){report("You do not have access to this workspace.",true);return;}
+    if(user&&!allowedTabs().includes(next)){menuOpen=false;menuSync?.();report("You do not have access to this workspace.",true);return;}
     menuOpen=false;if(scope&&user&&page!==next){try{history.pushState({amoraPage:next},"",(route==="members"?"/member":location.pathname)+"#"+encodeURIComponent(next));}catch{}}if(next!=="Account")workspaceHome=workspaceFor(next);page=next;await render();window.scrollTo({top:0,behavior:"auto"});
   }
 
@@ -651,7 +664,7 @@ export function mountPortal(host, api, adapters = {}) {
     return box(e("h1","Event admission"),scanner,result);
   }
   async function galleryAdminView(){
-    if(!admin()||await api.rpc("can_manage_gallery")!==true)throw Error("Gallery administrator privileges required.");
+    if(!admin()||await api.rpc("can_manage_gallery")!==true)return box(workspaceHeading("Gallery management","Your session is not authorized to manage photographs."),section("Access restricted",e("p","Sign in with an authorized administrator account. If stronger verification is required, open account security."),button("Account security",()=>go("Account"),"section-link"),button("Return to overview",()=>go("Admin"),"section-link")));
     const [albums,photos,events]=await Promise.all([all("gallery_albums"),all("gallery_photos"),all("events",{select:"id,name"})]);
     const content=box(workspaceHeading("Gallery management","Publish approved albums and photographs."));
     const createAlbum=form("Create album",[field("title","Album title","text",{maxLength:100}),field("description","Description","textarea",{required:false,maxLength:1500}),field("category","Category","text",{options:[opt("event","Event"),opt("charity","Charity"),opt("memory","Foundation memories")]}),field("date","Photo date","date"),field("event","Linked event","text",{required:false,options:[opt("","None"),...events.map(ev=>opt(ev.id,ev.name))]})],async f=>{
@@ -826,7 +839,7 @@ export function mountPortal(host, api, adapters = {}) {
       try{const valid=await api.rpc("verify_document",{p_kind:kind,p_token:token},false);report(valid===true?"AMORA document verified.":"This document is invalid or revoked.",valid!==true);}catch{report("Document verification is currently unavailable.",true);}
     }
   }
-  window.addEventListener?.("popstate",()=>{if(!scope||!user)return;let next=scope.home;try{next=decodeURIComponent((location.hash||"").slice(1))||scope.home;}catch{}page=allowedTabs().includes(next)?next:allowedTabs()[0]||"Account";workspaceHome=workspaceFor(page);menuOpen=false;void render();});
+  window.addEventListener?.("popstate",()=>{menuOpen=false;menuSync?.();if(!scope||!user)return;let next=scope.home;try{next=decodeURIComponent((location.hash||"").slice(1))||scope.home;}catch{}page=allowedTabs().includes(next)?next:allowedTabs()[0]||"Account";workspaceHome=workspaceFor(page);menuOpen=false;void render();});
   window.addEventListener?.("pageshow",event=>{if(event.persisted&&scope&&api.restore)void start();});
   let syncingRoles=false;
   async function syncAssignedRoles(){
@@ -836,6 +849,11 @@ export function mountPortal(host, api, adapters = {}) {
     catch(error){if(error.status===401||error.status===403||!active()){api.clearSession();user=null;person=null;roles=[];permitted=[];page="Sign in";await render();}}
     finally{syncingRoles=false;}
   }
+  // A single set of listeners survives renders; close menus on outside tap or Escape.
+  document.addEventListener?.("pointerdown",event=>{if(menuOpen&&!nav.contains?.(event.target)&&!menuButton?.contains?.(event.target)){menuOpen=false;menuSync?.();}});
+  document.addEventListener?.("keydown",event=>{if(menuOpen&&event.key==="Escape"){event.preventDefault?.();menuOpen=false;menuSync?.();menuButton?.focus();}});
+  window.addEventListener?.("resize",()=>{menuSync?.();});
+  window.addEventListener?.("scroll",()=>{if(menuOpen)menuSync?.();},{passive:true});
   window.addEventListener?.("focus",()=>void syncAssignedRoles());
   document.addEventListener?.("visibilitychange",()=>void syncAssignedRoles());
   window.setInterval?.(()=>void syncAssignedRoles(),30000);
