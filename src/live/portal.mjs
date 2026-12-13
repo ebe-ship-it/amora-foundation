@@ -77,6 +77,16 @@ export function mountPortal(host, api, adapters = {}) {
   }
   function groupGrid(items){const grid=e("div","","workspace-grid");grid.append(...items);return grid;}
   function listWithForm(node,forms=[]){for(const form of forms.filter(Boolean))node.append(formDisclosure(form));return node;}
+  function arrangeSections(source,title,description,groups){
+    const parts=[...source.children],heading=node=>node.querySelector("h2")?.textContent;
+    const find=(name,tag)=>parts.find(node=>node.tagName===tag&&heading(node)===name);
+    const result=box(workspaceHeading(title,description));
+    for(const [listTitle,...formTitles] of groups){
+      const panel=find(listTitle,"SECTION");if(!panel)continue;
+      listWithForm(panel,formTitles.map(name=>find(name,"FORM")));compactRows(panel);result.append(panel);
+    }
+    return result;
+  }
   function button(label,action,cls=""){
     const b=e("button",label,cls);b.type="button";
     b.addEventListener("click",async()=>{if(busy)return;busy=true;b.disabled=true;try{await action();}catch(error){report(error?.message||"The operation failed.",true);}finally{busy=false;b.disabled=false;}});
@@ -426,13 +436,35 @@ export function mountPortal(host, api, adapters = {}) {
   }
   async function adminView(){
     if(!admin())throw Error("Membership administrator privileges required.");
-    const [people,apps,events,campaigns,announcements,suggestions]=await Promise.all([all("people",{select:"id,login_id,full_name,kind,status"}),all("membership_applications"),all("events"),all("campaigns"),all("announcements"),all("event_suggestions")]);
+    const area=page;
+    const load=(areas,table,query={})=>areas.includes(area)?all(table,query):Promise.resolve([]);
+    const [people,apps,events,campaigns,announcements,suggestions,expenses,support,polls,certificates,gifts,tasks]=await Promise.all([
+      load(["Admin","People","Events","Communications","Recognition"],"people",{select:"id,login_id,full_name,kind,status"}),
+      load(["Admin","People"],"membership_applications"),load(["Admin","Events"],"events"),
+      load(["Admin giving"],"campaigns"),load(["Communications"],"announcements"),
+      load(["Admin","Events"],"event_suggestions"),load(["Admin","Admin giving"],"expenses"),
+      load(["Admin","Communications"],"support_requests"),load(["Communications"],"polls"),
+      load(["Recognition"],"issued_certificates"),load(["Recognition"],"member_gifts"),load(["Communications"],"assigned_tasks")
+    ]);
+    if(area==="Admin"){
+      const pendingApps=apps.filter(a=>a.status==="pending").length,pendingExpenses=expenses.filter(x=>x.status==="pending").length,openSupport=support.filter(x=>!x.closed_at).length;
+      const metrics=e("div","","metrics-grid overview-metrics");
+      for(const [label,value] of [["Active members",people.filter(p=>p.kind==="member"&&p.status==="active").length],["Pending applications",pendingApps],["Published events",events.filter(ev=>ev.status==="published").length],["Expense proposals",pendingExpenses]]){const tile=e("div","","metric-tile");tile.append(e("p",label),e("strong",value));metrics.append(tile);}
+      const attention=section("Awaiting action");
+      const queue=[["People","Membership applications",pendingApps],["Events","Event suggestions",suggestions.length],["Admin giving","Expense proposals",pendingExpenses],["Communications","Support requests",openSupport]];
+      for(const [target,title,count] of queue.filter(x=>x[2]>0)){const item=button("",()=>go(target),"queue-link");item.append(e("span",title),e("strong",count),e("span","›","tile-arrow"));attention.append(item);}
+      if(attention.children.length===1)attention.append(e("p","No pending work in these queues.","empty"));
+      const tiles=[shortcut("People","People","Applications, directory & credentials"),shortcut("Events","Events","Drafts, publishing & suggestions"),shortcut("Admin giving","Giving","Campaigns & expense approvals"),shortcut("Communications","Communications","Announcements, support, polls & tasks"),shortcut("Recognition","Recognition","Certificates & gifts"),shortcut("Manage gallery","Gallery","Approved photos & albums")];
+      if(can("staff"))tiles.push(shortcut("Event staff","Event check-in","Assigned event tickets"));
+      if(can("treasurer"))tiles.push(shortcut("Payment queue","Payment verification","Treasurer queue"));
+      return box(workspaceHeading("Administration","A focused overview of your foundation."),metrics,attention,e("h2","Workspaces"),groupGrid(tiles));
+    }
     const content=box(e("h1","Administration"),section("Membership applications",...list(apps,"No applications yet.",a=>row(a.full_name,a.reason+" · Nonfinancial contribution: "+a.skills+" · "+a.status,...(a.status==="pending"?[confirmAction("Approve & issue member credentials",async()=>{const issued=await api.issueAccount({action:"approve_guest",application:a.id});await render();showCredentials(issued);report("Membership approved. Hand credentials to the member privately.");}),confirmAction("Reject application",()=>action("review_membership",{p_application:a.id,p_approve:false},"Application rejected."))]:[])))));
     const issue=form("Issue AMORA credentials",[field("name","Full name","text",{maxLength:150}),field("kind","Account type","text",{options:[opt("member","Member")]}),...(can("owner")?[field("role","Privileged role (optional)","text",{required:false,options:[opt("","Ordinary account"),...["admin","treasurer","staff","it"].map(x=>opt(x,x))]})]:[])],async (f,n)=>{
       const created=await api.issueAccount({action:"create",name:value(f,"name"),kind:value(f,"kind"),role:value(f,"role")||null});
       n.reset();await render();showCredentials(created);report("Account issued. Hand the credentials to the recipient privately.");
     },"Generate membership ID & password");
-    const summary=e("div","","metrics-grid");for(const [label,value] of [["Active members",people.filter(p=>p.kind==="member"&&p.status==="active").length],["Pending applications",apps.filter(a=>a.status==="pending").length],["Published events",events.filter(ev=>ev.status==="published").length],["Campaigns",campaigns.length]]){const tile=e("div","","metric-tile");tile.append(e("p",label),e("strong",value));summary.append(tile);}content.insertBefore(summary,content.children[1]);content.insertBefore(issue,content.children[2]);
+    content.append(issue);
     content.append(section("People",...list(people,"No profiles yet.",p=>{
       const n=row(p.full_name,(p.login_id||"Unissued")+" · "+p.kind+" · "+p.status);
       if(admin()&&p.id!==person?.id&&p.status==="active"&&p.login_id)n.append(confirmAction("Reset ordinary account password",async()=>{const issued=await api.issueAccount({action:"reset",person:p.id});showCredentials(issued);report("New password issued. Previous sessions revoked.");}));
@@ -451,7 +483,7 @@ export function mountPortal(host, api, adapters = {}) {
     content.append(section("Event suggestions",...list(suggestions,"No suggestions.",s=>row(s.title,s.description))));
     if(people.length&&events.length)content.append(form("Assign event staff",[field("person","Person","text",{options:people.filter(p=>p.status==="active").map(p=>opt(p.id,p.full_name))}),field("event","Event","text",{options:events.map(ev=>opt(ev.id,ev.name))}),field("assign","Assign","text",{options:yesNo})],f=>action("assign_event_staff",{p_event:value(f,"event"),p_person:value(f,"person"),p_assign:value(f,"assign")==="true"},"Event staff assignment updated."),"Apply assignment"));
     if(can("owner")){const members=people.filter(p=>p.status==="active"&&p.kind==="member");if(members.length)content.append(form("Issue approved certificate",[field("person","Member","text",{options:members.map(p=>opt(p.id,p.full_name))}),field("title","Certificate title","text",{maxLength:120}),field("signer","Authorized signer","text",{maxLength:120})],async f=>{if(window.confirm("Confirm this recognition has been approved."))await action("issue_certificate",{p_person:value(f,"person"),p_title:value(f,"title"),p_signer:value(f,"signer")},"Certificate issued.");},"Issue certificate"));}
-    const [expenses,support,polls,certificates,gifts]=await Promise.all([all("expenses"),all("support_requests"),all("polls"),all("issued_certificates"),all("member_gifts")]);
+    content.append(section("Assigned tasks",...list(tasks,"No tasks assigned.",t=>row(t.title,(people.find(p=>p.id===t.person_id)?.full_name||"Member")+" · "+(t.done_at?"Completed":"Pending")))));
     content.append(section("Expense approvals",...list(expenses,"No expense proposals.",x=>row(x.title,money(x.amount_tzs)+" · "+x.status,...(x.status==="pending"?[confirmAction("Approve expense",()=>action("review_expense",{p_id:x.id,p_approve:true},"Expense approved.")),confirmAction("Reject expense",()=>action("review_expense",{p_id:x.id,p_approve:false},"Expense rejected."))]:[])))));
     content.append(section("Support inbox",...list(support,"No support requests.",s=>{const block=row(s.subject,s.message);if(!s.closed_at)block.append(form("Respond",[field("response","Response","textarea",{maxLength:2000})],f=>action("answer_support",{p_request:s.id,p_response:value(f,"response")},"Support response saved."),"Send response"));return block;})));
     const activeMembers=people.filter(p=>p.status==="active"&&p.kind==="member");
@@ -466,7 +498,18 @@ export function mountPortal(host, api, adapters = {}) {
       const date=new Date(value(f,"closes")+"+03:00");if(Number.isNaN(date.getTime())||date<=new Date())throw Error("Choose a future closing date.");
       await api.insert("polls",{question:value(f,"question"),choices,closes_at:date.toISOString()});report("Poll created.");await render();
     },"Create poll"),section("Polls",...list(polls,"No polls.",p=>row(p.question,"Closes "+date(p.closes_at)))));
-    return content;
+    const layouts={
+      People:["People","Review requests and manage member accounts.",[["Membership applications"],["People","Issue AMORA credentials"]]],
+      Events:["Events","Manage event drafts, published events and suggestions.",[["Events","Create event","Assign event staff"],["Event suggestions"]]],
+      "Admin giving":["Giving","Manage campaigns and independently approve proposed expenses.",[["Campaigns","Create fundraising campaign"],["Expense approvals"]]],
+      Communications:["Communications","Publish updates and manage your community inbox.",[["Announcements","Publish announcement"],["Support inbox"],["Polls","Create poll"],["Assigned tasks","Assign a task"]]],
+      Recognition:["Recognition","Manage approved recognition and gifts.",[["Certificates","Issue approved certificate"],["Gifts","Allocate approved gift"]]]
+    };
+    const layout=layouts[area];if(!layout)throw Error("Unknown administrative section");
+    const result=arrangeSections(content,...layout);
+    if(area==="Events"&&can("staff"))result.append(section("Assigned ticket check-in",button("Open check-in",()=>go("Event staff"),"section-link")));
+    if(area==="Admin giving"&&can("treasurer"))result.append(section("Treasurer operations",button("Payment verification queue",()=>go("Payment queue"),"section-link"),button("Recorded ledger",()=>go("Ledger"),"section-link")));
+    return result;
   }
   async function treasurerView(){
     if(!can("treasurer"))throw Error("Treasurer privileges required.");
@@ -482,7 +525,12 @@ export function mountPortal(host, api, adapters = {}) {
     });
     balance.append(exportButton);
     const metrics=e("div","","metrics-grid");for(const [label,value] of [["Recorded balance",money(sum(ledger))],["Pending verification",money(sum(payments.filter(p=>p.status==="pending")))],["Verified transfers",payments.filter(p=>p.status==="verified").length],["Pending expenses",expenses.filter(x=>x.status==="pending").length]]){const tile=e("div","","metric-tile");tile.append(e("p",label),e("strong",value));metrics.append(tile);}
-    return box(e("h1","Treasurer"),metrics,review,balance,history,form("Propose expense",[field("title","Expense title","text",{maxLength:180}),field("amount","Amount in TZS","number",{min:"1",max:"1000000000",step:"1"})],f=>action("propose_expense",{p_title:value(f,"title"),p_amount:amount(f)},"Expense proposed."),"Submit expense"),section("Expenses",...list(expenses,"No expenses.",x=>row(x.title,money(x.amount_tzs)+" · "+x.status))));
+    if(page==="Treasurer")return box(workspaceHeading("Treasurer","Financial records and outstanding work."),metrics,section("Awaiting action",row("Pending payments",payments.filter(p=>p.status==="pending").length+" awaiting verification"),button("Open payment queue",()=>go("Payment queue"),"section-link")),e("h2","Workspaces"),groupGrid([shortcut("Payment queue","Payment verification","Review transfer evidence"),shortcut("Ledger","Recorded ledger","Balance and CSV export"),shortcut("Finance history","Payment history","Audited transfers and reversals"),shortcut("Expenses","Expenses","Propose and track expenses")]));
+    const expenseForm=form("Propose expense",[field("title","Expense title","text",{maxLength:180}),field("amount","Amount in TZS","number",{min:"1",max:"1000000000",step:"1"})],f=>action("propose_expense",{p_title:value(f,"title"),p_amount:amount(f)},"Expense proposed."),"Submit expense");
+    const expenseList=listWithForm(section("Expenses",...list(expenses,"No expenses.",x=>row(x.title,money(x.amount_tzs)+" · "+x.status))),[expenseForm]);
+    const selected={"Payment queue":review,"Ledger":balance,"Finance history":history,"Expenses":expenseList}[page];
+    if(!selected)throw Error("Unknown treasury section");compactRows(selected);
+    return box(workspaceHeading(labelFor(page),"Authorized treasury workspace."),selected);
   }
   async function staffView(){
     if(!can("staff"))throw Error("Event staff privileges required.");
@@ -509,16 +557,18 @@ export function mountPortal(host, api, adapters = {}) {
   async function galleryAdminView(){
     if(!admin()||await api.rpc("can_manage_gallery")!==true)throw Error("Gallery administrator privileges required.");
     const [albums,photos,events]=await Promise.all([all("gallery_albums"),all("gallery_photos"),all("events",{select:"id,name"})]);
-    const content=box(e("h1","Manage gallery"),form("Create album",[field("title","Album title","text",{maxLength:100}),field("description","Description","textarea",{required:false,maxLength:1500}),field("category","Category","text",{options:[opt("event","Event"),opt("charity","Charity"),opt("memory","Foundation memories")]}),field("date","Photo date","date"),field("event","Linked event","text",{required:false,options:[opt("","None"),...events.map(ev=>opt(ev.id,ev.name))]})],async f=>{
+    const content=box(workspaceHeading("Gallery management","Publish approved albums and photographs."));
+    const createAlbum=form("Create album",[field("title","Album title","text",{maxLength:100}),field("description","Description","textarea",{required:false,maxLength:1500}),field("category","Category","text",{options:[opt("event","Event"),opt("charity","Charity"),opt("memory","Foundation memories")]}),field("date","Photo date","date"),field("event","Linked event","text",{required:false,options:[opt("","None"),...events.map(ev=>opt(ev.id,ev.name))]})],async f=>{
       await api.insert("gallery_albums",{title:value(f,"title"),description:value(f,"description"),category:value(f,"category"),photo_date:value(f,"date"),event_id:value(f,"event")||null,published:false});report("Album draft created.");await render();
-    },"Create album"));
+    },"Create album");
+    if(!albums.length)content.append(section("Albums",e("p","No albums yet.","empty")));
     for(const album of albums){
       const items=photos.filter(p=>p.album_id===album.id).sort((a,b)=>a.position-b.position);
       const controls=section(album.title,e("p",album.published?"Published":"Draft"),confirmAction(album.published?"Unpublish album":"Publish album",async()=>{
         if(!album.published&&!items.some(p=>p.approved))throw Error("Approve at least one uploaded photograph first.");
         await api.patch("gallery_albums",album.id,{published:!album.published});report("Album updated.");await render();
       }));
-      controls.append(form("Upload approved photograph",[field("caption","Photo caption","text",{maxLength:240}),field("file","Photograph","file",{accept:"image/jpeg,image/png,image/webp"}),field("download","Permit original download","text",{options:yesNo,value:"false"})],async f=>{
+      controls.append(formDisclosure(form("Upload approved photograph",[field("caption","Photo caption","text",{maxLength:240}),field("file","Photograph","file",{accept:"image/jpeg,image/png,image/webp"}),field("download","Permit original download","text",{options:yesNo,value:"false"})],async f=>{
         if(!window.confirm("Confirm the foundation has permission to publish this photograph."))return;
         const file=f.get("file");if(!(file instanceof File)||!file.size||file.size>4194304||!["image/jpeg","image/png","image/webp"].includes(file.type))throw Error("Select a valid image up to 4 MB.");
         const bitmap=await createImageBitmap(file);const canvas=e("canvas");const ratio=Math.min(1,1200/Math.max(bitmap.width,bitmap.height));canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
@@ -528,7 +578,7 @@ export function mountPortal(host, api, adapters = {}) {
         try{await api.upload("amora-gallery",metadata.original_path,file);await api.upload("amora-gallery",metadata.preview_path,preview);await api.patch("gallery_photos",metadata.id,{approved:true});report("Photo uploaded and approved.");}
         catch{report("Upload was incomplete. The photo remains unapproved; remove the draft and retry.",true);}
         await render();
-      },"Upload photo"));
+      },"Upload photo"),"Upload photograph"));
       for(const p of items){
         const line=row(p.caption,p.approved?"Approved":"Unapproved draft");
         line.append(confirmAction("Unpublish photograph",async()=>{await api.patch("gallery_photos",p.id,{approved:false});report("Photo unpublished.");await render();}));
@@ -536,9 +586,9 @@ export function mountPortal(host, api, adapters = {}) {
         line.append(confirmAction("Remove photograph",async()=>{await api.patch("gallery_photos",p.id,{approved:false});await api.removeObjects("amora-gallery",[p.preview_path,p.original_path]);await api.remove("gallery_photos",p.id);report("Photograph removed.");await render();}));
         controls.append(line);
       }
-      content.append(controls);
+      compactRows(controls);content.append(controls);
     }
-    return content;
+    content.append(formDisclosure(createAlbum));return content;
   }
   function setupView(){
     const content=box(e("h1","Activate foundation ownership"),e("p","This page is only for the first authorized owner, not ordinary members.","muted"),
@@ -628,13 +678,23 @@ export function mountPortal(host, api, adapters = {}) {
       else if(page==="Tickets")result=await ticketsView();
       else if(page==="Membership")result=await membershipView();
       else if(page==="Updates")result=await updatesView();
-      else if(page==="Admin")result=await adminView();
+      else if(adminPages.includes(page)&&page!=="Manage gallery")result=await adminView();
       else if(page==="Manage gallery")result=await galleryAdminView();
-      else if(page==="Treasurer")result=await treasurerView();
+      else if(treasuryPages.includes(page))result=await treasurerView();
       else if(page==="Event staff")result=await staffView();
       else result=section("Unavailable",e("p","You are not authorized for this page."));
     }catch(error){result=section("Unable to load",e("p",error?.message||"The request failed."),button("Retry",render));}
-    if(version===sequence){status.hidden=!status.textContent&&!status.children.length;main.replaceChildren(status,result);}
+    if(version===sequence){
+      status.hidden=!status.textContent&&!status.children.length;
+      if(user&&page==="Account"&&inScope()&&!person.must_change_password){
+        for(const node of [...result.children].filter(n=>n.tagName==="FORM")){const fold=formDisclosure(node);result.append(fold);}
+      }
+      if(user&&page==="Updates"){
+        for(const node of [...result.querySelectorAll("form")]){const parent=node.parentNode,next=node.nextSibling;const fold=formDisclosure(node);parent.insertBefore(fold,next);}
+        compactRows(result);
+      }
+      main.replaceChildren(status,result);
+    }
   }
   async function start(){
     try{intake=await api.rpc("intake_is_open",{},false)===true&&!adapters.intakeLocked;}catch{report("The live backend is unavailable. No demonstration data will be shown.",true);}
