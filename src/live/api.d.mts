@@ -6,6 +6,8 @@ export interface LiveApi {
   login(id:string,password:string):Promise<any>;
   issueAccount(body:Record<string,unknown>):Promise<any>;
   changePassword(id:string,current:string,password:string):Promise<any>;
+  changeId(id:string,next:string,current:string):Promise<any>;
+  guestRequest(data:FormData):Promise<any>;
   signOut():Promise<void>;
   enroll():Promise<any>;
   mfaVerify(id:string,code:string):Promise<any>;
