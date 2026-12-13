@@ -11,7 +11,9 @@ Object.assign(window, globals);
 
 function safeImage(src: string) {
   const url = new URL(src, location.href);
-  if (url.origin !== location.origin || !['https:', 'http:', 'blob:'].includes(url.protocol)) return '';
+  const backend = import.meta.env.VITE_SUPABASE_URL;
+  const approvedStorage = typeof backend === 'string' && /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(backend) && url.origin === new URL(backend).origin && url.pathname.startsWith('/storage/v1/object/sign/amora-gallery/');
+  if ((!approvedStorage && url.origin !== location.origin) || !['https:', 'http:', 'blob:'].includes(url.protocol)) return '';
   return `url(${JSON.stringify(url.href)})`;
 }
 
