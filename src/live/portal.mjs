@@ -63,7 +63,7 @@ export function mountPortal(host, api, adapters = {}) {
   const status=e("p","","notice");
   status.setAttribute("role","status");
   status.setAttribute("aria-live","polite");
-  const report=(message,error=false)=>{status.textContent=message;status.hidden=!message;status.classList.toggle("red",error);};
+  const report=(message,error=false)=>{status.textContent=message;status.hidden=!message;status.classList.toggle("red",error);status.classList.toggle("pack-notice",!!message&&!error);};
   const can=role=>permitted.includes(role);
   const admin=()=>can("admin")||can("owner");
   const active=()=>!!person&&person.status==="active"&&!!person.login_id;
@@ -127,7 +127,7 @@ export function mountPortal(host, api, adapters = {}) {
       if(f.value!==undefined&&f.type!=="file")input.value=f.value;
       l.append(input);n.append(l);
     }
-    const submit=e("button",label,"primary");submit.type="submit";submit.disabled=disabled;n.append(submit);
+    const submit=e("button",label,"primary pack-primary");submit.type="submit";submit.disabled=disabled;n.append(submit);
     n.addEventListener("submit",async event=>{event.preventDefault();if(busy||disabled)return;busy=true;submit.disabled=true;submit.classList.add("pack-busy");submit.setAttribute("aria-busy","true");const fieldsData=new FormData(n);try{await action(fieldsData,n);}catch(error){report(error?.message||"The operation failed.",true);}finally{busy=false;submit.disabled=false;submit.classList.remove("pack-busy");submit.removeAttribute("aria-busy");}});
     return n;
   }
