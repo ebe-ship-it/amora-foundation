@@ -138,6 +138,8 @@ export function mountPortal(host, api, adapters = {}) {
   const opt=(value,label)=>({value,label});
   const yesNo=[opt("true","Yes"),opt("false","No")];
   const own=(table,select="*")=>all(table,{select,person_id:"eq."+person.id});
+  const proofColumns="id,person_id,purpose,event_id,campaign_id,status,created_at,reviewed_at,review_reason";
+  const proofLabel=p=>({uploading:"Upload incomplete",submitted:"Under review",clarification:"More information needed",verified:"Verified",rejected:"Rejected"}[p.status]||p.status);
   async function all(table,query={},authenticated=true) {
     const records=[];
     for(let offset=0;offset<20000;offset+=500){
@@ -289,6 +291,7 @@ export function mountPortal(host, api, adapters = {}) {
         }));
       }
     }
+    if(active()&&!person.must_change_password)content.append(button("Replay introduction",()=>{try{localStorage.removeItem("amora.firststeps.v2:"+person.id);}catch{}if(route==="admin"){location.href="/member#Home";return;}return chooseWorkspace("Home");},"section-link"));
     return content;
   }
   function eventDetails(ev){
@@ -357,7 +360,7 @@ export function mountPortal(host, api, adapters = {}) {
       upcoming.append(button("View events & tickets",()=>go("Tickets"),"section-link"));
       const quick=groupGrid([shortcut("Giving","Giving","View contributions & payment proof"),shortcut("Membership","My membership","Card, rewards & certificates"),shortcut("Gallery","Gallery","Explore foundation memories")]);
       const profile=e("div","","inline-hint");profile.append(e("p","Need to update your information?"),button("Profile settings",()=>go("Account"),"section-link"));
-      const steps=firstSteps();return box(welcome,...(steps?[steps]:[]),upcoming,e("h2","Quick actions"),quick,profile);
+      const steps=firstSteps();const [notifications,proofs]=await Promise.all([own("notifications"),own("payment_proofs",proofColumns)]);const news=section("Your updates",...list(notifications.slice().sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,2),"No new updates.",n=>row(n.title,n.message)));news.append(button("See all updates",()=>go("Updates"),"section-link"));const statusCard=section("Giving status",e("p",proofs.filter(p=>["submitted","clarification"].includes(p.status)).length+" payment proofs awaiting review."),button("View giving",()=>go("Giving"),"section-link"));return box(welcome,...(steps?[steps]:[]),upcoming,e("h2","Quick actions"),quick,statusCard,news,profile);
     }
     const [events,campaigns,announcements]=await Promise.all([
       all("events",{select:"id,name,description,venue,starts_at,price_tzs,guests_allowed,status",status:"eq.published",order:"starts_at.asc.nullslast"},false),
@@ -408,26 +411,38 @@ export function mountPortal(host, api, adapters = {}) {
   }
   async function givingView(){
     if(!active())throw Error("An active account is required.");
-    const paymentOpen=intake||memberPayments;
-    const [payments,contributions,receipts,events,campaigns]=await Promise.all([own("payments"),own("contributions"),all("receipts",{select:"id,contribution_id,issued_at"}),all("events",{select:"id,name",status:"eq.published"}),all("campaigns",{select:"id,name",published:"eq.true"})]);
+    const paymentOpen=memberPayments;
+    const [proofs,payments,contributions,receipts,events,campaigns]=await Promise.all([own("payment_proofs",proofColumns),own("payments"),own("contributions"),all("receipts",{select:"id,contribution_id,issued_at"}),all("events",{select:"id,name",status:"eq.published"}),all("campaigns",{select:"id,name",published:"eq.true"})]);
     const verified=payments.filter(p=>p.status==="verified"),pending=payments.filter(p=>p.status==="pending");
     const currentMonth=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Dar_es_Salaam",year:"numeric",month:"2-digit"});
     const monthKey=v=>currentMonth.format(new Date(v));
     const total=e("div","","card balance");total.append(e("p","Total verified contributions"),e("div",money(sum(verified)),"money big"),e("p","This month: "+money(sum(verified.filter(p=>p.reviewed_at&&monthKey(p.reviewed_at)===monthKey(Date.now()))))),e("p","Verified transfers only.","muted"));
     const content=box(workspaceHeading("Giving","Your verified contributions, payment status and receipts."),total);
-    const pendingPanel=e("div","","pending-summary");pendingPanel.append(box(e("span","PENDING VERIFICATION","eyebrow"),e("strong",money(sum(pending))),e("p",pending.length+" awaiting review","muted")));content.append(pendingPanel);
-    const guide=e("section","","payment-guide");guide.append(e("span","M-PESA / LIPA NUMBER","eyebrow"),e("h2","Make a contribution"));
-    const destination=e("div","","payment-destination");destination.append(e("span","Lipa number"),e("strong","354598474"),e("p","Account name: Alwi Ahmed Shariff"),button("Copy Lipa number",async()=>{try{await navigator.clipboard.writeText("354598474");report("Lipa number copied.");}catch{report("Copy this number manually: 354598474.");}},"section-link"));guide.append(destination);
-    guide.append(e("p",paymentOpen?"1. Open M-Pesa and choose Lipa number. 2. Confirm the recipient name and enter the amount. 3. Save the confirmation and submit it below.":"New contributions are paused. Do not send money until the foundation opens member payments.","payment-instructions"),e("p","Confirm the recipient displayed by M-Pesa before sending. Payments are made outside this website.","muted"));
-    const proof=form("Submit payment proof",[field("destination","What are you paying for?","text",{value:paymentDestination,options:[opt("general","General giving"),...events.map(x=>opt("event:"+x.id,"Event: "+x.name)),...campaigns.map(x=>opt("campaign:"+x.id,"Campaign: "+x.name))]}),field("amount","Amount in TZS","number",{min:"1",max:"1000000000",step:"1"}),field("reference","M-Pesa transaction reference","text",{maxLength:100}),field("paid","Payment date and time (Tanzania)","datetime-local"),field("evidence","Upload M-Pesa confirmation (screenshot or PDF, up to 4 MB)","file",{accept:"image/png,image/jpeg,image/webp,application/pdf"})],async f=>{
-      const file=evidenceFile(f),destination=value(f,"destination"),event=events.find(x=>"event:"+x.id===destination),campaign=campaigns.find(x=>"campaign:"+x.id===destination);
-      if(destination!=="general"&&!event&&!campaign)throw Error("Choose a valid payment purpose.");
-      const paid=new Date(value(f,"paid")+"+03:00");if(Number.isNaN(paid.getTime()))throw Error("Enter a valid date.");
-      if(!window.confirm("Confirm you already completed this transfer and checked the recipient name."))return;
-      const id=await api.rpc("submit_payment",{p_amount:amount(f),p_reference:value(f,"reference"),p_date:paid.toISOString(),p_purpose:event?.name||campaign?.name||"General giving",p_event:event?.id||null,p_campaign:campaign?.id||null});
-      try{await api.upload("payment-evidence",id+"/evidence",file);report("Payment submitted. Awaiting treasurer review.");}catch{report("Payment recorded, but the evidence upload failed. Retry from your pending payment; do not submit again.",true);}await render();
-    },"Send payment proof",!paymentOpen);
-    guide.append(proof);content.insertBefore(guide,pendingPanel);paymentDestination="general";
+    const awaiting=proofs.filter(p=>["submitted","clarification"].includes(p.status));
+    const pendingPanel=e("div","","pending-summary");pendingPanel.append(box(e("span","AWAITING REVIEW","eyebrow"),e("strong",String(pending.length+awaiting.length)),e("p","Proofs awaiting review. Only verified payments count toward your total.","muted")));content.append(pendingPanel);
+    const guide=e("section","","payment-guide proof-journey");guide.append(e("span","MAKE A CONTRIBUTION","eyebrow"),e("h2","Give in three simple steps"));
+    const selected=paymentDestination;paymentDestination="general";
+    const step=(number,title,detail)=>{const section=e("div","","proof-step");section.append(e("span",String(number),"proof-number"),box(e("h3",title),e("p",detail,"muted")));return section;};
+    const first=step(1,"Choose a purpose","Select what you want to support.");
+    const picker=e("select");picker.setAttribute("aria-label","Payment purpose");
+    for(const o of [opt("general","General giving"),...events.map(x=>opt("event:"+x.id,"Event: "+x.name)),...campaigns.map(x=>opt("campaign:"+x.id,"Campaign: "+x.name))]){const op=e("option",o.label);op.value=o.value;picker.append(op);}picker.value=selected;picker.disabled=!paymentOpen;first.append(picker);
+    const second=step(2,"Pay with M-Pesa",paymentOpen?"Confirm the recipient name on your phone before paying.":"Payments are paused. Please do not send money yet.");
+    const destination=e("div","","payment-destination");destination.append(e("span","Lipa number"),e("strong","354598474"),e("p","Alwi Ahmed Shariff"));
+    const copy=button("Copy number",async()=>{try{await navigator.clipboard.writeText("354598474");report("Lipa number copied.");}catch{report("Copy the Lipa number shown above.");}},"section-link");copy.disabled=!paymentOpen;destination.append(copy);second.append(destination);
+    const third=step(3,"Upload your receipt","A screenshot or PDF is enough. No reference number or date to type.");
+    const proof=form("Upload payment proof",[field("evidence","Choose your M-Pesa screenshot or PDF (up to 4 MB)","file",{accept:"image/png,image/jpeg,image/webp,application/pdf"})],async f=>{
+      const file=evidenceFile(f),purpose=picker.value;
+      const event=events.find(x=>"event:"+x.id===purpose),campaign=campaigns.find(x=>"campaign:"+x.id===purpose);
+      if(purpose!=="general"&&!event&&!campaign)throw Error("Choose a payment purpose.");
+      const data=new FormData();data.append("event",event?.id||"");data.append("campaign",campaign?.id||"");data.append("evidence",file);
+      const result=await api.submitProof(data);
+      if(!result?.id)throw Error("Submission not confirmed. Retry the same file.");
+      await render();report(result.existing?"This proof is already in your submission history.":"Proof received. You can track its status below.");
+    },"Submit proof",!paymentOpen);third.append(proof);
+    guide.append(first,second,third);if(!paymentOpen)guide.prepend(e("p","New payments are not open yet. You can still view your past contributions and receipts.","notice"));content.insertBefore(guide,pendingPanel);
+    const submissions=section("Payment submissions",...list(proofs.filter(p=>p.status!=="verified"),"Your submitted proofs will appear here.",p=>{
+      const item=row(p.purpose,proofLabel(p)+" · "+date(p.created_at));if(p.review_reason)item.append(e("p",p.review_reason,"notice"));if(p.status==="uploading")item.append(e("p","Retry the same file using the upload form.","muted"));return item;
+    }));content.append(submissions);
     const breakdown=section("Your giving by purpose");
     const groups=new Map();for(const p of verified){const key=p.event_id?"event:"+p.event_id:p.campaign_id?"campaign:"+p.campaign_id:"general";const label=p.event_id?"Event: "+(events.find(x=>x.id===p.event_id)?.name||p.purpose):p.campaign_id?"Campaign: "+(campaigns.find(x=>x.id===p.campaign_id)?.name||p.purpose):"General giving";const item=groups.get(key)||{label,total:0,count:0};item.total+=Number(p.amount_tzs);item.count++;groups.set(key,item);}
     for(const g of groups.values())breakdown.append(row(g.label,money(g.total)+" · "+g.count+" verified transfer"+(g.count===1?"":"s")));
@@ -439,7 +454,7 @@ export function mountPortal(host, api, adapters = {}) {
       const selected=payments.filter(p=>statusFilter.value==="all"||!statusFilter.value||p.status===statusFilter.value).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
       records.replaceChildren(...list(selected,"No matching contribution records.",p=>{
         const article=row(p.purpose,money(p.amount_tzs)+" · "+p.status+" · "+date(p.paid_at));
-        if(paymentOpen&&p.status==="pending")article.append(form("Upload missing evidence",[fileInput()],async f=>{await api.upload("payment-evidence",p.id+"/evidence",evidenceFile(f));report("Evidence uploaded.");await render();},"Upload"));return article;
+        if(paymentOpen&&p.status==="pending"&&!proofs.some(r=>r.id===p.id))article.append(form("Upload missing evidence",[fileInput()],async f=>{await api.upload("payment-evidence",p.id+"/evidence",evidenceFile(f));report("Evidence uploaded.");await render();},"Upload"));return article;
       }));compactRows(records);
     }
     statusFilter.addEventListener("change",paintHistory);paintHistory();content.append(history);
@@ -521,7 +536,7 @@ export function mountPortal(host, api, adapters = {}) {
         return form(p.question,[field("choice","Your choice","text",{options:p.choices.map((choice,i)=>opt(String(i+1),choice))})],f=>action("cast_ballot",{p_poll:p.id,p_choice:Number(value(f,"choice"))},"Vote recorded."),"Vote");
       })));
     }
-    return box(pollPanel,section("Notifications",...list(notifications,"No notifications yet.",n=>row(n.title,n.message))),section("Assigned tasks",...list(tasks,"No assigned tasks.",t=>row(t.title,t.done_at?"Completed":"Pending",...(!t.done_at?[button("Mark complete",()=>action("complete_assigned_task",{p_task:t.id},"Task completed."))]:[])))),section("Support requests",...list(support,"No support requests.",s=>row(s.subject,s.response||"Awaiting response"))),...(intake?[form("Contact support",[field("subject","Subject","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{await api.insert("support_requests",{person_id:person.id,subject:value(f,"subject"),message:value(f,"message")});report("Support request submitted.");await render();},"Send request")]:[]));
+    return box(section("Notifications",...list(notifications,"No notifications yet.",n=>row(n.title,n.message))),pollPanel,section("Assigned tasks",...list(tasks,"No assigned tasks.",t=>row(t.title,t.done_at?"Completed":"Pending",...(!t.done_at?[button("Mark complete",()=>action("complete_assigned_task",{p_task:t.id},"Task completed."))]:[])))),section("Support requests",...list(support,"No support requests.",s=>row(s.subject,s.response||"Awaiting response"))),...(intake?[form("Contact support",[field("subject","Subject","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{await api.insert("support_requests",{person_id:person.id,subject:value(f,"subject"),message:value(f,"message")});report("Support request submitted.");await render();},"Send request")]:[]));
   }
   function showCredentials(issued){
     if(!issued?.id||!issued?.password)throw Error("The account service returned no credentials.");
@@ -636,9 +651,19 @@ export function mountPortal(host, api, adapters = {}) {
   async function treasurerView(){
     if(!can("treasurer"))throw Error("Treasurer privileges required.");
     const load=(areas,table,query={})=>areas.includes(page)?all(table,query):Promise.resolve([]);
-    const [payments,ledger,expenses,people]=await Promise.all([load(["Treasurer","Payment queue","Finance history","Ledger"],"payments"),load(["Treasurer","Ledger"],"ledger"),load(["Treasurer","Expenses"],"expenses"),load(["Payment queue","Finance history","Ledger"],"people",{select:"id,full_name,kind,status"})]);
+    const [proofs,payments,ledger,expenses,people]=await Promise.all([load(["Treasurer","Payment queue"],"payment_proofs",{select:proofColumns}),load(["Treasurer","Payment queue","Finance history","Ledger"],"payments"),load(["Treasurer","Ledger"],"ledger"),load(["Treasurer","Expenses"],"expenses"),load(["Payment queue","Finance history","Ledger"],"people",{select:"id,full_name,kind,status"})]);
     const personName=id=>people.find(p=>p.id===id)?.full_name||"Former or unavailable member";
     const review=section("Payment verification",...list(payments.filter(p=>p.status==="pending"),"No pending payments.",p=>row(personName(p.person_id),money(p.amount_tzs)+" · "+p.reference+" · "+p.purpose,button("View payment proof",async()=>{const link=await api.signedUrl("payment-evidence",p.id+"/evidence");const dialog=e("dialog","","guide-dialog payment-evidence-dialog");const a=href("Open proof in a new tab",link,"section-link");a.target="_blank";a.rel="noopener noreferrer";const img=e("img");img.alt="Submitted payment evidence";img.src=link;img.addEventListener("error",()=>img.remove());dialog.append(e("h2","Payment proof"),e("p",personName(p.person_id)+" · "+money(p.amount_tzs)+" · "+p.reference),img,a,button("Close",()=>dialog.close(),"primary"));dialog.addEventListener("close",()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();}),button("Verify transfer",async()=>{if(window.confirm("Have you independently confirmed the actual transfer in the treasurer account?"))await action("verify_payment",{p_id:p.id},"Payment verified.");},"primary"),button("Reject",()=>{const reason=window.prompt("Rejection reason");if(reason?.trim())return action("reject_payment",{p_id:p.id,p_reason:reason.trim()},"Payment rejected.");}))));
+    const waiting=proofs.filter(p=>["submitted","clarification"].includes(p.status));
+    const proofQueue=section("New payment proofs");
+    for(const p of waiting){
+      const item=e("article","","proof-review-card");item.append(e("span",proofLabel(p),"eyebrow"),e("h3",personName(p.person_id)),e("p",p.purpose+" · "+date(p.created_at),"muted"));
+      const preview=button("View receipt",async()=>{const url=await api.signedUrl("payment-evidence",p.id+"/evidence");const dialog=e("dialog","","guide-dialog payment-evidence-dialog");const link=href("Open original file",url,"section-link");link.target="_blank";link.rel="noopener noreferrer";const img=e("img");img.alt="Payment receipt";img.src=url;img.addEventListener("error",()=>img.remove());dialog.append(e("h2","Payment evidence"),img,link,button("Close",()=>dialog.close(),"primary"));dialog.addEventListener("close",()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();},"primary");item.append(preview);
+      const verification=form("Confirm the actual transfer",[field("amount","Confirmed amount (TZS)","number",{min:"1",max:"1000000000",step:"1"}),field("reference","Confirmed M-Pesa reference","text",{maxLength:100}),field("paid","Confirmed payment date and time (EAT)","datetime-local")],async f=>{const paid=new Date(value(f,"paid")+"+03:00");if(Number.isNaN(paid.getTime()))throw Error("Enter a valid date.");if(!window.confirm("Confirm that you independently checked the transfer in the receiving account."))return;await action("review_payment_proof",{p_id:p.id,p_amount:amount(f),p_reference:value(f,"reference"),p_paid_at:paid.toISOString()},"Payment verified and recorded.");},"Verify payment");
+      item.append(formDisclosure(verification,"Verify payment"),formDisclosure(form("Respond to member",[field("status","Decision","text",{options:[opt("clarification","Request clarification"),opt("rejected","Reject proof")]}),field("reason","Message to member","textarea",{maxLength:1000})],f=>action("respond_payment_proof",{p_id:p.id,p_status:value(f,"status"),p_reason:value(f,"reason")},"Member notified."),"Send"),"Request clarification or reject"));
+      proofQueue.append(item);
+    }
+    if(!waiting.length)proofQueue.append(e("p","No new proofs awaiting review.","empty"));
     const history=section("Financial history",...list(payments,"No payments.",p=>row(personName(p.person_id),money(p.amount_tzs)+" · "+p.status+" · "+p.reference,...(p.status==="verified"?[button("Reverse",()=>{const reason=window.prompt("Reason for the audited reversal");if(reason?.trim()&&window.confirm("Record a financial reversal?"))return action("reverse_verified_payment",{p_id:p.id,p_reason:reason.trim()},"Reversal recorded.");})]:[]))));
     const balance=section("Recorded ledger",e("div",money(sum(ledger)),"money big"),e("p","Ledger total, not a live bank balance.","muted"),...list(ledger,"No ledger entries.",l=>row(l.kind,money(l.amount_tzs)+" · "+date(l.created_at))));
     const exportReport=async(title,columns,records)=>{const {reportDownload}=await import("/assets/documents.mjs");await reportDownload(title,columns,records);};
@@ -648,11 +673,11 @@ export function mountPortal(host, api, adapters = {}) {
     if(page==="Ledger"){const contributions=await all("contributions",{select:"id,payment_id,person_id"});const names=new Map(contributions.map(c=>[c.id,personName(c.person_id)]));
       balance.append(button("Download ledger PDF",()=>exportReport("Ledger report",[["Member / guest",2.5],["Entry type",1.4],["Amount (TZS)",1.4],["Date",1.6],["Entry reference",2]],ledger.map(l=>[l.contribution_id?names.get(l.contribution_id)||"Unavailable member":"Foundation expense",l.kind,money(l.amount_tzs),date(l.created_at),l.id])),"section-link"),button("Download payment register PDF",paymentReport,"section-link"),button("Download member contribution PDF",memberReport,"section-link"));}
     const metrics=e("div","","metrics-grid");for(const [label,value] of [["Recorded balance",money(sum(ledger))],["Pending verification",money(sum(payments.filter(p=>p.status==="pending")))],["Verified transfers",payments.filter(p=>p.status==="verified").length],["Pending expenses",expenses.filter(x=>x.status==="pending").length]]){const tile=e("div","","metric-tile");tile.append(e("p",label),e("strong",value));metrics.append(tile);}
-    if(page==="Treasurer")return box(workspaceHeading("Treasurer","Review contributions and keep accurate financial records."),section("Payment review",row("Pending payments",payments.filter(p=>p.status==="pending").length+" awaiting verification"),button("Review payment proofs",()=>go("Payment queue"),"primary")),metrics,e("h2","Workspaces"),groupGrid([shortcut("Payment queue","Payment verification","Review transfer evidence"),shortcut("Ledger","Recorded ledger","Balance and PDF reports"),shortcut("Finance history","Payment history","Audited transfers and reversals"),shortcut("Expenses","Expenses","Propose and track expenses")]));
+    if(page==="Treasurer")return box(workspaceHeading("Treasurer","Review contributions and keep accurate financial records."),section("Payment review",row("Pending payments",(payments.filter(p=>p.status==="pending").length+waiting.length)+" awaiting verification"),button("Review payment proofs",()=>go("Payment queue"),"primary")),metrics,e("h2","Workspaces"),groupGrid([shortcut("Payment queue","Payment verification","Review transfer evidence"),shortcut("Ledger","Recorded ledger","Balance and PDF reports"),shortcut("Finance history","Payment history","Audited transfers and reversals"),shortcut("Expenses","Expenses","Propose and track expenses")]));
     const expenseForm=form("Propose expense",[field("title","Expense title","text",{maxLength:180}),field("amount","Amount in TZS","number",{min:"1",max:"1000000000",step:"1"})],f=>action("propose_expense",{p_title:value(f,"title"),p_amount:amount(f)},"Expense proposed."),"Submit expense");
     const expenseList=listWithForm(section("Expenses",...list(expenses,"No expenses.",x=>row(x.title,money(x.amount_tzs)+" · "+x.status))),[expenseForm]);
     const selected={"Payment queue":review,"Ledger":balance,"Finance history":history,"Expenses":expenseList}[page];
-    if(!selected)throw Error("Unknown treasury section");if(page==="Payment queue"){selected.prepend(e("p","Review private evidence and independently confirm the actual transfer before verifying. Never approve from a screenshot alone.","notice"));}else compactRows(selected);
+    if(!selected)throw Error("Unknown treasury section");if(page==="Payment queue"){selected.prepend(e("p","Review private evidence and independently confirm the actual transfer before verifying. Never approve from a screenshot alone.","notice"));return box(workspaceHeading("Payment review","Confirm actual transfers before approving."),proofQueue,selected);}else compactRows(selected);
     return box(workspaceHeading(labelFor(page),"Authorized treasury workspace."),selected);
   }
   async function staffView(){
