@@ -79,3 +79,37 @@ export async function documentDownload(data,format="pdf") {
   if(!blob)throw Error("Document export failed.");
   const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="amora-"+data.kind+"-"+String(data.serial).replace(/[^a-z0-9-]/gi,"")+"."+format;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
+
+// Multi-page printable finance reports, rendered locally; private records never leave the browser.
+export async function reportDownload(title,columns,records){
+  const width=1600,height=1130,margin=72,rowHeight=58,perPage=14;
+  const pages=Math.max(1,Math.ceil(records.length/perPage)),canvases=[];
+  const mark=new Image();mark.src="/assets/amora-emblem.svg";try{await mark.decode();}catch{}
+  for(let page=0;page<pages;page++){
+    const c=document.createElement("canvas");c.width=width;c.height=height;const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,width,height);
+    g.fillStyle="#182c48";g.fillRect(0,0,width,160);if(mark.naturalWidth)g.drawImage(mark,margin,32,74,74);
+    g.fillStyle="#fff";fit(g,"AMORA FOUNDATION",170,68,1200,26,"bold");fit(g,title,170,119,1300,40,"bold");
+    g.fillStyle="#556375";fit(g,"Confidential • "+new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeZone:"Africa/Dar_es_Salaam"}).format(new Date()),margin,208,1400,22);
+    const available=width-2*margin;const weights=columns.map(x=>x[1]||1),total=weights.reduce((a,b)=>a+b,0),ws=weights.map(x=>available*x/total);
+    const y0=236;g.fillStyle="#e8edf5";g.fillRect(margin,y0,available,50);let x=margin;
+    for(let j=0;j<columns.length;j++){g.fillStyle="#182c48";fit(g,columns[j][0],x+12,y0+32,ws[j]-24,20,"bold");x+=ws[j];}
+    records.slice(page*perPage,(page+1)*perPage).forEach((record,i)=>{
+      const y=y0+50+i*rowHeight;g.fillStyle=i%2?"#f6f7fa":"#fff";g.fillRect(margin,y,available,rowHeight);x=margin;
+      for(let j=0;j<columns.length;j++){g.fillStyle="#192638";fit(g,record[j]??"",x+12,y+35,ws[j]-24,21,j===0?"bold":"normal");x+=ws[j];}
+      g.fillStyle="#e2e6ed";g.fillRect(margin,y+rowHeight-1,available,1);
+    });
+    if(!records.length){g.fillStyle="#556375";fit(g,"No records.",margin,350,1300,26);}
+    g.fillStyle="#556375";fit(g,records.length+" records • Page "+(page+1)+" of "+pages,margin,1086,1400,20);canvases.push(c);
+  }
+  const enc=new TextEncoder(),parts=[],offsets=[0];let len=0;
+  function add(v){const b=typeof v==="string"?enc.encode(v):v;parts.push(b);len+=b.length;}
+  function object(id,body,bytes){offsets[id]=len;add(id+" 0 obj\n"+body);if(bytes){add("\nstream\n");add(bytes);add("\nendstream");}add("\nendobj\n");}
+  add("%PDF-1.4\n");object(1,"<< /Type /Catalog /Pages 2 0 R >>");
+  object(2,"<< /Type /Pages /Kids ["+canvases.map((_,i)=>(3+i*3)+" 0 R").join(" ")+"] /Count "+pages+" >>");
+  canvases.forEach((c,i)=>{const id=3+i*3,jpg=Uint8Array.from(atob(c.toDataURL("image/jpeg",.90).split(",")[1]),x=>x.charCodeAt(0));const content=enc.encode("q 842 0 0 595 0 0 cm /Im0 Do Q\n");
+    object(id,"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /XObject << /Im0 "+(id+1)+" 0 R >> >> /Contents "+(id+2)+" 0 R >>");
+    object(id+1,"<< /Type /XObject /Subtype /Image /Width "+c.width+" /Height "+c.height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+jpg.length+" >>",jpg);object(id+2,"<< /Length "+content.length+" >>",content);
+  });
+  const cross=len,count=3+pages*3;add("xref\n0 "+count+"\n0000000000 65535 f \n"+offsets.slice(1).map(x=>String(x).padStart(10,"0")+" 00000 n \n").join("")+"trailer\n<< /Size "+count+" /Root 1 0 R >>\nstartxref\n"+cross+"\n%%EOF");
+  const url=URL.createObjectURL(new Blob(parts,{type:"application/pdf"})),a=document.createElement("a");a.href=url;a.download="amora-"+title.toLowerCase().replace(/[^a-z0-9]+/g,"-")+".pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
