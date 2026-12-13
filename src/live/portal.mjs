@@ -80,7 +80,7 @@ export function mountPortal(host, api, adapters = {}) {
     if(user)actions.append(button("Sign out",signOut));else actions.append(button("Sign in",()=>go("Sign in"),"primary"));
     header.replaceChildren(brand,actions);
     const tabs=["Home","Gallery"];
-    if(user){tabs.push("Account");if(active()){tabs.push("Giving","Tickets","Membership","Updates");if(admin())tabs.push("Admin");if(can("treasurer"))tabs.push("Treasurer");if(can("staff"))tabs.push("Event staff");}}
+    if(user){tabs.push("Account");if(active()){tabs.push("Giving","Tickets","Membership","Updates");if(admin())tabs.push("Admin","Manage gallery");if(can("treasurer"))tabs.push("Treasurer");if(can("staff"))tabs.push("Event staff");}}
     else tabs.push("Sign in");
     nav.replaceChildren(...tabs.map(name=>{const b=button(name,()=>go(name),name===page?"primary":"");if(name===page)b.setAttribute("aria-current","page");return b;}));
   }
@@ -95,7 +95,14 @@ export function mountPortal(host, api, adapters = {}) {
     const guest=intake?form("Continue as guest",[field("email","Email","email",{autocomplete:"email"})],async f=>{
       const email=value(f,"email");await api.sendCode(email,true);report("Check your email for the verification message.");main.append(form("Verify email",[field("code","Email code","text",{autocomplete:"one-time-code",maxLength:10})],async d=>{await signedIn(await api.verifyCode(email,value(d,"code")));},"Continue"));
     },"Continue as guest"):section("Guest registration",e("p","New account registration is currently closed. Existing authorized accounts can sign in."));
-    return box(p,codeForm,guest);
+    const recovery=form("Forgot password",[field("email","Email","email",{autocomplete:"email"})],async f=>{
+      const email=value(f,"email");await api.recover(email);report("If your account exists, a password recovery message has been requested.");
+      main.append(form("Reset password",[field("code","Recovery code from email","text",{autocomplete:"one-time-code",maxLength:10}),field("password","New password","password",{autocomplete:"new-password",maxLength:128})],async data=>{
+        const password=String(data.get("password")||"");if(password.length<12)throw Error("Choose a password with at least 12 characters.");
+        await api.recoverCode(email,value(data,"code"),password);report("Password reset. Sign in with your new password.");await render();
+      },"Reset password"));
+    },"Request password reset");
+    return box(p,codeForm,guest,recovery);
   }
   function accountView(){
     const content=section("Your account",e("p",user.email||"Signed-in user"),e("p",person?person.full_name+" · "+person.kind+" · "+person.status:"Your portal profile has not been activated.","muted"));
@@ -211,7 +218,15 @@ export function mountPortal(host, api, adapters = {}) {
   }
   async function updatesView(){
     const [notifications,tasks,support]=await Promise.all([own("notifications"),own("assigned_tasks"),own("support_requests")]);
-    return box(section("Notifications",...list(notifications,"No notifications yet.",n=>row(n.title,n.message))),section("Assigned tasks",...list(tasks,"No assigned tasks.",t=>row(t.title,t.done_at?"Completed":"Pending",...(!t.done_at?[button("Mark complete",()=>action("complete_assigned_task",{p_task:t.id},"Task completed."))]:[])))),section("Support requests",...list(support,"No support requests.",s=>row(s.subject,s.response||"Awaiting response"))),...(intake?[form("Contact support",[field("subject","Subject","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{await api.insert("support_requests",{person_id:person.id,subject:value(f,"subject"),message:value(f,"message")});report("Support request submitted.");await render();},"Send request")]:[]));
+    const pollPanel=e("div");if(person.kind==="member"){
+      const [polls,ballots]=await Promise.all([all("polls"),own("ballots")]);
+      pollPanel.append(section("Voting",...list(polls,"No polls.",p=>{
+        const voted=ballots.some(b=>b.poll_id===p.id),closed=Date.parse(p.closes_at)<=Date.now();
+        if(voted||closed)return row(p.question,voted?"Vote recorded":"Closed");
+        return form(p.question,[field("choice","Your choice","text",{options:p.choices.map((choice,i)=>opt(String(i+1),choice))})],f=>action("cast_ballot",{p_poll:p.id,p_choice:Number(value(f,"choice"))},"Vote recorded."),"Vote");
+      })));
+    }
+    return box(pollPanel,section("Notifications",...list(notifications,"No notifications yet.",n=>row(n.title,n.message))),section("Assigned tasks",...list(tasks,"No assigned tasks.",t=>row(t.title,t.done_at?"Completed":"Pending",...(!t.done_at?[button("Mark complete",()=>action("complete_assigned_task",{p_task:t.id},"Task completed."))]:[])))),section("Support requests",...list(support,"No support requests.",s=>row(s.subject,s.response||"Awaiting response"))),...(intake?[form("Contact support",[field("subject","Subject","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{await api.insert("support_requests",{person_id:person.id,subject:value(f,"subject"),message:value(f,"message")});report("Support request submitted.");await render();},"Send request")]:[]));
   }
   async function adminView(){
     if(!admin())throw Error("Membership administrator privileges required.");
@@ -234,6 +249,21 @@ export function mountPortal(host, api, adapters = {}) {
     content.append(section("Event suggestions",...list(suggestions,"No suggestions.",s=>row(s.title,s.description))));
     if(people.length&&events.length)content.append(form("Assign event staff",[field("person","Person","text",{options:people.filter(p=>p.status==="active").map(p=>opt(p.id,p.full_name))}),field("event","Event","text",{options:events.map(ev=>opt(ev.id,ev.name))}),field("assign","Assign","text",{options:yesNo})],f=>action("assign_event_staff",{p_event:value(f,"event"),p_person:value(f,"person"),p_assign:value(f,"assign")==="true"},"Event staff assignment updated."),"Apply assignment"));
     if(can("owner")){const members=people.filter(p=>p.status==="active"&&p.kind==="member");if(members.length)content.append(form("Issue approved certificate",[field("person","Member","text",{options:members.map(p=>opt(p.id,p.full_name))}),field("title","Certificate title","text",{maxLength:120}),field("signer","Authorized signer","text",{maxLength:120})],async f=>{if(window.confirm("Confirm this recognition has been approved."))await action("issue_certificate",{p_person:value(f,"person"),p_title:value(f,"title"),p_signer:value(f,"signer")},"Certificate issued.");},"Issue certificate"));}
+    const [expenses,support,polls,certificates,gifts]=await Promise.all([all("expenses"),all("support_requests"),all("polls"),all("issued_certificates"),all("member_gifts")]);
+    content.append(section("Expense approvals",...list(expenses,"No expense proposals.",x=>row(x.title,money(x.amount_tzs)+" · "+x.status,...(x.status==="pending"?[confirmAction("Approve expense",()=>action("review_expense",{p_id:x.id,p_approve:true},"Expense approved.")),confirmAction("Reject expense",()=>action("review_expense",{p_id:x.id,p_approve:false},"Expense rejected."))]:[])))));
+    content.append(section("Support inbox",...list(support,"No support requests.",s=>{const block=row(s.subject,s.message);if(!s.closed_at)block.append(form("Respond",[field("response","Response","textarea",{maxLength:2000})],f=>action("answer_support",{p_request:s.id,p_response:value(f,"response")},"Support response saved."),"Send response"));return block;})));
+    const activeMembers=people.filter(p=>p.status==="active"&&p.kind==="member");
+    if(activeMembers.length){
+      content.append(form("Assign a task",[field("person","Member","text",{options:activeMembers.map(p=>opt(p.id,p.full_name))}),field("title","Task","text",{maxLength:180})],async f=>{await api.insert("assigned_tasks",{person_id:value(f,"person"),title:value(f,"title")});report("Task assigned.");await render();},"Assign task"));
+      content.append(form("Allocate approved gift",[field("person","Member","text",{options:activeMembers.map(p=>opt(p.id,p.full_name))}),field("title","Gift","text",{maxLength:120})],async f=>{await api.insert("member_gifts",{person_id:value(f,"person"),title:value(f,"title")});report("Gift allocation recorded. No purchase made.");await render();},"Allocate"));
+    }
+    content.append(section("Certificates",...list(certificates,"No issued certificates.",c=>row(c.title,c.recipient_name+" · "+(c.revoked_at?"Revoked":"Issued"),...(!c.revoked_at&&can("owner")?[confirmAction("Revoke certificate",()=>action("revoke_certificate",{p_id:c.id},"Certificate revoked."))]:[])))));
+    content.append(section("Gifts",...list(gifts,"No gifts allocated.",g=>row(g.title,g.collected_at?"Collected":"Awaiting collection",...(!g.collected_at?[confirmAction("Mark gift collected",()=>action("collect_gift",{p_id:g.id},"Collection recorded."))]:[])))));
+    content.append(form("Create poll",[field("question","Question","text",{maxLength:180}),field("choices","Options, one per line","textarea",{maxLength:1000}),field("closes","Closes at (Tanzania)","datetime-local")],async f=>{
+      const choices=value(f,"choices").split("\n").map(s=>s.trim()).filter(Boolean);if(choices.length<2||choices.length>8||new Set(choices).size!==choices.length)throw Error("Enter 2 to 8 distinct options.");
+      const date=new Date(value(f,"closes")+"+03:00");if(Number.isNaN(date.getTime())||date<=new Date())throw Error("Choose a future closing date.");
+      await api.insert("polls",{question:value(f,"question"),choices,closes_at:date.toISOString()});report("Poll created.");await render();
+    },"Create poll"),section("Polls",...list(polls,"No polls.",p=>row(p.question,"Closes "+date(p.closes_at)))));
     return content;
   }
   async function treasurerView(){
@@ -273,6 +303,40 @@ export function mountPortal(host, api, adapters = {}) {
     }
     return box(e("h1","Event admission"),scanner,result);
   }
+  async function galleryAdminView(){
+    if(!admin()||await api.rpc("can_manage_gallery")!==true)throw Error("Gallery administrator privileges required.");
+    const [albums,photos,events]=await Promise.all([all("gallery_albums"),all("gallery_photos"),all("events",{select:"id,name"})]);
+    const content=box(e("h1","Manage gallery"),form("Create album",[field("title","Album title","text",{maxLength:100}),field("description","Description","textarea",{required:false,maxLength:1500}),field("category","Category","text",{options:[opt("event","Event"),opt("charity","Charity"),opt("memory","Foundation memories")]}),field("date","Photo date","date"),field("event","Linked event","text",{required:false,options:[opt("","None"),...events.map(ev=>opt(ev.id,ev.name))]})],async f=>{
+      await api.insert("gallery_albums",{title:value(f,"title"),description:value(f,"description"),category:value(f,"category"),photo_date:value(f,"date"),event_id:value(f,"event")||null,published:false});report("Album draft created.");await render();
+    },"Create album"));
+    for(const album of albums){
+      const items=photos.filter(p=>p.album_id===album.id).sort((a,b)=>a.position-b.position);
+      const controls=section(album.title,e("p",album.published?"Published":"Draft"),confirmAction(album.published?"Unpublish album":"Publish album",async()=>{
+        if(!album.published&&!items.some(p=>p.approved))throw Error("Approve at least one uploaded photograph first.");
+        await api.patch("gallery_albums",album.id,{published:!album.published});report("Album updated.");await render();
+      }));
+      controls.append(form("Upload approved photograph",[field("caption","Photo caption","text",{maxLength:240}),field("file","Photograph","file",{accept:"image/jpeg,image/png,image/webp"}),field("download","Permit original download","text",{options:yesNo,value:"false"})],async f=>{
+        if(!window.confirm("Confirm the foundation has permission to publish this photograph."))return;
+        const file=f.get("file");if(!(file instanceof File)||!file.size||file.size>4194304||!["image/jpeg","image/png","image/webp"].includes(file.type))throw Error("Select a valid image up to 4 MB.");
+        const bitmap=await createImageBitmap(file);const canvas=e("canvas");const ratio=Math.min(1,1200/Math.max(bitmap.width,bitmap.height));canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+        const preview=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",.83));if(!preview||preview.type!=="image/webp"||preview.size>4194304)throw Error("The preview could not be created.");
+        const metadata=(await api.insert("gallery_photos",{album_id:album.id,caption:value(f,"caption"),position:items.length?Math.max(...items.map(p=>p.position))+1:0,approved:false,featured:false,is_cover:false,allow_download:value(f,"download")==="true"}))?.[0];
+        if(!metadata?.preview_path||!metadata?.original_path)throw Error("Photo metadata was not created.");
+        try{await api.upload("amora-gallery",metadata.original_path,file);await api.upload("amora-gallery",metadata.preview_path,preview);await api.patch("gallery_photos",metadata.id,{approved:true});report("Photo uploaded and approved.");}
+        catch{report("Upload was incomplete. The photo remains unapproved; remove the draft and retry.",true);}
+        await render();
+      },"Upload photo"));
+      for(const p of items){
+        const line=row(p.caption,p.approved?"Approved":"Unapproved draft");
+        line.append(confirmAction("Unpublish photograph",async()=>{await api.patch("gallery_photos",p.id,{approved:false});report("Photo unpublished.");await render();}));
+        if(p.approved)line.append(confirmAction("Set as album cover",async()=>{for(const previous of items.filter(x=>x.is_cover&&x.id!==p.id))await api.patch("gallery_photos",previous.id,{is_cover:false});await api.patch("gallery_photos",p.id,{is_cover:true});report("Cover updated.");await render();}));
+        line.append(confirmAction("Remove photograph",async()=>{await api.patch("gallery_photos",p.id,{approved:false});await api.removeObjects("amora-gallery",[p.preview_path,p.original_path]);await api.remove("gallery_photos",p.id);report("Photograph removed.");await render();}));
+        controls.append(line);
+      }
+      content.append(controls);
+    }
+    return content;
+  }
   async function galleryView(){
     const [albums,photos]=await Promise.all([all("gallery_albums",{select:"id,title,description,photo_date,category",published:"eq.true"},false),all("gallery_photos",{select:"id,album_id,caption,preview_path,position",approved:"eq.true",order:"position.asc"},false)]);
     const content=box(e("h1","Gallery"));
@@ -305,6 +369,7 @@ export function mountPortal(host, api, adapters = {}) {
       else if(page==="Membership")result=await membershipView();
       else if(page==="Updates")result=await updatesView();
       else if(page==="Admin")result=await adminView();
+      else if(page==="Manage gallery")result=await galleryAdminView();
       else if(page==="Treasurer")result=await treasurerView();
       else if(page==="Event staff")result=await staffView();
       else result=section("Unavailable",e("p","You are not authorized for this page."));
