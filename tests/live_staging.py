@@ -64,7 +64,8 @@ def browser_request(page, path, body=None):
         headers: {'X-Amora-Request':'1','Content-Type':'application/json'},
         body: body === null ? undefined : JSON.stringify(body),
       });
-      return {ok:response.ok,status:response.status,data:await response.json()};
+      const text = await response.text();
+      return {ok:response.ok,status:response.status,data:text ? JSON.parse(text) : null};
     }""", [path, body])
     return SimpleNamespace(ok=result["ok"], status=result["status"], json=lambda:result["data"])
 
