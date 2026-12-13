@@ -82,7 +82,7 @@ export async function documentDownload(data,format="pdf") {
 
 // Multi-page printable finance reports, rendered locally; private records never leave the browser.
 export async function reportDownload(title,columns,records){
-  const width=1600,height=1130,margin=72,rowHeight=58,perPage=14;
+  const width=1600,height=1130,margin=72,rowHeight=58,perPage=13;
   const pages=Math.max(1,Math.ceil(records.length/perPage)),canvases=[];
   const mark=new Image();mark.src="/assets/amora-emblem.svg";try{await mark.decode();}catch{}
   for(let page=0;page<pages;page++){
