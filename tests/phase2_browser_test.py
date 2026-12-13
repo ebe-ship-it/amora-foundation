@@ -114,6 +114,7 @@ def desktop(browser):
     expect(viewer.get_by_role('link', name='Save photo')).to_have_count(0)
     viewer.press('Escape')
 
+    expect(page.locator('.recap-frame-wrap')).to_be_visible()
     page.get_by_role('link', name='Open cinematic impact story').click()
     frame = page.frame_locator('iframe[title^="Codrops"]')
     expect(frame.locator('body')).not_to_have_class('loading')
@@ -125,7 +126,6 @@ def desktop(browser):
     assert before != after, (before, after)
     page.get_by_role('link', name='Back to album').click()
     page.get_by_role('link', name='Back to gallery').click()
-    page.get_by_role('button', name='Open 3D gallery').click()
     expect(page.get_by_role('img', name='Rotating cylindrical image gallery')).to_be_visible()
     expect(page.get_by_role('status').filter(has_text='Loading the 3D gallery')).to_have_count(0)
     page.get_by_role('button', name='Pause rotation').click()
@@ -142,11 +142,9 @@ def desktop(browser):
     page.get_by_role('button', name='Preview motion with vendor samples').click()
     expect(page.get_by_text('These are publisher demonstration images supplied with ThreeUI.', exact=False)).to_be_visible()
     capture(page, '03-gallery-sample', page.locator('#phase2'))
-    page.get_by_role('button', name='Open 3D gallery').click()
     expect(page.get_by_role('status').filter(has_text='Loading the 3D gallery')).to_have_count(0)
     capture(page, '04-threeui-gallery', page.locator('.immersive-gallery'))
     capture(page, '05-aceternity-stack', page.get_by_role('region', name='Foundation photo stack'))
-    page.get_by_role('button', name='Open sample recap').click()
     sample = page.frame_locator('iframe[title^="Codrops"]')
     expect(sample.locator('body')).not_to_have_class('loading')
     sample.locator('body').evaluate('() => window.scrollTo(0, 245)')
@@ -156,6 +154,7 @@ def desktop(browser):
     role.select_option('member')
     nav.get_by_role('button', name='Membership', exact=True).click()
     expect(page.get_by_role('region', name='Interactive membership card')).to_be_visible()
+    expect(page.locator('.woven-frame')).to_be_visible()
     capture(page, '07-membership')
     ordered = ['Rewards & achievements', 'Progress toward certificates', 'Earned certificates', 'Leadership recognition', 'Gifts']
     assert page.locator('.member-experience section > h2').all_text_contents() == ordered
@@ -186,7 +185,6 @@ def desktop(browser):
         certificate.get_by_role('button', name='Download PNG').click()
     assert Path(now.value.path()).read_bytes().startswith(b'\x89PNG')
     certificate.get_by_role('button', name='Close').click()
-    page.get_by_role('button', name='View Woven Cloth').click()
     woven = page.frame_locator('iframe[title^="Woven Cloth"]')
     expect(woven.locator('body')).to_have_attribute('data-threeui-ready', '')
     assert woven.locator('#cloth').evaluate('(canvas) => canvas.width > 300 && canvas.height > 150')
@@ -220,7 +218,7 @@ def mobile(browser):
     page.get_by_role('switch', name='Dark mode').press('Space')
     nav.get_by_role('button', name='Membership').click()
     expect(page.get_by_role('region', name='Interactive membership card')).to_be_visible()
-    expect(page.get_by_role('button', name='View Woven Cloth')).to_have_count(0)
+    expect(page.locator('.woven-frame')).to_have_count(0)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     capture(page, '10-mobile-dark-membership')
     assert not errors, errors
