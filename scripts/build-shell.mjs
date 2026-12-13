@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 
+const live = process.argv.includes('--live');
 await mkdir('dist/credits', { recursive: true });
 await Promise.all([
-  copyFile('amora-preview.html', 'dist/amora-preview.html'),
+  ...(!live ? [copyFile('amora-preview.html', 'dist/amora-preview.html')] : []),
   copyFile('vendor/carousel-source/02-21st-smoothui-coverflow/LICENSE.txt', 'dist/credits/smoothui.txt'),
   copyFile('vendor/interaction-library/assets/uiverse/LICENSE.txt', 'dist/credits/uiverse.txt'),
   copyFile('node_modules/@fontsource-variable/plus-jakarta-sans/LICENSE', 'dist/credits/plus-jakarta-sans.txt'),
@@ -17,6 +18,8 @@ await Promise.all([
   copyFile('node_modules/three/LICENSE', 'dist/credits/threejs.txt'),
   copyFile('node_modules/@lottiefiles/dotlottie-web/LICENSE', 'dist/credits/dotlottie-player.txt'),
 ]);
+
+if (live) process.exit(0); // Do not ship the standalone demo or its service worker.
 
 const manifest = JSON.parse(await readFile('dist/.vite/manifest.json', 'utf8'));
 const shell = new Set(['index.html', 'manifest.webmanifest', 'assets/icon.svg']);
