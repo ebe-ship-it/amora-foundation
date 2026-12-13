@@ -6,7 +6,7 @@ export function makeApi(config, fetcher = fetch) {
   let token = "";
   const uuid = value => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
   async function request(path, {method = "GET", body, authenticated = true, contentType = "application/json", headers = {}} = {}) {
-    if (!/^\/(?:auth|rest|storage)\/v1\//.test(path)) throw new Error("Invalid backend route.");
+    if (!/^\/(?:auth|rest|storage|functions)\/v1\//.test(path)) throw new Error("Invalid backend route.");
     const options = {method, cache:"no-store", credentials:"omit", redirect:"error", headers:{apikey:key, Accept:"application/json", ...headers}};
     if (authenticated && token) options.headers.Authorization = "Bearer " + token;
     if (body !== undefined) {
@@ -42,18 +42,19 @@ export function makeApi(config, fetcher = fetch) {
     if(typeof session?.access_token !== "string" || session.access_token.split(".").length!==3) throw new Error("No valid sign-in session was returned.");
     token = session.access_token;
   }
-  async function login(email,password) {
+  async function login(id,password) {
+    const loginId=String(id).trim().toUpperCase();
+    if(!/^AMR-[A-Z0-9]{4,20}$/.test(loginId))throw new Error("Enter a valid AMORA ID.");
+    const email=loginId.toLowerCase()+"@accounts.amora.invalid";
     const data=await auth("token?grant_type=password",{email,password},"POST",false);
     acceptSession(data);
     return auth("user",undefined,"GET");
   }
-  async function sendCode(email, createUser) {
-    return auth("otp",{email,create_user:createUser},"POST",false);
-  }
-  async function verifyCode(email,code) {
-    const data=await auth("verify",{email,token:code,type:"email"},"POST",false);
-    acceptSession(data);
-    return auth("user",undefined,"GET");
+  const issueAccount = (body) => request("/functions/v1/issued-accounts",{method:"POST",body});
+  async function changePassword(current,password){
+    if(typeof password!=="string"||password.length<12||password.length>72)throw Error("Choose a password of 12 to 72 characters.");
+    if(!current||current===password)throw Error("Enter your current password and a different new password.");
+    return auth("user",{current_password:current,password},"PUT");
   }
   async function signOut() {
     try { if(token) await auth("logout?scope=local",{}); } finally { token=""; }
@@ -71,9 +72,7 @@ export function makeApi(config, fetcher = fetch) {
   const encodePath = path => path.split("/").map(encodeURIComponent).join("/");
   const remove = (table,id) => { if(!uuid(id))throw Error("Invalid record identifier.");return request("/rest/v1/"+table+"?id=eq."+id,{method:"DELETE",headers:{Prefer:"return=representation"}}); };
   const removeObjects = (bucket,paths) => request("/storage/v1/object/"+bucket,{method:"DELETE",body:{prefixes:paths}});
-  const recover = email => auth("recover",{email},"POST",false);
-  async function recoverCode(email,code,password){const data=await auth("verify",{email,token:code,type:"recovery"},"POST",false);acceptSession(data);try{await auth("user",{password},"PUT");}finally{await signOut();}}
-  const upload = (bucket,path,file) => request("/storage/v1/object/"+bucket+"/"+encodePath(path),{method:"POST",body:file,contentType:file.type,headers:{"x-upsert":"false"}});
+   const upload = (bucket,path,file) => request("/storage/v1/object/"+bucket+"/"+encodePath(path),{method:"POST",body:file,contentType:file.type,headers:{"x-upsert":"false"}});
   async function signedUrl(bucket,path,authenticated=true) {
     const r=await request("/storage/v1/object/sign/"+bucket+"/"+encodePath(path),{method:"POST",body:{expiresIn:120},authenticated});
     if(typeof r?.signedURL!=="string") throw new Error("File access was denied.");
@@ -82,5 +81,5 @@ export function makeApi(config, fetcher = fetch) {
     if(u.origin!==base||!u.pathname.startsWith("/storage/v1/object/sign/")) throw new Error("Invalid file link.");
     return u.href;
   }
-  return {rpc,rows,insert,patch,remove,removeObjects,recover,recoverCode,login,sendCode,verifyCode,signOut,enroll,mfaVerify,upload,signedUrl,clearSession:()=>{token="";}};
+  return {rpc,rows,insert,patch,remove,removeObjects,login,issueAccount,changePassword,signOut,enroll,mfaVerify,upload,signedUrl,clearSession:()=>{token="";}};
 }
