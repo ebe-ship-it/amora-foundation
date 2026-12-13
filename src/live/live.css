@@ -228,3 +228,68 @@ html[data-theme] #app,html[data-theme='dark'] #app{padding-inline-start:0!import
  #app .workspace-menu-toggle{min-width:44px}
 }
 @media(prefers-reduced-motion:reduce){#app .workspace-tile{transition:none}}
+
+
+/* Public story, private workspace and restrained motion. Native adaptation of the
+   source pack's Uiverse 1osm hover-lift (MIT) and SmoothUI coverflow (MIT).
+   Original licenses are retained in vendor/. */
+#app .public-mode .public-header-link,#app.public-mode .public-header-link{font-size:13px;text-decoration:none;color:var(--amora-ink);font-weight:700;padding:7px}
+#app.public-mode .workspace-menu-toggle{display:inline-flex!important}
+#app.public-mode .live-nav:not([hidden]){display:none!important}
+#app.public-mode.menu-open .live-nav:not([hidden]){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));max-width:680px;margin:0 0 0 auto;padding:16px!important}
+#app .public-portal-menu{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px;border-top:1px solid var(--amora-line)}
+#app .public-portal-menu .eyebrow{grid-column:1/-1}
+#app .public-portal-menu a{display:block;border:1px solid var(--amora-line);padding:12px;border-radius:10px;text-decoration:none;color:var(--amora-ink);font-size:13px}
+#app.public-mode #content{max-width:1320px;padding-top:18px}
+#app .public-hero{min-height:clamp(460px,60vw,700px);display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);align-items:center;gap:22px;padding:clamp(28px,6vw,72px);border-radius:24px;overflow:hidden}
+#app .hero-copy h1{font-size:clamp(42px,6.7vw,96px);line-height:.98;letter-spacing:-.075em;max-width:12ch;margin:16px 0}
+#app .hero-copy p{max-width:43ch;font-size:clamp(16px,2vw,21px);line-height:1.6}
+#app .hero-ctas{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+#app .secondary-cta{display:inline-flex;align-items:center;justify-content:center;padding:14px 18px;border-radius:12px;border:1px solid #ffffff80;color:#fff;text-decoration:none;font-size:14px;font-weight:700}
+#app .hero-emblem{min-height:0;max-height:360px}
+#app .public-mission{display:grid;gap:14px;padding:clamp(28px,5vw,64px) clamp(12px,4vw,50px);border-bottom:1px solid var(--amora-line)}
+#app .public-mission h2{font-size:clamp(32px,6vw,64px);max-width:16ch;margin:0}
+#app .public-mission p{font-size:clamp(16px,2vw,21px);line-height:1.7;max-width:56ch;color:var(--amora-muted)}
+#app .public-footer{border-top:1px solid var(--amora-line);padding:30px 12px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:12px}
+#app .public-footer p{flex:1 1 190px;color:var(--amora-muted)}
+#app .public-footer a{color:var(--amora-ink);text-decoration:underline;text-underline-offset:3px}
+#app .workspace-heading{position:relative;padding:15px 0 17px!important;border-bottom:1px solid var(--amora-line);margin-bottom:6px!important}
+#app .workspace-heading .eyebrow{color:#4d9169;font-size:10px;letter-spacing:2px}
+html[data-theme=dark] #app .workspace-heading .eyebrow{color:#a6d6b5}
+#app .workspace-heading h1{font-size:clamp(30px,4.5vw,48px);letter-spacing:-.055em;font-weight:850}
+#app .first-steps{display:grid;gap:10px;background:var(--amora-card);border:1px solid var(--amora-line);border-radius:20px;padding:18px}
+#app .first-steps h2{margin:0}
+#app .first-steps>p{margin:0;color:var(--amora-muted);font-size:13px}
+#app .first-step{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:10px;text-align:left;min-height:56px;padding:12px;border:1px solid var(--amora-line);border-radius:12px;background:var(--amora-paper);color:var(--amora-ink);width:100%}
+#app .first-step .stack{gap:3px}
+#app .first-step small{font-weight:400;color:var(--amora-muted);font-size:12px}
+.credential-dialog{width:min(92vw,480px);max-height:90dvh;overflow:auto;border-radius:22px;padding:22px;background:var(--amora-card);color:var(--amora-ink);border:1px solid var(--amora-line)}
+.credential-dialog>p{font-size:13px;line-height:1.5}
+.credential-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin:12px 0}
+.credential-row label{display:grid;gap:6px;min-width:0;font-size:12px;font-weight:700}
+.credential-dialog input,.credential-dialog textarea{width:100%;min-width:0;box-sizing:border-box;font:13px monospace;color:var(--amora-ink);background:var(--amora-paper);border:1px solid var(--amora-line);border-radius:10px;padding:12px}
+.credential-dialog textarea{min-height:80px;resize:vertical;display:block;margin:8px 0}
+.credential-dialog button{min-height:44px;font-size:12px}
+.credential-dialog>.primary{width:100%;margin-top:8px}
+#app .gallery-feature{padding:clamp(16px,4vw,30px);border:1px solid var(--amora-line);border-radius:22px;background:var(--amora-card);overflow:hidden;min-width:0}
+#app .amora-coverflow{height:clamp(230px,46vw,420px);position:relative;perspective:1000px;transform-style:preserve-3d;isolation:isolate;overflow:hidden;touch-action:pan-y;margin:16px 0}
+#app .coverflow-photo{position:absolute;top:50%;left:50%;width:min(68%,380px);height:88%;display:flex;flex-direction:column;padding:0;overflow:hidden;border:1px solid var(--amora-line);border-radius:16px;background:var(--amora-paper);color:var(--amora-ink);transition:transform .35s cubic-bezier(.22,.61,.36,1),opacity .2s;transform:translate(-50%,-50%);z-index:3;box-shadow:0 10px 22px #10291c20}
+#app .coverflow-photo img{width:100%;height:calc(100% - 42px);object-fit:cover}
+#app .coverflow-photo span{display:block;padding:10px;font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;width:100%}
+#app .coverflow-photo[data-offset="-1"]{transform:translate(-99%,-50%) rotateY(35deg) scale(.82);z-index:2}
+#app .coverflow-photo[data-offset="1"]{transform:translate(-1%,-50%) rotateY(-35deg) scale(.82);z-index:2}
+#app .coverflow-photo[data-offset="-2"]{transform:translate(-137%,-50%) rotateY(45deg) scale(.64);z-index:1;opacity:.72}
+#app .coverflow-photo[data-offset="2"]{transform:translate(37%,-50%) rotateY(-45deg) scale(.64);z-index:1;opacity:.72}
+#app .coverflow-photo[hidden],#app .gallery-filters[hidden]{display:none!important}
+#app .cinema-ticket{position:relative;border:1px solid var(--amora-line);border-radius:18px;padding:24px!important;overflow:hidden;background:var(--amora-card);display:grid;gap:10px}
+#app .cinema-ticket:before{content:"";display:block;height:6px;margin:-24px -24px 10px;background:repeating-linear-gradient(90deg,#163f2c 0,#163f2c 46px,#e9b948 46px,#e9b948 58px)}
+#app .cinema-ticket .ticket-status{width:fit-content;font-size:12px;font-weight:800;padding:6px 10px;border-radius:100px;background:#e2f2e7;color:#195b38}
+#app .cinema-ticket .live-qr{display:block;width:min(100%,240px);height:auto;margin:10px auto;background:white;border-radius:12px;padding:8px}
+#app .cinema-ticket .notice{border-top:1px dashed var(--amora-line);padding-top:14px;margin-top:4px}
+#app .cinema-ticket button{min-height:44px;font-size:12px}
+#app .cinema-ticket h2{font-size:clamp(21px,4vw,30px)}
+#app .workspace-tile,#app .primary,#app .section-link,#app .first-step{transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+@media(hover:hover) and (pointer:fine){#app .workspace-tile:hover,#app .primary:not(:disabled):hover,#app .first-step:hover{transform:translateY(-2px);box-shadow:0 5px 12px #183d2818}}
+#app button:not(:disabled):active{transform:scale(.98)}
+@media(max-width:700px){#app .public-hero{grid-template-columns:1fr;min-height:0;padding:32px 22px}#app .hero-emblem{max-height:160px;min-height:0}#app .hero-emblem img{max-height:150px;width:auto;max-width:100%}#app .hero-ctas{gap:8px}#app .hero-ctas a{flex:1 1 auto;font-size:13px;text-align:center}#app .public-header-link{display:none!important}#app .public-mode.menu-open .live-nav{width:100%}.credential-row{grid-template-columns:minmax(0,1fr) auto}.credential-dialog{padding:18px}}
+@media(prefers-reduced-motion:reduce){#app .amora-coverflow{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;perspective:none;gap:10px;height:280px}#app .coverflow-photo,#app .coverflow-photo[hidden]{display:flex!important;position:static;width:85%;height:100%;flex:0 0 85%;transform:none!important;opacity:1!important;scroll-snap-align:center;transition:none}#app button:not(:disabled):active{transform:none!important}}
