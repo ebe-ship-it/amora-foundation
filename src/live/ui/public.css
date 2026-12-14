@@ -144,3 +144,7 @@
  #app.am-public-shell .am-public-login .login-panel{align-self:center;padding:var(--s-5)}
 }
 @media (prefers-reduced-motion:reduce){.am-public-page *,.am-public-menu-sheet *{animation:none!important;transition:none!important}}
+
+#app .am-public-gallery .am-public-gallery-heading{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-4);min-height:0;box-shadow:var(--shadow-1)}
+#app .am-public-gallery .am-public-gallery-heading :is(h1,p){color:var(--ink)}
+.am-hero-word{display:inline-block}
