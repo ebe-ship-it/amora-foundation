@@ -427,8 +427,8 @@ export function mountPortal(host, api, adapters = {}) {
       content.prepend(e("p","This account does not have access to this workspace.","notice"));
       if(person?.kind==="member")content.prepend(href("Continue to your member workspace","/member","primary portal-link"));
     }
-    if(roles.length)content.append(e("h3","Assigned workspaces"),e("p",roles.join(", ")));
-    if(active()&&!person.must_change_password)content.append(button("Replay introduction",()=>replayTour(),"section-link"));
+    const profile=e("div","","am-profile-summary"),avatar=e("span",String(person?.full_name||"").trim().split(/\s+/).slice(0,2).map(x=>x[0]||"").join("").toUpperCase(),"am-profile-avatar");profile.append(avatar,e("h2",person?.full_name||"AMORA account"),e("p",person?.login_id||""));if(roles.length){const chips=e("div","","am-profile-roles");for(const role of roles)chips.append(ui.statusBadge("neutral",role));profile.append(chips);}content.insertBefore(profile,content.children[1]||null);
+    if(active()&&!person.must_change_password)content.append(button("Replay page tour",()=>replayTour(),"section-link"),button("Sign out",signOut,"section-link"));
     return content;
   }
   function eventDetails(ev){
@@ -880,33 +880,33 @@ export function mountPortal(host, api, adapters = {}) {
   async function ticketsView(){
     const [ownTickets,events,sponsored,orders]=await Promise.all([own("event_tickets"),all("events",{select:"id,name,starts_at,venue"}),api.rpc("my_sponsored_event_tickets"),api.rpc("my_event_orders")]);
     const tickets=[...ownTickets,...sponsored];
-    const content=section("My tickets",...list(tickets,"No tickets issued yet.",t=>{
+    const content=e("div","","am-ticket-grid");if(!tickets.length)content.append(ui.emptyState({title:"No tickets yet",text:"When Treasury approves an event payment, your tickets appear here."}));content.append(...tickets.map(t=>{
       const event=events.find(x=>x.id===t.event_id)||(t.event_name?{name:t.event_name,starts_at:t.starts_at,venue:t.venue}:null);const label=event?.name||"Event";
       const attendee=t.attendee||person.full_name;
-      const card=section(label,e("span","AMORA • EVENT ADMISSION","eyebrow"),e("p",t.revoked_at?"Revoked":t.checked_in_at?"Already admitted":"Ticket issued","ticket-status"),e("p",event?date(event.starts_at)+" EAT · "+(event.venue||"Venue pending"):""),e("p",attendee+(t.attendee?" · Guest":"")));card.classList.add("cinema-ticket");
+      const card=e("article","","card cinema-ticket am-ticket-card"),strip=e("div","","am-ticket-strip"),identity=e("div","","am-ticket-identity");strip.append(e("span","AMORA • EVENT ADMISSION","eyebrow"),e("h2",label),e("p",event?date(event.starts_at)+" EAT · "+(event.venue||"Venue pending"):""));identity.append(e("strong",attendee),...(t.attendee?[ui.statusBadge("neutral","Guest")]:[]),ui.statusBadge(t.revoked_at?"bad":t.checked_in_at?"neutral":"info",t.revoked_at?"Revoked":t.checked_in_at?"Admitted":"Ticket issued"));card.append(strip,identity);
       if(!t.revoked_at&&t.token){
         card.append(e("p",t.checked_in_at?"This ticket has already been used. Keep a copy for your records.":"Download and keep this QR code. You’ll need it at the entrance. Keep your ticket private.","notice"));
-        if(adapters.qr){const canvas=e("canvas");canvas.width=canvas.height=288;canvas.className="live-qr";void adapters.qr(canvas,t.token).catch(error=>report(error.message,true));card.append(canvas,button("Unbranded QR",()=>adapters.qr(canvas,t.token,false)));}
-        card.append(disclosure("Show private ticket code",e("code",t.token),"form-disclosure"));
+        const more=box();if(adapters.qr){const canvas=e("canvas");canvas.width=canvas.height=288;canvas.className="live-qr";canvas.setAttribute("aria-label","Private ticket QR code");canvas.setAttribute("role","img");void adapters.qr(canvas,t.token).catch(error=>report(error.message,true));card.append(canvas);more.append(button("Unbranded QR",()=>adapters.qr(canvas,t.token,false)));}
+        more.append(disclosure("Show private ticket code",e("code",t.token),"form-disclosure"));
         if(adapters.document){
           const entry={kind:"ticket",title:label,name:attendee,serial:t.id,token:t.token,date:event?date(event.starts_at)+" EAT":"",detail:event?.venue,status:t.checked_in_at?"used":"issued"};
           card.append(ticketPreview(entry));
-          for(const format of ["pdf","png"])card.append(button("Download "+format.toUpperCase(),()=>adapters.document(entry,format)));
-          card.append(button("Download unbranded ticket PNG",()=>adapters.document({...entry,unbranded:true},"png")));
+          const downloads=e("div","","am-ticket-downloads");for(const format of ["pdf","png"])downloads.append(button("Download "+format.toUpperCase(),()=>adapters.document(entry,format),format==="pdf"?"primary":"section-link"));card.append(downloads);
+          more.append(button("Download unbranded ticket PNG",()=>adapters.document({...entry,unbranded:true},"png")));
         }
+        card.append(disclosure("More",more,"form-disclosure"));
       }
       return card;
     }));
     const flow=orders.filter(o=>!["sent","reversed","rejected"].includes(o.status));
-    const pending=flow.length?section("Ticket bookings",...flow.map(o=>row(o.event_name,
-      o.seats+" ticket(s) · "+money(o.expected_total)+" · "+(o.status==="ready"?"Payment verified, waiting for Treasury to send tickets":o.status==="clarification"?"Treasury needs more information. Check Giving.":"Awaiting confirmation")))):null;
-    return box(workspaceHeading("Tickets","Save one pass for every person attending. Share guest passes only with the named guests."),...(pending?[pending]:[]),content,
+    const pending=flow.length?section("Bookings in progress",...flow.map(o=>{const card=e("article","","am-booking-card");card.append(e("h3",o.event_name),e("p",o.seats+" ticket(s) · "+money(o.expected_total)),ui.stepper(["Payment sent","Approved","Tickets sent"],o.status==="ready"?1:0));if(o.status==="clarification")card.append(e("p","Treasury needs more information. Open Giving.","am-member-attention"),button("Open Giving",()=>go("Giving"),"section-link"));else card.append(e("p",o.status==="ready"?"Payment verified, waiting for Treasury to send tickets":"Awaiting confirmation","muted"));return card;})):null;
+    return box(ui.pageHeader({title:"Tickets",sub:"Save one pass for every person attending. Share guest passes only with the named guests."}),...(pending?[pending]:[]),content,
       button("Browse events",()=>go("Member events"),"section-link"));
   }
   async function membershipView(){
     if(person.kind==="guest"){
       const apps=await own("membership_applications");
-      const content=section("Request membership",...list(apps,"You are currently a guest.",a=>row(a.full_name,a.status+" · "+date(a.created_at))));
+      const content=box(ui.pageHeader({title:"Become a member"}),ui.dataTable({caption:"Past applications",rows:apps,columns:[{key:"date",label:"Date",type:"date",primary:true,value:a=>a.created_at},{key:"status",label:"Status",type:"status",value:a=>a.status,map:{approved:["ok","Approved"],pending:["wait","Pending"],rejected:["bad","Rejected"]}}],empty:{title:"No applications yet",text:"You are currently a guest."}}));
       if(intake&&!apps.some(a=>a.status==="pending"))content.append(form("Membership application",[field("name","What is your full name?","text",{maxLength:150,value:person.full_name}),field("reason","Why do you want to join AMORA?","textarea",{maxLength:2000}),field("skills","What can you contribute apart from money?","textarea",{maxLength:2000})],f=>action("request_membership",{p_full_name:value(f,"name"),p_reason:value(f,"reason"),p_skills:value(f,"skills")},"Your membership application is pending."),"Submit request"));
       return content;
     }
@@ -925,10 +925,10 @@ export function mountPortal(host, api, adapters = {}) {
     }
     if(typeof token==="string"&&adapters.document)for(const format of ["pdf","png"])card.append(button("Save card "+format.toUpperCase(),()=>adapters.document({kind:"member",title:"Membership card",name:person.full_name,serial:person.login_id,token,date:"Account created "+date(person.created_at)},format)));
     const bar=e("progress");bar.max=target;bar.value=Math.min(months,target);bar.setAttribute("aria-label","Consistent giving progress");
-    const rewards=section("Rewards & Achievements",row("First giving",Number(stats.verified_count)>0?"Unlocked":"Locked"),row("Giving streak",months>=3?"Unlocked":"Locked"));rewards.classList.add("pack-rewards");if(Number(stats.verified_count)>0)rewards.dataset.earned="true";
+    const rewards=section("Rewards & Achievements");const tiles=e("div","","am-reward-grid");for(const [label,earned] of [["First giving",Number(stats.verified_count)>0],["Giving streak",months>=3],["Consistent giver",months>=target]]){const tile=e("article","","am-reward-tile");tile.dataset.earned=String(earned);const mark=e("span","","am-reward-icon");mark.append(navIcon(earned?"Status ok":"Membership"));tile.append(mark,e("strong",label),ui.statusBadge(earned?"ok":"neutral",earned?"Unlocked":"Locked"));tiles.append(tile);}rewards.append(tiles);rewards.classList.add("pack-rewards");if(Number(stats.verified_count)>0)rewards.dataset.earned="true";
     const progressPanel=section("Certificate progress",bar,e("p",months+" of "+target+" qualifying months"),e("p",months>=target?"Eligible for review; certificate issuance requires approval.":(target-months)+" qualifying months remaining.","muted"));
     const cert=certificateList(certificates);progressPanel.classList.add("pack-progress");
-    const content=box(workspaceHeading("My membership","Your card, achievements and recognition."),card,rewards,progressPanel,cert,section("Leadership recognition",e("p",roles.length?roles.join(", "):"No leadership role recorded.")),section("Gifts",...list(gifts,"No gifts allocated.",g=>row(g.title,g.collected_at?"Collected":"Available"))));
+    const content=box(ui.pageHeader({title:"My membership",sub:"Your card, achievements and recognition."}),card,rewards,progressPanel,cert,section("Leadership recognition",e("p",roles.length?roles.join(", "):"No leadership role recorded.")),section("Gifts",...list(gifts,"No gifts allocated.",g=>row(g.title,g.collected_at?"Collected":"Available"))));
     if(adapters.membership&&typeof token==="string"){
       const enhanced=e("div"),animation=disclosure("Optional animated membership view",enhanced,"form-disclosure");content.append(animation);
       animation.addEventListener("toggle",()=>{
@@ -948,22 +948,13 @@ export function mountPortal(host, api, adapters = {}) {
     return content;
   }
   function certificateList(certificates) {
-    const listView=section("Earned certificates",...list(certificates,"No issued certificates yet.",certificate=>row(
-      certificate.title,certificate.revoked_at?"Revoked":date(certificate.issued_at),
-      ...(!certificate.revoked_at&&adapters.document?["pdf","png"].map(format=>button("Download "+format.toUpperCase(),()=>adapters.document({
-        kind:"certificate",title:certificate.title,name:certificate.recipient_name,serial:certificate.id,token:certificate.id,
-        date:date(certificate.issued_at),detail:"Authorized by "+certificate.signer,
-      },format))):[]))));
-    compactRows(listView);styleRecordPanel(listView);return listView;
+    return section("Earned certificates",ui.dataTable({caption:"Earned certificates",rows:certificates,columns:[{key:"title",label:"Certificate",primary:true,value:c=>c.title},{key:"date",label:"Issued",type:"date",sort:true,value:c=>c.issued_at},{key:"status",label:"Status",type:"status",value:c=>c.revoked_at?"revoked":"issued",map:{revoked:["bad","Revoked"],issued:["ok","Issued"]}}],rowActions:c=>!c.revoked_at&&adapters.document?["pdf","png"].map(format=>({label:"Download "+format.toUpperCase(),run:()=>adapters.document({kind:"certificate",title:c.title,name:c.recipient_name,serial:c.id,token:c.id,date:date(c.issued_at),detail:"Authorized by "+c.signer},format)})):[],empty:{title:"No certificates yet",text:"Recognition issued by AMORA will appear here."}}));
   }
   function certificateView(certificates) {
-    return box(workspaceHeading("Certificates","Download recognition issued by AMORA."),certificateList(certificates));
+    return box(ui.pageHeader({title:"Certificates",sub:"Download recognition issued by AMORA."}),certificateList(certificates));
   }
   function taskList(tasks) {
-    return section("Your tasks",...list(tasks,"No assigned tasks.",t=>row(
-      t.title,t.done_at?"Completed":"Pending",
-      ...(!t.done_at?[button("Mark complete",()=>action("complete_assigned_task",{p_task:t.id},"Task completed."))]:[]),
-    )));
+    return section("Your tasks",ui.dataTable({caption:"Your tasks",rows:tasks,columns:[{key:"title",label:"Task",primary:true,value:t=>t.title},{key:"status",label:"Status",type:"status",value:t=>t.done_at?"completed":"pending",map:{completed:["ok","Completed"],pending:["wait","Pending"]}}],rowActions:t=>!t.done_at?[{label:"Mark complete",run:()=>action("complete_assigned_task",{p_task:t.id},"Task completed.")}]:[],empty:{title:"No assigned tasks",text:"Your assigned tasks will appear here."}}));
   }
   async function updatesView(){
     const noticeOwner=person.id,noticeVersion=sequence;
@@ -977,7 +968,7 @@ export function mountPortal(host, api, adapters = {}) {
     const today=Date.now();
     const time=value=>{
       if(!Number.isFinite(Date.parse(value)))return null;
-      const stamp=e("time",date(value));stamp.dateTime=value;return stamp;
+      const elapsed=Math.max(0,Date.now()-Date.parse(value)),minutes=Math.floor(elapsed/60000),hours=Math.floor(minutes/60),days=Math.floor(hours/24);const stamp=e("time",minutes<1?"Just now":minutes<60?minutes+" min ago":hours<24?hours+" h ago":days<7?days+" d ago":date(value));stamp.dateTime=value;stamp.title=date(value);return stamp;
     };
     function line(title,description,stamp,state,control){
       const item=e("li","","member-update-row"),copy=e("div","","member-update-copy"),meta=e("div","","member-update-meta");
@@ -996,7 +987,7 @@ export function mountPortal(host, api, adapters = {}) {
       return line(n.title,length>220?n.message.slice(0,220).trimEnd()+"…":n.message,time(n.created_at),null,
         length>220?button("Read announcement",()=>showAnnouncement(n),"section-link"):null);
     }),announcements===null?"Announcements couldn’t be loaded. Use Refresh to try again.":"No announcements yet.");
-    const notices=group("Notifications",notifications.slice().sort(newest).map(n=>line(n.title,n.message,time(n.created_at))),
+    const notices=group("Notifications",notifications.slice().sort(newest).map(n=>{const item=line(n.title,n.message,time(n.created_at));if(n.read_at==null){const dot=e("span","Unread","am-update-unread");item.prepend(dot);}return item;}),
       "No notifications yet. Account and payment updates will appear here.");
     let voting;
     if(person.kind==="member"){
@@ -1013,14 +1004,14 @@ export function mountPortal(host, api, adapters = {}) {
         return line(p.question,"",time(p.closes_at),current,vote);
       }),"No polls right now.");
     }
-    const contact=formDisclosure(form("Contact support",[field("subject","Subject","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{
+    const contact=button("Contact support",()=>openMemberSheet("Contact support",form("Contact support",[field("subject","Subject","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{
       await api.insert("support_requests",{person_id:person.id,subject:value(f,"subject"),message:value(f,"message")});
       report("Support request submitted.");await render();
-    },"Send request"),"Contact support");
+    },"Send request")),"section-link");
     const requests=group("Support requests",support.slice().sort(newest).map(s=>line(s.subject,s.response||s.message||"",time(s.created_at),s.response?"Reply received":"Awaiting response")),
       "No support requests. You can send one below.",contact);
     const stream=e("div","","member-update-stream");stream.append(publicNotices,notices,...(voting?[voting]:[]),requests);
-    return box(workspaceHeading("Updates","Read announcements and your notifications, vote on open polls, or contact AMORA support."),stream);
+    return box(ui.pageHeader({title:"Updates",sub:"Read announcements and your notifications, vote on open polls, or contact AMORA support."}),stream);
   }
   function showCredentials(issued){
     if(!issued?.id||!issued?.password)throw Error("The account service returned no credentials.");
@@ -2089,7 +2080,7 @@ export function mountPortal(host, api, adapters = {}) {
       else if(page==="Tickets")result=await ticketsView();
       else if(page==="Member events")result=await memberEventsView();
       else if(page==="Certificates")result=certificateView(await own("issued_certificates"));
-      else if(page==="Tasks")result=box(workspaceHeading("Assigned tasks","See what needs your attention."),taskList(await own("assigned_tasks")));
+      else if(page==="Tasks")result=box(ui.pageHeader({title:"Assigned tasks",sub:"See what needs your attention."}),taskList(await own("assigned_tasks")));
       else if(page==="Membership")result=await membershipView();
       else if(page==="Updates")result=await updatesView();
       else if(page==="Settings")result=await settingsView();
