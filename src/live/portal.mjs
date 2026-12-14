@@ -974,11 +974,12 @@ export function mountPortal(host, api, adapters = {}) {
   }
   async function updatesView(){
     const noticeOwner=person.id,noticeVersion=sequence;
-    const [notifications,support,announcements]=await Promise.all([
+    const loadUpdates=()=>Promise.all([
       own("notifications"),own("support_requests"),
       api.rows("announcements",{select:"id,title,message,created_at",published:"eq.true",archived_at:"is.null",
         order:announcementOrder+",id.asc",limit:"30"}).catch(()=>null)
     ]);
+    const [notifications,support,announcements]=await loadUpdates();
     rememberNotifications(notifications,noticeOwner,noticeVersion);
     const newest=(a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0);
     const today=Date.now();
@@ -998,14 +999,14 @@ export function mountPortal(host, api, adapters = {}) {
       else panel.append(e("p",empty,"member-updates-empty"));
       if(extra)panel.append(extra);return panel;
     }
-    const publicNotices=group("Announcements",(announcements||[]).map(n=>{
+    const announcementGroup=rows=>group("Announcements",(rows||[]).map(n=>{
       const length=n.message.length;
       return line(n.title,length>220?n.message.slice(0,220).trimEnd()+"…":n.message,time(n.created_at),null,
         length>220?button("Read announcement",()=>showAnnouncement(n),"section-link"):null);
-    }),announcements===null?"Announcements couldn’t be loaded. Use Refresh to try again.":"No announcements yet.");
+    }),rows===null?"Announcements couldn’t be loaded. Use Refresh to try again.":"No announcements yet.");const publicNotices=announcementGroup(announcements);
     const noticeItems=rows=>rows.slice().sort(newest).map(n=>{const item=line(n.title,n.message,time(n.created_at));if(n.read_at==null){const dot=e("span","Unread","am-update-unread");item.prepend(dot);}return item;});
     const notices=group("Notifications",noticeItems(notifications),"No notifications yet. Account and payment updates will appear here.");
-    let previousNotices=JSON.stringify(notifications);observeMemberData(async current=>{const rows=await own("notifications");if(!current())return;const snapshot=JSON.stringify(rows);if(snapshot===previousNotices)return;previousNotices=snapshot;rememberNotifications(rows,noticeOwner,noticeVersion);const fresh=group("Notifications",noticeItems(rows),"No notifications yet. Account and payment updates will appear here.");notices.replaceChildren(...fresh.children);});
+    
     let voting;
     if(person.kind==="member"){
       const [polls,ballots]=await Promise.all([all("polls"),own("ballots")]);
@@ -1025,8 +1026,8 @@ export function mountPortal(host, api, adapters = {}) {
       await api.insert("support_requests",{person_id:person.id,subject:value(f,"subject"),message:value(f,"message")});
       report("Support request submitted.");await render();
     },"Send request")),"section-link");
-    const requests=group("Support requests",support.slice().sort(newest).map(s=>line(s.subject,s.response||s.message||"",time(s.created_at),s.response?"Reply received":"Awaiting response")),
-      "No support requests. You can send one below.",contact);
+    const supportGroup=rows=>group("Support requests",rows.slice().sort(newest).map(s=>line(s.subject,s.response||s.message||"",time(s.created_at),s.response?"Reply received":"Awaiting response")),"No support requests. You can send one below.",contact);const requests=supportGroup(support);
+    let previous=[notifications,support,announcements].map(rows=>JSON.stringify(rows));observeMemberData(async current=>{const next=await loadUpdates();if(!current())return;const snapshots=next.map(rows=>JSON.stringify(rows));if(snapshots[0]!==previous[0]){rememberNotifications(next[0],noticeOwner,noticeVersion);notices.replaceChildren(...group("Notifications",noticeItems(next[0]),"No notifications yet. Account and payment updates will appear here.").children);}if(snapshots[1]!==previous[1])requests.replaceChildren(...supportGroup(next[1]).children);if(next[2]!==null&&snapshots[2]!==previous[2])publicNotices.replaceChildren(...announcementGroup(next[2]).children);if(next[2]===null)snapshots[2]=previous[2];previous=snapshots;});
     const stream=e("div","","member-update-stream");stream.append(publicNotices,notices,...(voting?[voting]:[]),requests);
     return box(ui.pageHeader({title:"Updates",sub:"Read announcements and your notifications, vote on open polls, or contact AMORA support."}),stream);
   }
