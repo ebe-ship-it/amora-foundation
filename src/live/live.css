@@ -652,3 +652,5 @@ html[data-theme=dark] #app .form-feedback:not([hidden]){background:#4e2928;color
 .attendance-dialog .attendance-panel .form-disclosure{margin:12px 0}
 .attendance-dialog .attendance-panel summary,.attendance-dialog .attendance-panel button{min-height:44px}
 .attendance-dialog .attendance-panel summary{display:list-item;align-content:center;cursor:pointer}
+/* Global utility buttons deliberately use 38px; modal actions need a larger touch target. */
+.event-details .event-details-actions :is(a,button),.attendance-dialog .attendance-dialog-head button{min-height:44px!important}
