@@ -168,7 +168,7 @@ export function mountPortal(host, api, adapters = {}) {
   async function signedIn(nextUser){user=nextUser;person=null;roles=[];permitted=[];page=scope?.home||"Home";workspaceHome=route==="admin"?"Admin":"Home";try{await refreshIdentity();if(route==="admin"&&person.kind==="member"&&!roles.some(r=>r==="owner"||r==="admin")&&!person.must_change_password){location.replace?.("/member#Home");if(!location.replace)location.href="/member#Home";return;}if(scope&&!inScope())page="Account";else if(scope){try{const dest=decodeURIComponent((location.hash||"").slice(1))||legacyHome;if(allowedTabs().includes(dest)){page=dest;workspaceHome=workspaceFor(page);}else if(dest&&workspaces.some(w=>w[0]===dest&&roles.includes(w[2]))){page="Account";}history.replaceState({amoraPage:page},"",(route==="members"?"/member":location.pathname)+"#"+encodeURIComponent(page));}catch{}}await render();}catch(error){api.clearSession();user=null;person=null;roles=[];permitted=[];page="Sign in";await render();throw error;}}
   async function signOut(){menuOpen=false;sequence++;try{history.replaceState(null,"",location.pathname);}catch{}try{await api.signOut();report("Signed out.");}catch{report("Local session cleared. Server sign-out could not be confirmed.",true);}finally{api.clearSession();user=null;person=null;roles=[];permitted=[];page=scope?"Sign in":"Home";await render();}}
   async function action(name,args,message){await api.rpc(name,args);report(message);await refreshIdentity();await render();}
-  const confirmAction=(label,fn)=>button(label,async()=>{if(window.confirm(label+"?"))await fn();});
+  const confirmAction=(label,fn)=>button(label,async()=>{const answer=await ui.confirmDialog({title:label+"?",confirmLabel:label,danger:/^(Remove|Reject|Revoke|Suspend|Cancel|Unpublish)/i.test(label)});if(answer.confirmed)await fn();});
   const fileInput=(required=true)=>field("evidence","Payment evidence (PNG, JPEG, WebP or PDF)","file",{accept:"image/png,image/jpeg,image/webp,application/pdf,.png,.jpg,.jpeg,.webp,.pdf",required});
   async function evidenceFile(f){
     const file=f.get("evidence");
@@ -1188,7 +1188,7 @@ export function mountPortal(host, api, adapters = {}) {
           actions.append(button(record.published?"Unpublish":"Publish",async()=>{
             await api.patch("announcements",record.id,{published:!record.published});await render();report(record.published?"Announcement unpublished.":"Announcement published.");
           },"quiet-button"),button("Remove",async()=>{
-            if(window.confirm("Remove this announcement from member and public views? You can restore it as a draft."))await change(record.id,"set_announcement_archived",{p_id:record.id,p_archived:true},"Announcement removed.");
+            if((await ui.confirmDialog({title:"Remove announcement?",body:"Remove this announcement from member and public views? You can restore it as a draft.",confirmLabel:"Remove",danger:true})).confirmed)await change(record.id,"set_announcement_archived",{p_id:record.id,p_archived:true},"Announcement removed.");
           },"quiet-button danger-action"));
         }
         const menu=disclosure("Actions",actions,"dashboard-row-menu");
@@ -1281,9 +1281,8 @@ export function mountPortal(host, api, adapters = {}) {
       if(p.id!==person?.id&&p.status!=="suspended")n.append(confirmAction("Suspend account",()=>action("set_portal_account_status",{p_person:p.id,p_status:"suspended"},"Account suspended.")));
       if(p.status==="suspended"){n.append(confirmAction("Activate account",()=>action("set_portal_account_status",{p_person:p.id,p_status:"active"},"Account activated.")));
         if(p.id!==person?.id&&p.kind==="member"&&p.login_id)n.append(button("Permanently delete unused account",async()=>{
-          const typed=window.prompt("Permanent deletion is allowed only for a suspended ordinary account with no dependent records. Type "+p.login_id+" to confirm.");
-          if(typed!==p.login_id)return;
-          if(!window.confirm("Permanently remove this account and revoke its sessions? This cannot be undone."))return;
+          const answer=await ui.confirmDialog({title:"Permanently delete unused account?",body:"Permanent deletion is allowed only for a suspended ordinary account with no dependent records. Permanently remove this account and revoke its sessions? This cannot be undone.",reasonLabel:"Type "+p.login_id+" to confirm.",confirmLabel:"Permanently delete",danger:true});const typed=answer.reason;
+          if(!answer.confirmed||typed!==p.login_id)return;
           await action("delete_suspended_account",{p_person:p.id,p_confirm_id:typed},"Unused account permanently deleted.");
         },"danger-action"));
       }
@@ -1314,7 +1313,7 @@ export function mountPortal(host, api, adapters = {}) {
         };
         if(!fields.name||!fields.description||!fields.venue)throw Error("Enter a name, description and venue.");
         if(ev){
-          if(ev.status==="published"&&!window.confirm("Save changes to "+ev.name+"? Visitors will see these changes immediately."))return;
+          if(ev.status==="published"&&!(await ui.confirmDialog({title:"Save changes to "+ev.name+"?",body:"Visitors will see these changes immediately.",confirmLabel:"Save changes"})).confirmed)return;
           await api.patch("events",ev.id,fields);
         }else await api.insert("events",{...fields,status:"draft"});
         await render();report(ev?"Event details saved.":"Event created as draft.");
@@ -1335,7 +1334,7 @@ export function mountPortal(host, api, adapters = {}) {
     content.append(section("Event suggestions",...list(suggestions,"No suggestions.",s=>row(s.title,s.description))));
     const staffOptions=people.filter(p=>p.status==="active"&&roleMap.get(p.id)?.includes("staff"));
     if(staffOptions.length&&events.length)content.append(form("Assign event staff",[field("person","Staff member","text",{options:staffOptions.map(p=>opt(p.id,p.full_name))}),field("event","Event","text",{options:events.map(ev=>opt(ev.id,ev.name))}),field("assign","Assign","text",{options:yesNo})],f=>action("assign_event_staff",{p_event:value(f,"event"),p_person:value(f,"person"),p_assign:value(f,"assign")==="true"},"Event staff assignment updated."),"Apply assignment"));
-    if(can("owner")){const members=people.filter(p=>p.status==="active"&&p.kind==="member");if(members.length)content.append(form("Issue approved certificate",[field("person","Member","text",{options:members.map(p=>opt(p.id,p.full_name))}),field("title","Certificate title","text",{maxLength:120}),field("signer","Authorized signer","text",{maxLength:120})],async f=>{if(window.confirm("Confirm this recognition has been approved."))await action("issue_certificate",{p_person:value(f,"person"),p_title:value(f,"title"),p_signer:value(f,"signer")},"Certificate issued.");},"Issue certificate"));}
+    if(can("owner")){const members=people.filter(p=>p.status==="active"&&p.kind==="member");if(members.length)content.append(form("Issue approved certificate",[field("person","Member","text",{options:members.map(p=>opt(p.id,p.full_name))}),field("title","Certificate title","text",{maxLength:120}),field("signer","Authorized signer","text",{maxLength:120})],async f=>{if((await ui.confirmDialog({title:"Confirm this recognition has been approved.",confirmLabel:"Issue certificate"})).confirmed)await action("issue_certificate",{p_person:value(f,"person"),p_title:value(f,"title"),p_signer:value(f,"signer")},"Certificate issued.");},"Issue certificate"));}
     content.append(section("Assigned tasks",...list(tasks,"No tasks assigned.",t=>row(t.title,(people.find(p=>p.id===t.person_id)?.full_name||"Member")+" · "+(t.done_at?"Completed":"Pending")))));
     content.append(section("Expense approvals",...list(expenses,"No expense proposals.",x=>row(x.title,money(x.amount_tzs)+" · "+x.status,...(x.status==="pending"?[confirmAction("Approve expense",()=>action("review_expense",{p_id:x.id,p_approve:true},"Expense approved.")),confirmAction("Reject expense",()=>action("review_expense",{p_id:x.id,p_approve:false},"Expense rejected."))]:[])))));
     content.append(section("Support inbox",...list(support,"No support requests.",s=>{const block=row(s.subject,s.message);if(!s.closed_at)block.append(form("Respond",[field("response","Response","textarea",{maxLength:2000})],f=>action("answer_support",{p_request:s.id,p_response:value(f,"response")},"Support response saved."),"Send response"));return block;})));
@@ -1829,7 +1828,7 @@ export function mountPortal(host, api, adapters = {}) {
           !["image/jpeg","image/png","image/webp"].includes(file.type)))throw Error("Choose JPEG, PNG or WebP files up to 4 MB each.");
         const captions=files.map((_,index)=>value(f,"caption"+index));
         if(captions.some(caption=>!caption))throw Error("Write a descriptive caption for each photograph.");
-        if(!window.confirm("Confirm you are authorized to upload these photographs. They stay private until you approve each one for publication."))return;
+        if(!(await ui.confirmDialog({title:"Confirm authorized upload",body:"Confirm you are authorized to upload these photographs. They stay private until you approve each one for publication.",confirmLabel:"Upload photographs"})).confirmed)return;
         let completed=0;
         const start=items.reduce((max,item)=>Math.max(max,item.position+1),0);
         picker.disabled=true;
@@ -1916,7 +1915,7 @@ export function mountPortal(host, api, adapters = {}) {
           report("Photo unpublished.");await render();
         }));
         else line.append(button("Approve photograph",async()=>{
-          if(!window.confirm("Do you have permission to publish this photograph, including any required guardian consent?"))return;
+          if(!(await ui.confirmDialog({title:"Publish photograph?",body:"Do you have permission to publish this photograph, including any required guardian consent?",confirmLabel:"Approve photograph"})).confirmed)return;
           await Promise.all([p.original_path,p.preview_path].map(path=>api.signedUrl("amora-gallery",path)));
           await api.patch("gallery_photos",p.id,{approved:true});
           report("Photograph approved.");await render();
