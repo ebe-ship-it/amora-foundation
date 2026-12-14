@@ -228,7 +228,7 @@ export function mountPortal(host, api, adapters = {}) {
     const makeSwitcher=()=>{if(entries.length<2)return null;const select=e("select","","role-switcher am-shell-switcher");select.setAttribute("aria-label","Switch workspace");for(const [id,label,role] of entries){const o=e("option",label+(role&&!can(role)?" · locked":""));o.value=id;select.append(o);}select.value=workspaceHome;select.addEventListener("change",()=>{const next=select.value;void chooseWorkspace(next).catch(error=>{report(error.message,true);drawShell();});});return select;};
     const help=()=>button("Help",()=>openPageHelp(),"am-shell-quiet");
     const logout=()=>button("Sign out",signOut,"am-shell-quiet");
-    const theme=()=>{const dark=document.documentElement.dataset.theme==="dark",b=button("",()=>{document.documentElement.dataset.theme=dark?"light":"dark";try{localStorage.setItem("amora-appearance",document.documentElement.dataset.theme);}catch{}for(const t of header.querySelectorAll(".am-shell-theme")){const nextDark=document.documentElement.dataset.theme==="dark";t.replaceChildren(navIcon(nextDark?"Theme sun":"Theme moon"));t.setAttribute("aria-pressed",String(nextDark));t.title=nextDark?"Use light appearance":"Use dark appearance";}}, "am-shell-icon am-shell-theme theme-control");b.append(navIcon(dark?"Theme sun":"Theme moon"));b.setAttribute("aria-label","Toggle light and dark appearance");b.setAttribute("aria-pressed",String(dark));b.title=dark?"Use light appearance":"Use dark appearance";return b;};
+    const theme=()=>{const dark=document.documentElement.dataset.theme==="dark",b=button("",()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==="dark"?"light":"dark";try{localStorage.setItem("amora-appearance",document.documentElement.dataset.theme);}catch{}for(const t of header.querySelectorAll(".am-shell-theme")){const nextDark=document.documentElement.dataset.theme==="dark";t.replaceChildren(navIcon(nextDark?"Theme sun":"Theme moon"));t.setAttribute("aria-pressed",String(nextDark));t.title=nextDark?"Use light appearance":"Use dark appearance";}}, "am-shell-icon am-shell-theme theme-control");b.append(navIcon(dark?"Theme sun":"Theme moon"));b.setAttribute("aria-label","Toggle light and dark appearance");b.setAttribute("aria-pressed",String(dark));b.title=dark?"Use light appearance":"Use dark appearance";return b;};
     const navButton=(name,shortLabel)=>{const b=button("",()=>go(name),"nav-item am-shell-nav-item");b.append(navIcon(name),e("span",shortLabel||labelFor(name)));if(name===page)b.setAttribute("aria-current","page");return b;};
     const sidebar=e("div","","am-shell-sidebar");
     sidebar.append(brand(),e("p",workspaceLabel(),"am-shell-workspace"));
@@ -240,7 +240,7 @@ export function mountPortal(host, api, adapters = {}) {
     const short={"Payment queue":"Verify","Finance history":"History"};
     if(hasBottom){
       mobile.append(...primary.map(k=>navButton(k,short[k])));
-      const more=button("",()=>{if(shellSheet?.open)return;const content=e("div","","am-shell-more-content"),tiles=e("div","","am-shell-more-grid");if(workspaceHome==="Admin")tiles.classList.add("admin-nav-drawer");tiles.append(...rest.map(k=>navButton(k)));content.append(tiles);const sw=makeSwitcher();if(sw)content.append(sw);content.append(help(),logout());shellSheet=ui.sheet({title:"More",content});shellSheet.classList.add("am-shell-more-sheet");more.setAttribute("aria-expanded","true");shellSheet.addEventListener("close",()=>{more.setAttribute("aria-expanded","false");shellSheet=null;},{once:true});},"nav-item am-shell-nav-item am-shell-more-button");
+      const more=button("",()=>{if(shellSheet?.open)return;const content=e("div","","am-shell-more-content"),tiles=e("div","","am-shell-more-grid");if(workspaceHome==="Admin")tiles.classList.add("admin-nav-drawer");tiles.append(...rest.map(k=>navButton(k)));content.append(tiles);const sw=makeSwitcher();if(sw)content.append(sw);content.append(help(),logout());shellSheet=ui.sheet({title:"More",content});shellSheet.classList.add("am-shell-more-sheet");more.setAttribute("aria-expanded","true");const opened=shellSheet;opened.addEventListener("close",()=>{more.setAttribute("aria-expanded","false");if(shellSheet===opened)shellSheet=null;},{once:true});},"nav-item am-shell-nav-item am-shell-more-button");
       more.append(navIcon("More"),e("span","More"));more.setAttribute("aria-haspopup","dialog");more.setAttribute("aria-expanded","false");if(rest.includes(page))more.setAttribute("aria-current","page");mobile.append(more);
     }
     nav.className="am-shell-navigation";nav.id="workspace-navigation";nav.hidden=false;nav.replaceChildren(sidebar,mobile);
@@ -252,9 +252,9 @@ export function mountPortal(host, api, adapters = {}) {
     if(panel){
       if(allowedTabs().includes("Account"))panel.append(navButton("Account"));
       if(isStaff&&allowed.has("Event staff"))panel.append(navButton("Event staff"));
-      if(allowedTabs().includes("Updates")&&!allowed.has("Updates"))panel.append(navButton("Updates"));
+      
       const mobileControls=e("div","","am-shell-mobile-controls"),switcher=makeSwitcher();if(switcher)mobileControls.append(switcher);mobileControls.append(theme(),help(),logout());panel.append(mobileControls);
-      const desktopControls=e("div","","am-shell-desktop-controls");desktopControls.append(help(),logout());panel.append(desktopControls);
+      
     }
     actions.append(avatar);
     header.className="am-shell-header";const mobileBrand=brand();mobileBrand.classList.add("am-shell-mobile-brand");header.replaceChildren(mobileBrand,actions);
