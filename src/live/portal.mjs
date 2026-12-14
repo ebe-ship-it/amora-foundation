@@ -60,7 +60,7 @@ export function mountPortal(host, api, adapters = {}) {
   const e=(tag,text="",cls="")=>{const n=document.createElement(tag);n.textContent=String(text??"");if(cls)n.className=cls;return n;};
   const box=(...children)=>{const n=e("div","","stack");n.append(...children);return n;};
   const section=(title,...children)=>{const n=e("section","","card section");n.append(e("h2",title),...children);return n;};
-  const ui=createUI({e,navIcon,reducedMotion,evidenceFile,privateReceiptPreview});
+  const ui=createUI({e,navIcon,reducedMotion,evidenceFile,privateReceiptPreview,doc:document});
   const date=v=>v&&!Number.isNaN(Date.parse(v))?new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Dar_es_Salaam"}).format(new Date(v)):"Not scheduled";
   const sum=rows=>rows.reduce((n,r)=>n+BigInt(r.amount_tzs),0n);
   const status=e("p","","notice");
@@ -260,6 +260,7 @@ export function mountPortal(host, api, adapters = {}) {
     header.className="am-shell-header";const mobileBrand=brand();mobileBrand.classList.add("am-shell-mobile-brand");header.replaceChildren(mobileBrand,actions);
   }
   const publicPortalLinks=[["Member sign-in","/member"],["Guest ticket lookup","/guest"],["Administrator","/admin"],["Treasury","/treasurer"],["Event staff","/staff"],["Verify a document","/verify"],["Help","/guide"]];
+  function openMemberSheet(title,content){if(shellSheet?.open)shellSheet.close();const sheet=ui.sheet({title,content});shellSheet=sheet;sheet.classList.add("am-member-sheet");sheet.addEventListener("close",()=>{if(shellSheet===sheet)shellSheet=null;},{once:true});return sheet;}
   function drawShell(){
     if(shellSheet?.open){const old=shellSheet;shellSheet=null;old.close();}
     if(nav.parentElement!==host)host.insertBefore(nav,main);
@@ -452,7 +453,7 @@ export function mountPortal(host, api, adapters = {}) {
     const events=await all("events",{select:"id,name,description,venue,starts_at,price_tzs,guests_allowed,status",status:"eq.published",order:"starts_at.asc.nullslast"},false);
     return box(ui.pageHeader({eyebrow:"EVENTS",title:"Events",sub:"Find your next AMORA gathering."}),nativeEvents(events.filter(ev=>!ev.starts_at||Date.parse(ev.starts_at)>Date.now())));
   }
-  function nativeEvents(events){
+  function nativeEvents(events,includeSuggestion=true){
     const block=e("section","","am-public-events");
     const datePart=new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",timeZone:"Africa/Dar_es_Salaam"});
     function eventCard(ev){
@@ -473,7 +474,7 @@ export function mountPortal(host, api, adapters = {}) {
     if(dated.length)block.append(grid);
     if(undated.length){const later=e("div","","am-event-grid");later.append(...undated.map(eventCard));block.append(e("h2","Dates to be announced"),later);}
     if(!events.length)block.append(ui.emptyState({title:"No events yet",text:"New gatherings will appear here. Check back soon.",icon:"Tickets"}));
-    if(user){const suggestion=e("article","","am-event-card am-event-suggestion");suggestion.append(e("h3","Suggest an event"),e("p","Help shape the foundation's next gathering."),button("Suggest an event",()=>{const existing=eventSuggestion();existing.open=true;const sheet=ui.sheet({title:"Suggest an event",content:existing});shellSheet=sheet;sheet.addEventListener("close",()=>{if(shellSheet===sheet)shellSheet=null;},{once:true});},"section-link"));block.append(suggestion);}
+    if(user&&includeSuggestion){const suggestion=e("article","","am-event-card am-event-suggestion");suggestion.append(e("h3","Suggest an event"),e("p","Help shape the foundation's next gathering."),button("Suggest an event",()=>{const existing=eventSuggestion();existing.open=true;const sheet=ui.sheet({title:"Suggest an event",content:existing});shellSheet=sheet;sheet.addEventListener("close",()=>{if(shellSheet===sheet)shellSheet=null;},{once:true});},"section-link"));block.append(suggestion);}
     return block;
   }
   function paymentInstruction(destination, purpose, amount, proofLink) {
@@ -589,25 +590,26 @@ export function mountPortal(host, api, adapters = {}) {
   async function homeView(){
     if(user){
       const noticeOwner=person.id,noticeVersion=sequence;
-      const [events,notifications,proofs]=await Promise.all([getUpcoming(),own("notifications"),own("payment_proofs",proofColumns)]);
+      const [events,notifications,proofs,payments]=await Promise.all([getUpcoming(),own("notifications"),own("payment_proofs",proofColumns),own("payments")]);
       rememberNotifications(notifications,noticeOwner,noticeVersion);
-      const welcome=e("section","","member-hero compact-member-hero");
-      welcome.append(e("span","MEMBER WORKSPACE","eyebrow"),e("h1","Welcome, "+person.full_name+"."),e("p","See what’s next, check your contributions, and save your event tickets."),e("span",person.login_id,"member-id-chip"));
-      const news=section("Your updates",...list(notifications.slice().sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,2),"No new updates.",n=>row(n.title,n.message)));
-      news.append(button("View notifications",()=>go("Updates"),"section-link"));
-      const pending=proofs.filter(p=>p.status==="submitted").length;
-      const replyCount=proofs.filter(p=>p.status==="clarification").length;
-      const statusCard=section("Giving status",e("p",pending?(pending+" proof"+(pending===1?"":"s")+" awaiting review."):"No proofs awaiting review."),button("View giving",()=>go("Giving"),"section-link"));
-      if(replyCount)statusCard.append(e("p",replyCount+(replyCount===1?" proof needs":" proofs need")+" a reply from you.","notice"));
-      const quick=groupGrid([
-        shortcut("Membership","Membership card","Card and achievements"),
-        shortcut("Tickets","My tickets","Save an issued pass"),
-        shortcut("Giving","Giving and receipts","Send or check payment proof"),
-        shortcut("Tasks","Assigned tasks","See what needs attention"),
-      ]);
-      const steps=firstSteps();
-      const updates=e("div","","member-home-updates");updates.append(statusCard,news);
-      return box(welcome,...(steps?[steps]:[]),e("h2","Quick actions"),quick,memberEventSection(events),updates);
+      const head=ui.pageHeader({eyebrow:"MEMBER WORKSPACE",title:"Welcome, "+person.full_name+".",sub:"See what’s next, check your contributions, and save your event tickets."});
+      head.append(e("span",person.login_id,"member-id-chip"));
+      const content=box(head),steps=firstSteps();if(steps)content.append(steps);
+      const attention=e("div","","am-member-attention"),stats=e("div","","stat-row"),news=section("Latest updates"),upcoming=section("Next event");
+      const later=section("More events");content.append(attention,stats,upcoming,later,news);
+      const paint=(events,notifications,proofs,payments)=>{
+        attention.replaceChildren();attention.hidden=!proofs.some(p=>p.status==="clarification");
+        if(!attention.hidden)attention.append(e("h2","Needs your attention"),e("p","The treasurer has a question about your payment."),button("Reply",()=>go("Giving"),"section-link"));
+        const verified=payments.filter(p=>p.status==="verified"),pending=payments.filter(p=>p.status==="pending").length+proofs.filter(p=>p.status==="submitted").length;
+        const month=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Dar_es_Salaam",year:"numeric",month:"2-digit"}),key=v=>month.format(new Date(v));
+        const label=new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Dar_es_Salaam",year:"numeric",month:"long"}).format(new Date());
+        stats.replaceChildren(ui.statCard({label:"Verified giving",value:sum(verified),isMoney:true,kind:"ok",hint:"Verified transfers only",icon:"Giving",onClick:()=>go("Giving")}),ui.statCard({label:"This month",value:sum(verified.filter(p=>p.reviewed_at&&key(p.reviewed_at)===key(Date.now()))),isMoney:true,hint:"Verified in "+label,onClick:()=>go("Giving")}),ui.statCard({label:"Awaiting review",value:pending,kind:"wait",hint:"Only verified payments count",onClick:()=>go("Giving")}));
+        upcoming.replaceChildren(e("h2","Next event"),events.length?nativeEvents(events.slice(0,1),false):ui.emptyState({title:"No upcoming events",text:"New gatherings will appear here. Check back soon.",action:button("Suggest an event",()=>{const form=eventSuggestion();form.open=true;openMemberSheet("Suggest an event",form);},"section-link")}));
+        later.hidden=events.length<2;later.replaceChildren(e("h2","More events"),nativeEvents(events.slice(1,3),false),button("All events",()=>go("Member events"),"section-link"));
+        news.replaceChildren(e("h2","Latest updates"),...list(notifications.slice().sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,2),"No new updates.",n=>row(n.title,n.message+" · "+date(n.created_at))),button("All updates",()=>go("Updates"),"section-link"));
+      };
+      paint(events,notifications,proofs,payments);
+      return content;
     }
 
     const home=e("div","","amora-home");
@@ -743,10 +745,9 @@ export function mountPortal(host, api, adapters = {}) {
     const verified=payments.filter(p=>p.status==="verified"),pending=payments.filter(p=>p.status==="pending");
     const currentMonth=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Dar_es_Salaam",year:"numeric",month:"2-digit"});
     const monthKey=v=>currentMonth.format(new Date(v));
-    const total=e("div","","card balance");total.append(e("p","Total verified contributions"),e("div",money(sum(verified)),"money big"),e("p","This month: "+money(sum(verified.filter(p=>p.reviewed_at&&monthKey(p.reviewed_at)===monthKey(Date.now()))))),e("p","Verified transfers only.","muted"));
-    const content=box(workspaceHeading("Giving","Your verified contributions, payment status and receipts."),total);
+    const content=box();
     const awaiting=proofs.filter(p=>p.status==="submitted"),needsReply=proofs.filter(p=>p.status==="clarification");
-    const pendingPanel=e("div","","pending-summary");pendingPanel.append(box(e("span","AWAITING REVIEW","eyebrow"),e("strong",String(pending.length+awaiting.length)),e("p","Proofs awaiting review. Only verified payments count toward your total.","muted")));if(needsReply.length)pendingPanel.append(box(e("span","ACTION NEEDED","eyebrow"),e("strong",String(needsReply.length)),e("p","Treasury needs more information. Open Payment submissions below to see what was requested.","muted")));content.append(pendingPanel);
+    const stats=e("div","","stat-row");stats.append(ui.statCard({label:"Total verified",value:sum(verified),isMoney:true,kind:"ok",hint:"Verified transfers only"}),ui.statCard({label:"This month",value:sum(verified.filter(p=>p.reviewed_at&&monthKey(p.reviewed_at)===monthKey(Date.now()))),isMoney:true}),ui.statCard({label:"Awaiting review",value:pending.length+awaiting.length,kind:"wait",hint:"Only verified payments count"}));
     const guide=e("section","","payment-guide proof-journey");guide.append(e("span","MEMBER GIVING","eyebrow"),e("h2","How to pay with M-Pesa"),e("p","Thank you for supporting AMORA. You’ll send the money in M-Pesa and share your screenshot here. The website doesn’t take the payment.","muted"));
     const selected=paymentDestination;paymentDestination="general";
     const recent=recentSubmittedProof?.personId===person.id?recentSubmittedProof:null;
@@ -755,7 +756,7 @@ export function mountPortal(host, api, adapters = {}) {
       const received=e("div","","proof-received");received.setAttribute("role","status");
       received.append(statusArt("completion-check"),e("strong","Proof submitted"),e("p","Receipt sent. Waiting for treasurer approval. Follow its progress under Payment submissions."));
       received.append(button("View submitted receipt",()=>openPaymentEvidence(recent.id,"Your submitted receipt"),"section-link"));
-      guide.append(received);
+      content.append(received);
     }else if(recent)recentSubmittedProof=null;
     const step=(number,title,detail)=>{const section=e("div","","proof-step");section.append(e("span",String(number),"proof-number"),box(e("h3",title),e("p",detail,"muted")));return section;};
     const first=step(1,"Choose what you’re paying for","Pick an event, a campaign or General giving. We’ll show the amount when there’s a set price.");
@@ -833,12 +834,13 @@ export function mountPortal(host, api, adapters = {}) {
       if(!result?.id||(!result.existing&&result.status!=="submitted"))throw Error("Submission not confirmed. Retry the same file.");
       if(result.status==="submitted")recentSubmittedProof={id:result.id,personId:person.id};
       const received=result.existing?"This proof is already in your submission history.":"Receipt sent. Waiting for treasurer approval.";
-      report(received);await render();if(status.hidden)report(received);
+      report(received);await render();if(status.hidden)report(received);ui.toast(received);
     },"Submit proof",!paymentOpen);
     proof.id="member-proof";proof.noValidate=true;
     const fileField=proof.querySelector('input[name="evidence"]');
     if(fileField)proof.insertBefore(privateReceiptPreview(fileField),fileField.parentElement.nextSibling);
     if(fileField)proof.insertBefore(receiptHints(fileField),proof.querySelector('[type="submit"]'));
+    const submit=proof.querySelector("button"),missing=e("p","Add your screenshot to continue.","muted");if(submit&&fileField){submit.disabled=true;proof.insertBefore(missing,submit);fileField.addEventListener("change",()=>{submit.disabled=!fileField.files?.length;missing.hidden=!submit.disabled;});}
     third.append(proof);
     if(paymentOpen)guide.append(first,second,third,section("What happens next?",
       e("p","The treasurer checks the transfer against the funds AMORA received. You can follow the status under Payment submissions below."),
@@ -854,33 +856,25 @@ export function mountPortal(host, api, adapters = {}) {
       guide.append(paymentInstruction(null,"Member contributions",""),section("What to do when submissions reopen",steps),
         e("p","Already sent a screenshot? You can still see its status and download verified receipts below.","muted"));
     }
-    content.insertBefore(guide,pendingPanel);
-    const submissions=section("Payment submissions",...list(proofs.filter(p=>p.status!=="verified"),"Your submitted proofs will appear here.",p=>{
-      const item=row(p.purpose,proofLabel(p)+" · "+date(p.created_at));if(p.review_reason)item.append(e("p",p.review_reason,"notice"));if(p.status==="clarification")item.append(formDisclosure(form("Reply to treasurer",[field("message","Your reply","textarea",{maxLength:1000})],f=>action("reply_payment_proof",{p_id:p.id,p_message:value(f,"message")},"Reply sent to treasury."),"Send reply"),"Reply"));if(p.member_reply)item.append(e("p","Your reply: "+p.member_reply,"muted"));if(p.status==="uploading")item.append(e("p","Retry the same file using the upload form.","muted"));else item.append(button("View submitted receipt",()=>openPaymentEvidence(p.id,"Your submitted receipt"),"section-link"));return item;
-    }));styleRecordPanel(submissions);content.append(submissions);
-    const breakdown=section("Your giving by purpose");
-    const groups=new Map();for(const p of verified){const key=p.event_id?"event:"+p.event_id:p.campaign_id?"campaign:"+p.campaign_id:"general";const label=p.event_id?"Event: "+(events.find(x=>x.id===p.event_id)?.name||p.purpose):p.campaign_id?"Campaign: "+(campaigns.find(x=>x.id===p.campaign_id)?.name||p.purpose):"General giving";const item=groups.get(key)||{label,total:0,count:0};item.total+=Number(p.amount_tzs);item.count++;groups.set(key,item);}
-    for(const g of groups.values())breakdown.append(row(g.label,money(g.total)+" · "+g.count+" verified transfer"+(g.count===1?"":"s")));
-    if(!groups.size)breakdown.append(e("p","Your verified event, campaign and general contributions will appear here.","empty"));content.append(breakdown);
-    const history=section("Contribution history"),statusFilter=e("select");statusFilter.setAttribute("aria-label","Filter payments by status");
-    for(const option of [opt("all","All payments"),opt("verified","Verified"),opt("pending","Pending"),opt("rejected","Rejected"),opt("reversed","Reversed")]){const o=e("option",option.label);o.value=option.value;statusFilter.append(o);}
-    const records=e("div","","stack");history.append(statusFilter,records);
-    function paintHistory(){
-      const selected=payments.filter(p=>statusFilter.value==="all"||!statusFilter.value||p.status===statusFilter.value).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
-      records.replaceChildren(...list(selected,"No matching contribution records.",p=>{
-        const article=row(p.purpose,money(p.amount_tzs)+" · "+p.status+" · "+date(p.paid_at));
-        if(paymentOpen&&p.status==="pending"&&!proofs.some(r=>r.id===p.id))article.append(form("Upload missing evidence",[fileInput()],async f=>{await api.upload("payment-evidence",p.id+"/evidence",await evidenceFile(f));report("Evidence uploaded.");await render();},"Upload"));return article;
-      }));compactRows(records);
+    const openContribution=button("Submit contribution",()=>openMemberSheet("Submit a contribution",guide),"primary");openContribution.disabled=!paymentOpen;
+    const actions=[openContribution];if(!paymentOpen)actions.push(e("p","Submissions are paused.","muted"));
+    if(verified.length)actions.push(button("Download report (PDF)",async()=>{if(verified.length>1000)throw Error("Contact Treasury for a report covering this many contributions.");const {reportDownload}=await import("./documents.mjs");await reportDownload("Contributions · "+person.full_name,[["Purpose",2],["Amount (TZS)",1],["Verified",1.4]],verified.map(p=>[p.purpose,money(p.amount_tzs),date(p.reviewed_at)]));},"section-link"));
+    const head=ui.pageHeader({eyebrow:"GIVING",title:"Giving",sub:"Your verified contributions, payment status and receipts.",actions});content.prepend(head);if(!paymentOpen)content.insertBefore(guide,head.nextSibling);content.insertBefore(stats,content.children[ paymentOpen?1:2 ]||null);
+    if(needsReply.length){const banner=e("div","","am-member-attention");banner.append(e("h2","Needs your reply"),e("p","Treasury needs more information on "+needsReply.length+" payment(s)."),button("Open",()=>content.querySelector("#member-submissions")?.scrollIntoView({behavior:motionBehavior()}),"section-link"));content.insertBefore(banner,stats.nextSibling);}
+    if(paymentOpen&&selected!=="general")requestAnimationFrame(()=>{if(content.isConnected&&!shellSheet?.open)openMemberSheet("Submit a contribution",guide);});
+    const outstanding=proofs.filter(p=>p.status!=="verified");
+    if(outstanding.length){
+      const submissions=section("My submissions");submissions.id="member-submissions";
+      submissions.append(ui.dataTable({id:"proof-history",caption:"Payment submissions",rows:outstanding,columns:[{key:"date",label:"Date",type:"date",sort:true,value:p=>p.created_at},{key:"purpose",label:"What for",primary:true,value:p=>{const item=box(e("strong",p.purpose));if(p.review_reason)item.append(e("p",p.review_reason,"notice"));if(p.member_reply)item.append(e("p","Your reply: "+p.member_reply,"muted"));if(p.status==="uploading")item.append(e("p","Retry the same file using the upload form.","muted"));return item;}},{key:"status",label:"Status",type:"status",value:p=>p.status}],rowActions:p=>[...(p.status==="uploading"?[]:[{label:"View receipt",run:()=>openPaymentEvidence(p.id,"Your submitted receipt")}]),...(p.status==="clarification"?[{label:"Reply",run:()=>openMemberSheet("Reply to treasurer",form("Reply to treasurer",[field("message","Your reply","textarea",{maxLength:1000})],f=>action("reply_payment_proof",{p_id:p.id,p_message:value(f,"message")},"Reply sent to treasury."),"Send reply"))}]:[])]}));
+      content.append(submissions);
     }
-    statusFilter.addEventListener("change",paintHistory);paintHistory();content.append(history);
+    const groups=new Map();for(const p of verified){const key=p.event_id?"event:"+p.event_id:p.campaign_id?"campaign:"+p.campaign_id:"general";const label=p.event_id?"Event: "+(events.find(x=>x.id===p.event_id)?.name||p.purpose):p.campaign_id?"Campaign: "+(campaigns.find(x=>x.id===p.campaign_id)?.name||p.purpose):"General giving";const item=groups.get(key)||{label,total:0n,count:0};item.total+=BigInt(p.amount_tzs);item.count++;groups.set(key,item);}
     const issued=verified.map(p=>({p,r:receipts.find(r=>contributions.some(c=>c.payment_id===p.id&&c.id===r.contribution_id))})).filter(x=>x.r);
-    const receiptList=section("Receipts",...list(issued,"No verified receipts yet.",({p,r})=>row(p.purpose,money(p.amount_tzs)+" · "+date(p.reviewed_at),...(adapters.document?["pdf","png"].map(format=>button("Download "+format.toUpperCase(),()=>adapters.document({kind:"receipt",title:p.purpose,name:person.full_name,serial:r.id,token:r.id,date:date(p.reviewed_at),amount:p.amount_tzs},format))):[]))));
-    compactRows(receiptList);content.append(receiptList);
-    if(verified.length)content.append(button("Download my contribution report PDF",async()=>{
-      if(verified.length>1000)throw Error("Contact Treasury for a report covering this many contributions.");
-      const {reportDownload}=await import("./documents.mjs");
-      await reportDownload("Contributions · "+person.full_name,[["Purpose",2],["Amount (TZS)",1],["Verified",1.4]],verified.map(p=>[p.purpose,money(p.amount_tzs),date(p.reviewed_at)]));
-    },"section-link"));
+    const history=section("Contribution history");
+    history.append(ui.dataTable({id:"giving-history",caption:"Contribution history",rows:payments.slice().sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))),columns:[{key:"date",label:"Date",type:"date",sort:true,value:p=>p.paid_at},{key:"purpose",label:"What for",primary:true,value:p=>p.purpose},{key:"amount",label:"Amount",type:"money",sort:true,value:p=>p.amount_tzs},{key:"status",label:"Status",type:"status",value:p=>p.status}],search:{placeholder:"Search contributions",fields:["purpose","reference"]},filters:[{key:"status",label:"Filter payments by status",options:[["all","All payments"],["verified","Verified"],["pending","Pending"],["rejected","Rejected"],["reversed","Reversed"]]}],totals:{label:"Verified total",column:"amount",where:p=>p.status==="verified"},empty:{title:"No contributions yet",text:"Verified payments will appear here."},rowActions:p=>{const rec=issued.find(x=>x.p.id===p.id)?.r;if(rec&&adapters.document)return ["pdf","png"].map(format=>({label:"Receipt "+format.toUpperCase(),run:()=>adapters.document({kind:"receipt",title:p.purpose,name:person.full_name,serial:rec.id,token:rec.id,date:date(p.reviewed_at),amount:p.amount_tzs},format)}));if(paymentOpen&&p.status==="pending"&&!proofs.some(r=>r.id===p.id))return [{label:"Add receipt",run:()=>openMemberSheet("Upload missing evidence",form("Upload missing evidence",[fileInput()],async f=>{await api.upload("payment-evidence",p.id+"/evidence",await evidenceFile(f));report("Evidence uploaded.");await render();},"Upload"))}];return [];}}));
+    content.append(history);
+    if(groups.size)content.append(section("Giving by purpose",ui.dataTable({caption:"Giving by purpose",rows:[...groups.values()],columns:[{key:"purpose",label:"Purpose",primary:true,value:g=>g.label},{key:"count",label:"Transfers",type:"integer",value:g=>g.count},{key:"total",label:"Total",type:"money",value:g=>g.total}]})));
+
     return content;
   }
   async function ticketsView(){
@@ -2114,7 +2108,7 @@ export function mountPortal(host, api, adapters = {}) {
         for(const node of [...result.children].filter(n=>n.tagName==="FORM"&&["Profile","Change your password","Change your membership login ID"].includes(n.querySelector("h2")?.textContent))){const fold=formDisclosure(node);result.append(fold);}
       }
       if((user&&inScope()&&["Admin","Treasurer","Event staff"].includes(page))||(!user&&page==="Guest")){const panel=tourPanel(currentTour());if(panel)result.insertBefore(panel,result.children[1]||null);}
-      if(user&&!person?.must_change_password&&["Home","Giving","Updates","Membership","Tickets","Treasurer","Payment queue"].includes(page)){const refresh=button("Refresh",()=>render(),"section-link refresh-view");refresh.setAttribute("aria-label","Refresh "+labelFor(page));const controls=e("div","","view-utilities");controls.append(refresh,button("Help",()=>openPageHelp(),"section-link"));result.append(controls);}
+      if(user&&!person?.must_change_password&&["Updates","Membership","Tickets","Treasurer","Payment queue"].includes(page)){const refresh=button("Refresh",()=>render(),"section-link refresh-view");refresh.setAttribute("aria-label","Refresh "+labelFor(page));const controls=e("div","","view-utilities");controls.append(refresh,button("Help",()=>openPageHelp(),"section-link"));result.append(controls);}
       main.replaceChildren(status,result,...(!user?[publicFooter()]:[]));
       if ((user && (inScope() || person?.must_change_password) || page === "Guest") && typeof mountPageGuide === "function") {
         const disposeGuide = mountPageGuide(result, person?.must_change_password ? "Account" : page, person?.id);
