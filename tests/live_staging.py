@@ -136,6 +136,18 @@ def run():
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
                 owner_context, administrator = authenticate(browser, "/admin", "AMR-OWNERTEST")
+                tour = administrator.get_by_label("Getting started walkthrough")
+                expect(tour.get_by_role("heading", name="Manage AMORA")).to_be_visible()
+                expect(tour.get_by_role("button", name="Back", exact=True)).to_be_disabled()
+                tour.get_by_role("button", name="Next", exact=True).click()
+                expect(tour.get_by_role("heading", name="Add members and staff")).to_be_visible()
+                tour.get_by_role("button", name="Back", exact=True).click()
+                expect(tour.get_by_role("button", name="Back", exact=True)).to_be_disabled()
+                tour.get_by_role("button", name="Skip tour").click()
+                expect(tour).to_have_count(0)
+                administrator.reload()
+                expect(administrator.get_by_role("heading", name="Administration", exact=True)).to_be_visible()
+                expect(tour).to_have_count(0)
                 assert rpc(administrator, "member_payments_open").json() is False
                 assert not rpc(administrator, "set_member_payments", {"p_open": True}).ok
                 assert not settings(administrator, "member", open=True).ok
