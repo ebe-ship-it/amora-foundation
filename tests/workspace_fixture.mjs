@@ -2,6 +2,7 @@
 // No production credentials, no network calls and no live writes.
 import {createUI,money} from "../src/live/ui/ui.mjs";
 import {approvalMissing} from "../src/live/ui/treasury-validation.mjs";
+import {createAdmissionGate} from "../src/live/ui/admission-gate.mjs";
 export async function exercise(source, route, options={}) {
   const escape=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
   class Element {
@@ -56,7 +57,7 @@ export async function exercise(source, route, options={}) {
   const loc={pathname:route,search:"",href:route,origin:"http://fixture.invalid"};
   const win={matchMedia:q=>({matches:/min-width:(?:900|1024)px/.test(q)&&!!options.desktop}),scrollTo(){},confirm:()=>false};
   const safeSource=source.replace(/^import .*?;\n/gm,"").replace(/^export /gm,"").replace("  void start();","  return {start,signedIn,go,chooseWorkspace};");
-  const mount=new Function("document","window","location","navigator","localStorage","URLSearchParams","requestAnimationFrame","cancelAnimationFrame","history","createUI","money","approvalMissing","FormData",safeSource+"\nreturn mountPortal;")(document,win,loc,{connection:{saveData:true}},{getItem:()=>null,setItem:()=>{}},class{get(){return null;}},()=>0,()=>{},{replaceState(){}},createUI,money,approvalMissing,FixtureFormData);
+  const mount=new Function("document","window","location","navigator","localStorage","URLSearchParams","requestAnimationFrame","cancelAnimationFrame","history","createUI","money","approvalMissing","createAdmissionGate","FormData",safeSource+"\nreturn mountPortal;")(document,win,loc,{connection:{saveData:true}},{getItem:()=>null,setItem:()=>{}},class{get(){return null;}},()=>0,()=>{},{replaceState(){}},createUI,money,approvalMissing,createAdmissionGate,FixtureFormData);
   const control=mount(host,api,{intakeLocked:!options.intake,document:async()=>{}});
   await control.start();
   if(!options.signedOut&&["/admin","/member","/members","/treasurer","/staff"].includes(route))await control.signedIn({id:"fixture-auth",factors:[]});
