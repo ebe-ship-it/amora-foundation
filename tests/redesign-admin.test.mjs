@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {readFileSync} from "node:fs";
+import {exercise} from "./workspace_fixture.mjs";
+import {confirmationReasonValid} from "../src/live/ui/confirmation-gate.mjs";
+const source=readFileSync(new URL("../src/live/portal.mjs",import.meta.url),"utf8");
+const find=(root,text)=>root.querySelectorAll("button").find(n=>n.textContent===text);
+test("admin overview, directory filters, owner-only duties and account creation sheet",async()=>{
+ const x=await exercise(source,"/admin",{adminFixtures:true});
+ assert(x.main().textContent.includes("Needs attention"));
+ assert.equal(x.main().querySelector(".admin-everyday").querySelectorAll(".workspace-tile").length,3);
+ await x.go("People");const directory=x.main().querySelector("#people-directory");
+ assert(directory);assert(directory.textContent.includes("AMR-OTHER"));
+ assert(directory.textContent.includes("Suspended"));
+ assert.equal(x.main().querySelectorAll("form").length,0);
+ directory.setFilter("status","suspended");assert(!directory.textContent.includes("AMR-FIXTURE"));assert(directory.textContent.includes("AMR-OTHER"));
+ directory.setFilter("kind","guest");assert(!directory.textContent.includes("AMR-OTHER"));
+ directory.setFilter("kind","all");
+ await find(x.main(),"Add a person").fire("click");const sheet=x.body.querySelector("dialog");
+ assert(sheet?.open);assert(sheet.querySelector("form").elements.namedItem("name"));
+ assert.deepEqual(sheet.querySelectorAll("input").filter(n=>n.name==="roles").map(n=>n.value),["staff","treasurer","admin"]);sheet.close();
+ const ordinary=await exercise(source,"/admin",{role:"admin",adminFixtures:true});await ordinary.go("People");await find(ordinary.main(),"Add a person").fire("click");
+ assert.deepEqual(ordinary.body.querySelector("dialog").querySelectorAll("input").filter(n=>n.name==="roles").map(n=>n.value),["staff","treasurer"]);
+});
+test("typed deletion confirmation rejects wrong IDs and preserves original RPC payload",async()=>{
+ const x=await exercise(source,"/admin",{adminFixtures:true});await x.go("People");
+ const remove=find(x.main(),"Permanently delete unused account");assert(remove);
+ const pending=remove.fire("click");const modal=x.body.querySelector("dialog");assert(modal?.open);
+ const input=modal.querySelector("input"),confirm=find(modal,"Permanently delete");
+ assert(confirm.disabled);input.value="amr-other";await input.fire("input");assert(confirm.disabled);
+ await confirm.fire("click");assert.equal(x.writes.length,0);
+ input.value="AMR-OTHER ";await input.fire("input");assert(confirm.disabled);
+ input.value="AMR-OTHER";await input.fire("input");assert.equal(confirm.disabled,false);
+ await confirm.fire("click");await pending;
+ assert.deepEqual(x.writes,[["delete_suspended_account",{p_person:"00000000-0000-4000-8000-000000000002",p_confirm_id:"AMR-OTHER"}]]);
+ assert(!x.main().textContent.includes("AMR-OTHER"));
+});
+test("event, gallery, settings and archive screens retain scoped fields and actions",async()=>{
+ const x=await exercise(source,"/admin",{adminFixtures:true});await x.go("Events");
+ assert(x.main().querySelector("#admin-events"));assert.equal(x.main().querySelectorAll("form").length,0);
+ await find(x.main(),"Create an event").fire("click");let sheet=x.body.querySelector("dialog"),form=sheet.querySelector("form");
+ for(const name of ["name","description","venue","starts","price","capacity","guest"])assert(form.elements.namedItem(name));sheet.close();
+ await x.go("Manage gallery");assert(x.main().querySelector(".am-admin-album-grid"));assert.equal(x.main().querySelectorAll("form").length,0);
+ await find(x.main(),"Manage album").fire("click");sheet=x.body.querySelector("dialog");assert(sheet.textContent.includes("Upload photographs"));assert(sheet.textContent.includes("Publish album"));sheet.close();
+ await x.go("Settings");assert(x.main().querySelector(".am-setting-card"));await find(x.main(),"Confirm payment destination").fire("click");sheet=x.body.querySelector("dialog");form=sheet.querySelector("form");for(const name of ["number","recipient","instructions","reason","password"])assert(form.elements.namedItem(name));sheet.close();
+ await x.go("Guest inbox");assert(x.main().textContent.includes("Replies are closed."));await find(x.main(),"Open conversation").fire("click");assert(x.main().textContent.includes("Earlier message"));assert(!find(x.main(),"Send reply"));
+});
+test("exact confirmation and ordinary reason gates",()=>{
+ for(const value of ["","amr-other","AMR-OTHER "," AMR-OTHER","AMR-OTHERX"])assert(!confirmationReasonValid(value,"AMR-OTHER"));
+ assert(confirmationReasonValid("AMR-OTHER","AMR-OTHER"));assert(!confirmationReasonValid("   "));assert(confirmationReasonValid(" reason "));
+});
