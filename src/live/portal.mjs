@@ -264,7 +264,7 @@ export function mountPortal(host, api, adapters = {}) {
     if(shellSheet?.open){const old=shellSheet;shellSheet=null;old.close();}
     if(nav.parentElement!==host)host.insertBefore(nav,main);
     if(!user){shellBell=null;offlineChip=null;notificationOwner=null;unreadCount=null;}
-    host.classList.toggle("redesign-shell",!!user);host.classList.toggle("am-public-shell",!user);
+    host.classList.toggle("redesign-shell",!!user);host.classList.toggle("am-public-shell",!user);host.dataset.publicPage=!user?page:"";
     host.dataset.workspace=page==="Guest"?"guest":workspaceHome==="Admin"?"admin":workspaceHome==="Treasurer"?"treasury":workspaceHome==="Event staff"?"staff":user?"member":"public";
     host.classList.toggle("signed-in",!!user);host.classList.toggle("workspace-layout",!!user);
     host.classList.toggle("public-mode",!user&&!scope);host.classList.toggle("login-mode",!user&&!!scope);
@@ -613,11 +613,11 @@ export function mountPortal(host, api, adapters = {}) {
     const home=e("div","","amora-home");
     const hero=e("section","","amora-home-hero");
     const scene=e("figure","","amora-home-scene");
-    const photo=e("img");photo.src="/assets/dar-botanical-garden.webp";photo.alt="Tree-lined path in the Dar es Salaam Botanical Gardens";photo.width=1024;photo.height=768;photo.fetchPriority="high";photo.decoding="async";scene.append(photo,e("figcaption","Dar es Salaam Botanical Gardens"));
+    const photo=e("img");photo.src="/assets/dar-botanical-garden.webp";photo.alt="Tree-lined path in the Dar es Salaam Botanical Gardens";photo.width=1024;photo.height=768;photo.fetchPriority="high";photo.decoding="async";scene.append(photo);
     const lead=e("div","","amora-home-hero-copy");
     lead.append(e("p","A YOUTH-LED CHARITY","amora-home-kicker"),e("h1","There’s a place for you here."),e("p","We bring young people together to volunteer, give and care for our community.","amora-home-intro"));
     const primary=e("div","","amora-home-actions");primary.append(href("Explore events","/events","amora-home-button amora-home-red"),href("Guest access","/guest","amora-home-button amora-home-outline"),href("My tickets","/member#Tickets","amora-home-text-link"));
-    lead.append(primary);hero.append(lead,scene);
+    lead.append(primary);hero.append(lead,scene,e("p","Dar es Salaam Botanical Gardens","am-photo-caption"));
 
     const mission=e("section","","amora-home-container amora-home-mission");mission.id="our-purpose";
     const missionHeading=e("div");missionHeading.append(e("p","OUR MISSION","amora-home-kicker"),e("h2","Small acts make a difference."));
@@ -1982,7 +1982,7 @@ export function mountPortal(host, api, adapters = {}) {
     applyFilters();return content;
   }
   function setupView(){
-    const content=box(e("h1","Activate foundation ownership"),e("p","This page is only for the first authorized owner, not ordinary members.","muted"),
+    const content=box(ui.pageHeader({title:"Activate foundation ownership",sub:"This page is only for the first authorized owner, not ordinary members."}),
       section("Before you start",e("p","1. Obtain the private, one-use activation code from the authorized project administrator in Supabase. It is not your password or your AMORA ID."),e("p","2. Enter that code here, choose an AMORA ID and create a private password. Do not share the code or password."),e("p","3. Sign in to Administration with your AMORA ID. You can then issue member and staff accounts."),href("Already activated? Open administration","/admin","back-link")));
     content.append(form("Create the first owner account",[field("code","One-time activation code","password",{maxLength:64,autocomplete:"off"}),field("id","Choose an AMORA ID","text",{value:"AMR-OWNER",maxLength:24,autocomplete:"username"}),field("name","Your name","text",{maxLength:150}),field("password","Private password (14 or more characters)","password",{maxLength:72,autocomplete:"new-password"}),field("confirm","Repeat private password","password",{maxLength:72,autocomplete:"new-password"})],async(f,n)=>{
       const pwd=String(f.get("password")||"");if(pwd!==String(f.get("confirm")||""))throw Error("The passwords do not match.");
@@ -2003,7 +2003,7 @@ export function mountPortal(host, api, adapters = {}) {
       result.replaceChildren(e("strong",valid===true?"Document verified":"Invalid or revoked document"),e("p","Verification checks the current AMORA record, not the appearance of the document."));
       result.dataset.valid=String(valid===true);
     };
-    const content=box(e("h1","Verify a document"),e("p","Scan the QR on your AMORA document or paste its verification code below. For event tickets, show your QR to staff at the entrance.","muted"),form("Document verification",fields,f=>verify(value(f,"kind"),value(f,"token")),"Verify document"),result);
+    const content=box(ui.pageHeader({title:"Verify a document",sub:"Scan the QR on your AMORA document or paste its verification code below. For event tickets, show your QR to staff at the entrance."}),form("Document verification",fields,f=>verify(value(f,"kind"),value(f,"token")),"Verify document"),result);
     content.classList.add("document-check");
     if(["member","receipt","certificate"].includes(type)&&token)void verify(type,token).catch(error=>{result.textContent=error.message;});
     return content;
@@ -2119,6 +2119,10 @@ export function mountPortal(host, api, adapters = {}) {
       if ((user && (inScope() || person?.must_change_password) || page === "Guest") && typeof mountPageGuide === "function") {
         const disposeGuide = mountPageGuide(result, person?.must_change_password ? "Account" : page, person?.id);
         if (disposeGuide) cleanups.push(disposeGuide);
+      }
+      if(!user&&page==="Home"&&!reducedMotion()){
+        let cancelled=false,dispose;cleanups.push(()=>{cancelled=true;dispose?.();});
+        void import("./ui/public-motion.mjs").then(module=>module.startPublicMotion(result,{e,reducedMotion,isCurrent:()=>!cancelled&&version===sequence&&result.isConnected})).then(stop=>{if(cancelled)stop();else dispose=stop;}).catch(()=>{});
       }
       if(!reducedMotion()&&!(!user&&page==="Home")){
         result.classList.add("pack-enter");
