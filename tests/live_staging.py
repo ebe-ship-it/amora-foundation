@@ -206,7 +206,7 @@ def check_admission_race(browser, scanner, administrator, staff, paid_ticket):
 def check_gallery_review(browser, administrator):
     # All fixtures come from the isolated server and use a synthetic image.
     administrator.locator("#workspace-navigation").get_by_role("button", name="Gallery", exact=True).click()
-    administrator.locator("summary").get_by_text("Create album", exact=True).click()
+    administrator.get_by_role("button",name="Create album",exact=True).click()
     creation = administrator.locator("form").filter(has=administrator.get_by_role("heading", name="Create album", exact=True))
     creation.get_by_label("Album title").fill("Fixture photo album")
     creation.get_by_label("Linked event").select_option(FIXTURE_EVENT)
@@ -214,31 +214,42 @@ def check_gallery_review(browser, administrator):
     creation.get_by_role("button", name="Create album", exact=True).click()
     album = administrator.locator("section").filter(has=administrator.get_by_role("heading", name="Fixture photo album", exact=True))
     expect(album).to_have_count(1)
+    editor = administrator.get_by_role("dialog",name="Fixture photo album")
+    def open_album():
+        if not editor.count():
+            album.get_by_role("button",name="Manage album",exact=True).click()
+        expect(editor).to_be_visible()
+        return editor
     photo = io.BytesIO()
     Image.new("RGB", (64, 64), "#2f6557").save(photo, format="PNG")
 
     def upload(caption):
-        album.locator("summary").get_by_text("Upload photographs", exact=True).click()
-        album.get_by_label("Photographs", exact=False).set_input_files({
+        panel = open_album()
+        panel.locator("summary").get_by_text("Upload photographs", exact=True).click()
+        panel.get_by_label("Photographs", exact=False).set_input_files({
             "name":"fixture.png","mimeType":"image/png","buffer":photo.getvalue(),
         })
-        album.get_by_label("Photo caption 1").fill(caption)
-        album.get_by_role("button", name="Upload photos", exact=True).click()
+        panel.get_by_label("Photo caption 1").fill(caption)
+        panel.get_by_role("button", name="Upload photos", exact=True).click()
         administrator.get_by_role("dialog",name="Confirm authorized upload").get_by_role("button",name="Upload photographs",exact=True).click()
-        item = album.locator("article").filter(has_text=caption)
+        expect(editor).to_have_count(0)
+        item = open_album().locator("article").filter(has_text=caption)
         expect(item.get_by_text("Unapproved draft")).to_be_visible()
-        return item
+        return caption
 
-    def approve(item):
+    def approve(caption):
+        item = open_album().locator("article").filter(has_text=caption)
         item.locator("summary").click()
         item.get_by_role("button", name="Approve photograph", exact=True).click()
         administrator.get_by_role("dialog",name="Publish photograph?").get_by_role("button",name="Approve photograph",exact=True).click()
-        expect(item.get_by_text("Approved", exact=True)).to_be_visible()
+        expect(editor).to_have_count(0)
+        expect(open_album().locator("article").filter(has_text=caption).get_by_text("Approved",exact=True)).to_be_visible()
 
     approve(upload("Fixture cover photo"))
-    album.get_by_role("button", name="Publish album", exact=True).click()
+    open_album().get_by_role("button", name="Publish album", exact=True).click()
     administrator.get_by_role("dialog",name="Publish album?").get_by_role("button",name="Publish album",exact=True).click()
-    expect(album.get_by_role("button", name="Unpublish album", exact=True)).to_be_visible()
+    expect(editor).to_have_count(0)
+    expect(open_album().get_by_role("button", name="Unpublish album", exact=True)).to_be_visible()
     draft = upload("Fixture second photo")
     visitor_context = browser.new_context(reduced_motion="reduce")
     try:
@@ -256,6 +267,8 @@ def check_gallery_review(browser, administrator):
         expect(dialog.get_by_text("Fixture second photo", exact=True)).to_be_visible()
     finally:
         visitor_context.close()
+        if editor.count():
+            editor.get_by_role("button",name="Close",exact=True).click()
 
 
 def check_guest_evidence_cleanup():
@@ -430,7 +443,7 @@ def run():
                 replay.click()
                 guide.get_by_role("button", name="Skip", exact=True).click()
                 expect(guide).to_have_count(0)
-                administrator.locator("summary").filter(has_text="Confirm payment destination").click(timeout=8000)
+                administrator.get_by_role("button",name="Confirm payment destination",exact=True).click(timeout=8000)
                 administrator.get_by_label("M-Pesa Lipa number").fill("000001")
                 administrator.get_by_label("Registered recipient").fill("Fixture recipient")
                 administrator.get_by_label("Reason for confirmation or change").fill("Fixture confirmation")
@@ -487,7 +500,7 @@ def run():
                 assert not rpc(guest,"guest_contact_get",{"p_reference":contact_code}).ok
                 assert not rpc(guest,"guest_contact_send",{"p_reference":contact_code,"p_request_id":str(uuid.uuid4()),"p_message":"New text"}).ok
                 administrator.locator("#workspace-navigation").get_by_role("button",name="Guest message archive",exact=True).click()
-                invite=administrator.locator("article").filter(has_text="Fixture archived guest")
+                invite=administrator.get_by_role("row").filter(has_text="Fixture archived guest")
                 invite.get_by_role("button",name="Open conversation",exact=True).click()
                 expect(administrator.get_by_text("A historical enquiry",exact=True).last).to_be_visible()
                 assert not administrator.get_by_role("button",name="Send reply",exact=True).count()
@@ -499,10 +512,14 @@ def run():
                 administrator.get_by_role("button",name="Events",exact=True).first.click()
                 for viewport in (320,390):
                     administrator.set_viewport_size({"width":viewport,"height":720})
-                    administrator.get_by_label("Choose event",exact=True).select_option(FIXTURE_EVENT)
-                    expect(administrator.get_by_role("button",name="Attendance",exact=True)).to_have_count(1)
+                    event_row=administrator.get_by_role("row").filter(has_text="Fixture event")
+                    expect(event_row).to_have_count(1)
+                    event_menu=event_row.locator("summary")
+                    if not event_row.get_by_role("button",name="Attendance",exact=True).is_visible():
+                        event_menu.click()
+                    expect(event_row.get_by_role("button",name="Attendance",exact=True)).to_have_count(1)
                     expect(administrator.get_by_role("button",name="Cancel event",exact=True)).not_to_be_visible()
-                    administrator.get_by_role("button",name="Attendance",exact=True).click()
+                    event_row.get_by_role("button",name="Attendance",exact=True).click()
                     modal=administrator.get_by_role("dialog",name="Attendance for Fixture event")
                     expect(modal.locator(".attendance-stat-list > div")).to_have_count(3)
                     assert modal.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
