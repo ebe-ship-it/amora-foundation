@@ -320,10 +320,42 @@ def run():
                 expect(administrator.get_by_text("Fixture recipient",exact=True)).to_be_visible()
                 must_succeed(settings(administrator, "member", open=True), "Open isolated member intake")
                 must_succeed(settings(administrator, "guest", open=True), "Open isolated guest intake")
-                guest = browser.new_page()
+                guest_context = browser.new_context(viewport={"width":390,"height":844},reduced_motion="reduce")
+                guest = guest_context.new_page()
+                guest.on("dialog", lambda dialog: dialog.accept())
                 guest.goto(ORIGIN + "/guest")
                 expect(guest.get_by_text("Fixture recipient", exact=True)).to_be_visible()
-                guest.close()
+                guest_form = guest.locator("#guest-proof")
+                guest_form.get_by_label("Full name").fill("Fixture Visitor")
+                guest_form.get_by_label("Invited event").select_option(FIXTURE_EVENT)
+                guest_form.get_by_label("Transaction reference").fill("AMORA-GUEST-01")
+                local_tz = datetime.timezone(datetime.timedelta(hours=3))
+                guest_form.get_by_label("Payment date and time (Tanzania)").fill(
+                    (datetime.datetime.now(local_tz) - datetime.timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M"))
+                guest_proof = io.BytesIO()
+                Image.new("RGB", (120, 80), "#f3f1ed").save(guest_proof, format="PNG")
+                guest_form.get_by_label("Payment evidence", exact=False).set_input_files({
+                    "name":"guest-proof.png","mimeType":"image/png","buffer":guest_proof.getvalue(),
+                })
+                submit_guest = guest_form.get_by_role("button",name="Submit completed transfer")
+                guest.route("**/api/functions/v1/guest-intake",lambda route: route.abort(),times=1)
+                submit_guest.click()
+                expect(guest.get_by_text("Not confirmed. Check this submission",exact=False)).to_be_visible()
+                guest_code = guest.locator(".guest-code").inner_text()
+                assert len(guest_code) == 64
+                with guest.expect_response(lambda r: r.url.endswith("/api/functions/v1/guest-intake") and r.request.method=="POST") as submitted_guest:
+                    submit_guest.click()
+                must_succeed(submitted_guest.value,"Submit isolated guest evidence")
+                expect(guest.locator(".guest-code")).to_have_text(guest_code)
+                expect(guest.get_by_text("Awaiting verification. Save your private reference.",exact=True)).to_be_visible()
+                guest.get_by_role("button",name="Check this submission",exact=True).click()
+                expect(guest.locator(".guest-result").get_by_text("Awaiting verification",exact=True)).to_be_visible()
+                application = guest.locator("#guest-apply")
+                application.get_by_label("What is your full name?").fill("Fixture Applicant")
+                application.get_by_label("Why do you want to join AMORA?").fill("Synthetic fixture application.")
+                application.get_by_label("What can you contribute apart from money?").fill("Synthetic volunteer offer.")
+                application.get_by_role("button",name="Send membership request").click()
+                expect(guest.get_by_text("Membership request sent to the administrator.",exact=False)).to_be_visible()
                 must_succeed(settings(administrator, "guest", open=False), "Close isolated guest intake")
                 assert rpc(administrator, "intake_is_open").json() is False
 
@@ -375,6 +407,23 @@ def run():
 
                 finance_context, finance = authenticate(browser, "/treasurer", "AMR-TREASTEST")
                 assert not settings(finance, "member", open=False).ok
+                finance.get_by_role("button", name="Payment verification", exact=True).first.click()
+                guest_row = finance.locator("article").filter(has_text="AMORA-GUEST-01")
+                guest_row.get_by_role("button",name="View payment proof",exact=True).click()
+                expect(finance.get_by_role("dialog").get_by_text("Payment proof",exact=True)).to_be_visible()
+                finance.get_by_role("dialog").get_by_role("button",name="Close",exact=True).click()
+                guest_row.get_by_role("button",name="Verify transfer",exact=True).click()
+                expect(guest_row).to_have_count(0)
+                guest.reload()
+                expect(guest.get_by_text("New submissions are closed.", exact=False)).to_be_visible()
+                guest.get_by_label("Private payment reference",exact=True).fill(guest_code)
+                guest.get_by_role("button",name="Check status",exact=True).click()
+                expect(guest.locator(".guest-result").get_by_text("Payment verified",exact=True)).to_be_visible()
+                for label in ("Receipt PDF","Ticket PDF"):
+                    with guest.expect_download() as document:
+                        guest.get_by_role("button",name=label,exact=True).click()
+                    assert Path(document.value.path()).read_bytes().startswith(b"%PDF")
+                guest_context.close()
                 assert rpc(finance, "start_payment_proof_review", {"p_id":proof}).ok
                 args = {"p_id":proof,"p_amount":25000,"p_reference":"AMORA-TEST-01",
                         "p_paid_at":datetime.datetime.now(datetime.timezone.utc).isoformat()}

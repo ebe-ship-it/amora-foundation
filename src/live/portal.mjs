@@ -375,17 +375,33 @@ export function mountPortal(host, api, adapters = {}) {
     pay.id="guest-pay";
     if(!intake)pay.append(e("p","Payment submissions are currently closed. Do not send money until AMORA provides official payment details.","notice"));
     if(!available.length)pay.append(e("p","No paid guest events are currently published.","empty"));
+    let guestAttempt;
     if(intake&&destination?.confirmed&&available.length){const instructions=e("div");pay.append(instructions);const pf=form("Submit payment information",[field("name","Full name","text",{maxLength:150}),field("event","Invited event","text",{options:available.map(ev=>opt(ev.id,ev.name+" · "+money(ev.price_tzs)))}),field("reference","Transaction reference","text",{maxLength:100}),field("paid","Payment date and time (Tanzania)","datetime-local"),fileInput()],async(f,n)=>{
       const ev=available.find(x=>x.id===value(f,"event"));if(!ev)throw Error("Choose a valid event.");
       const paid=new Date(value(f,"paid")+"+03:00");if(Number.isNaN(paid.getTime()))throw Error("Enter a valid payment date.");
       const file=evidenceFile(f);if(!window.confirm("Confirm you have already paid the correct amount to the official AMORA treasurer."))return;
-      const code=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
-      const retrieval=section("Save your private reference",e("p","Keep this code private. It is not an account password. Save it before leaving; it lets you check your payment and retrieve issued documents."),e("code",code,"guest-code"));
-      retrieval.append(button("Copy reference",async()=>{await navigator.clipboard.writeText(code);report("Private reference copied.");}));
-      pay.append(retrieval);
-      const data=new FormData();for(const [k,v] of Object.entries({action:"payment",code,name:value(f,"name"),event:ev.id,amount:String(ev.price_tzs),reference:value(f,"reference"),paid:paid.toISOString()}))data.append(k,v);data.append("evidence",file);
-      const result=await api.guestRequest(data);if(result?.submitted!==true)throw Error("Submission not confirmed. Save the reference and check status before retrying.");
-      n.reset();report("Payment submitted. Wait for treasurer verification.");pay.append(e("p","Awaiting verification. Save your private reference.","notice"));
+      const payload={action:"payment",name:value(f,"name"),event:ev.id,amount:String(ev.price_tzs),reference:value(f,"reference"),paid:paid.toISOString()};
+      const key=JSON.stringify([payload,file.name,file.size,file.lastModified]);
+      if(guestAttempt?.key!==key){
+        const code=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
+        const progress=e("p","Submitting proof…","notice");progress.setAttribute("role","status");
+        const retrieval=section("Save your private reference",e("p","Keep this code private. Save it before leaving so you can check your payment and retrieve issued documents."),e("code",code,"guest-code"),progress);
+        retrieval.append(button("Copy reference",async()=>{try{await navigator.clipboard.writeText(code);report("Private reference copied.");}catch{report("Select and copy the private reference shown on the page.",true);}}),
+          button("Check this submission",()=>{
+            const input=content.querySelector('#guest-status input[name="code"]');if(!input)return;
+            input.value=code;input.focus({preventScroll:true});input.closest("section").scrollIntoView({behavior:motionBehavior()});input.form.requestSubmit();
+          },"section-link"));
+        pay.append(retrieval);guestAttempt={key,code,progress};
+      }
+      const {code,progress}=guestAttempt;progress.textContent="Submitting proof…";
+      const data=new FormData();for(const [k,v] of Object.entries({...payload,code}))data.append(k,v);data.append("evidence",file);
+      try{
+        const result=await api.guestRequest(data);if(result?.submitted!==true)throw Error("Submission not confirmed.");
+      }catch(error){
+        progress.textContent="Not confirmed. Check this submission using the same private reference before retrying. Do not pay again.";
+        throw error;
+      }
+      n.reset();progress.textContent="Awaiting verification. Save your private reference.";report("Payment submitted. Wait for treasurer verification.");
     },"Submit completed transfer",!intake);pf.id="guest-proof";
       const eventPicker=pf.querySelector('select[name="event"]');
       const paint=()=>{const ev=available.find(item=>item.id===eventPicker.value);if(ev)instructions.replaceChildren(paymentInstruction(destination,ev.name,money(ev.price_tzs),"#guest-proof"));};
