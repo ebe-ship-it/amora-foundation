@@ -286,7 +286,7 @@ export function mountPortal(host, api, adapters = {}) {
   function drawShell(){
     if(shellSheet?.open){const old=shellSheet;shellSheet=null;old.close();}
     if(nav.parentElement!==host)host.insertBefore(nav,main);
-    if(!user){shellBell=null;offlineChip=null;notificationOwner=null;unreadCount=null;}
+    if(!user){shellBell=null;offlineChip=null;notificationOwner=null;unreadCount=null;ui.toast("");}
     host.classList.toggle("redesign-shell",!!user);host.classList.toggle("am-public-shell",!user);host.dataset.publicPage=!user?page:"";
     host.dataset.workspace=page==="Guest"?"guest":workspaceHome==="Admin"?"admin":workspaceHome==="Treasurer"?"treasury":workspaceHome==="Event staff"?"staff":user?"member":"public";
     host.classList.toggle("signed-in",!!user);host.classList.toggle("workspace-layout",!!user);
@@ -449,7 +449,7 @@ export function mountPortal(host, api, adapters = {}) {
       content.prepend(e("p","This account does not have access to this workspace.","notice"));
       if(person?.kind==="member")content.prepend(href("Continue to your member workspace","/member","primary portal-link"));
     }
-    const profile=e("div","","am-profile-summary"),avatar=e("span",String(person?.full_name||"").trim().split(/\s+/).slice(0,2).map(x=>x[0]||"").join("").toUpperCase(),"am-profile-avatar");profile.append(avatar,e("h2",person?.full_name||"AMORA account"),e("p",person?.login_id||""));if(roles.length){const chips=e("div","","am-profile-roles");for(const role of roles)chips.append(ui.statusBadge("neutral",role));profile.append(chips);}content.insertBefore(profile,content.children[1]||null);
+    const profile=e("div","","am-profile-summary"),avatar=e("span",String(person?.full_name||"").trim().split(/\s+/).slice(0,2).map(x=>x[0]||"").join("").toUpperCase(),"am-profile-avatar");profile.append(avatar,e("h2",person?.full_name||"AMORA account"),e("p",person?.login_id||""));if(roles.length){const chips=e("div","","am-profile-roles");for(const role of roles)chips.append(ui.statusBadge("neutral",({staff:"Event staff",treasurer:"Treasurer",admin:"Administrator",owner:"Owner",member:"Member"})[role]||role));profile.append(chips);}content.insertBefore(profile,content.children[1]||null);
     if(active()&&!person.must_change_password)content.append(button("Replay page tour",()=>replayTour(),"section-link"),button("Sign out",signOut,"section-link"));
     return content;
   }
@@ -506,10 +506,9 @@ export function mountPortal(host, api, adapters = {}) {
     const stub=e("div","","payment-instruction-stub");
     ticket.append(heading,e("p","YOUR M-PESA DETAILS","eyebrow"),e("h3",purpose),e("p",amount,"instruction-amount"),stub);
     if(destination?.confirmed&&destination.number&&destination.recipient){
-      stub.append(e("p",destination.provider||"M-Pesa Lipa","eyebrow"),e("strong",destination.number,"instruction-number"),
-        e("p",destination.recipient),button("Copy number",async()=>{
+      const numberRow=e("div","","am-payment-copy-row"),numberCopy=button("Copy number",async()=>{
           try{await navigator.clipboard.writeText(destination.number);report("M-Pesa number copied.");}catch{report("You can enter the M-Pesa number shown above by hand.");}
-        },"section-link"),e("p","Please check that M-Pesa shows the name above before you send. If the name doesn’t match, pause and check with AMORA.","muted"));
+        },"section-link");numberRow.append(box(e("p",destination.provider||"M-Pesa Lipa","eyebrow"),e("strong",destination.number,"instruction-number")),numberCopy);stub.append(numberRow,e("p","Registered recipient","eyebrow"),e("strong",destination.recipient),e("p","Please check that M-Pesa shows the name above before you send. If the name doesn’t match, pause and check with AMORA.","muted"));
       if(destination.instructions)stub.append(e("p",destination.instructions));
       if(proofLink)stub.append(href("Go to screenshot upload",proofLink,"section-link"));
     }else stub.append(e("strong","Submissions closed"),e("p","We’re not accepting new screenshots right now. Please wait for AMORA to reopen submissions before sending money.","muted"));
