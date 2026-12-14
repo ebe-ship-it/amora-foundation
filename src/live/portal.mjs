@@ -1052,7 +1052,7 @@ export function mountPortal(host, api, adapters = {}) {
   }
   async function settingsView() {
     if(!admin())throw Error("Administrator access required.");
-    const content=box(workspaceHeading("Settings","Manage account security and owner-only submission settings."),
+    const content=box(ui.pageHeader({title:"Settings",sub:"Manage account security and owner-only submission settings."}),
       section("Account security",button("Open security settings",()=>go("Account"),"section-link")));
     if(!can("owner"))return content;
     const [destination, guestOpen]=await Promise.all([
@@ -1064,24 +1064,23 @@ export function mountPortal(host, api, adapters = {}) {
       await refreshIdentity();await render();report(message);
     }
     const passwordField=()=>field("password","Current AMORA password","password",{autocomplete:"current-password"});
-    const payment=section("Official payment destination",
+    const payment=section("Official payment destination",ui.statusBadge(destination?.confirmed?"ok":"wait",destination?.confirmed?"Confirmed":"Confirmation needed"),
       e("p",destination?.confirmed?"Confirmed by an authorized owner.":"Confirmation needed before either intake can open.","muted"));
     if(destination?.confirmed)payment.append(row(destination.provider+" "+destination.number,destination.recipient));
-    if(!memberPayments&&!guestOpen)payment.append(formDisclosure(form("Confirm payment destination",[
+    if(!memberPayments&&!guestOpen){const destinationForm=form("Confirm payment destination",[
       field("number","M-Pesa Lipa number","tel",{maxLength:15,value:destination?.number||""}),
       field("recipient","Registered recipient","text",{maxLength:150,value:destination?.recipient||""}),
       field("instructions","Payment instructions","textarea",{maxLength:500,value:destination?.instructions||"",required:false}),
       field("reason","Reason for confirmation or change","text",{maxLength:300}),
       passwordField(),
     ],f=>savePaymentSettings({operation:"destination",number:value(f,"number"),recipient:value(f,"recipient"),
-      instructions:value(f,"instructions"),reason:value(f,"reason"),current:f.get("password")},"Destination confirmed. Both intake switches are closed."),"Confirm destination")));
-    payment.dataset.guide="official-destination";content.append(payment);
+      instructions:value(f,"instructions"),reason:value(f,"reason"),current:f.get("password")},"Destination confirmed. Both intake switches are closed."),"Confirm destination");payment.append(button("Confirm payment destination",()=>openMemberSheet("Confirm payment destination",destinationForm),"primary"));}
+    payment.classList.add("am-setting-card");payment.dataset.guide="official-destination";content.append(payment);
     for(const [operation,title,open] of [["member","Member payment submissions",memberPayments],["guest","Membership applications & free-event registration",guestOpen]]){
       const label=(open?"Close ":"Open ")+(operation==="member"?"member payment submissions":"applications & free-event registration");
-      const panel=section(title,e("p",open?"Open":"Closed","notice"),e("p",operation==="member"?"Members can upload proof of an external M-Pesa transfer when open.":"This does not open public guest payments or restore guest chat.","muted"));
-      if(open||destination?.confirmed)panel.append(formDisclosure(form(label,[passwordField()],f=>
-        savePaymentSettings({operation,open:!open,current:f.get("password")},title+(open?" closed.":" opened.")),label),label));
-      panel.dataset.guide=operation+"-intake";content.append(panel);
+      const panel=section(title,ui.statusBadge(open?"ok":"neutral",open?"On · Open":"Off · Closed"),e("p",operation==="member"?"Members can upload proof of an external M-Pesa transfer when open.":"This does not open public guest payments or restore guest chat.","muted"));
+      if(open||destination?.confirmed){const change=form(label,[passwordField()],f=>savePaymentSettings({operation,open:!open,current:f.get("password")},title+(open?" closed.":" opened.")),label);panel.append(button(label,()=>openMemberSheet(label,change),"primary"));}
+      panel.classList.add("am-setting-card");panel.dataset.guide=operation+"-intake";content.append(panel);
     }
     return content;
   }
@@ -1345,7 +1344,7 @@ export function mountPortal(host, api, adapters = {}) {
     if(can("owner")){const members=people.filter(p=>p.status==="active"&&p.kind==="member");if(members.length)content.append(form("Issue approved certificate",[field("person","Member","text",{options:members.map(p=>opt(p.id,p.full_name))}),field("title","Certificate title","text",{maxLength:120}),field("signer","Authorized signer","text",{maxLength:120})],async f=>{if((await ui.confirmDialog({title:"Confirm this recognition has been approved.",confirmLabel:"Issue certificate"})).confirmed)await action("issue_certificate",{p_person:value(f,"person"),p_title:value(f,"title"),p_signer:value(f,"signer")},"Certificate issued.");},"Issue certificate"));}
     content.append(section("Assigned tasks",...list(tasks,"No tasks assigned.",t=>row(t.title,(people.find(p=>p.id===t.person_id)?.full_name||"Member")+" · "+(t.done_at?"Completed":"Pending")))));
     content.append(section("Expense approvals",...list(expenses,"No expense proposals.",x=>row(x.title,money(x.amount_tzs)+" · "+x.status,...(x.status==="pending"?[confirmAction("Approve expense",()=>action("review_expense",{p_id:x.id,p_approve:true},"Expense approved.")),confirmAction("Reject expense",()=>action("review_expense",{p_id:x.id,p_approve:false},"Expense rejected."))]:[])))));
-    content.append(section("Support inbox",...list(support,"No support requests.",s=>{const block=row(s.subject,s.message);if(!s.closed_at)block.append(form("Respond",[field("response","Response","textarea",{maxLength:2000})],f=>action("answer_support",{p_request:s.id,p_response:value(f,"response")},"Support response saved."),"Send response"));return block;})));
+    content.append(section("Support inbox",...list(support,"No support requests.",s=>{const block=row(s.subject,s.message);if(!s.closed_at)block.append(button("Respond",()=>openMemberSheet("Respond",form("Respond",[field("response","Response","textarea",{maxLength:2000})],f=>action("answer_support",{p_request:s.id,p_response:value(f,"response")},"Support response saved."),"Send response")),"section-link"));return block;})));
     const activeMembers=people.filter(p=>p.status==="active"&&p.kind==="member");
     if(activeMembers.length){
       content.append(form("Assign a task",[field("person","Member","text",{options:activeMembers.map(p=>opt(p.id,p.full_name))}),field("title","Task","text",{maxLength:180})],async f=>{await api.insert("assigned_tasks",{person_id:value(f,"person"),title:value(f,"title")});report("Task assigned.");await render();},"Assign task"));
@@ -1367,7 +1366,11 @@ export function mountPortal(host, api, adapters = {}) {
     };
     const layout=layouts[area];if(!layout)throw Error("Unknown administrative section");
     const result=arrangeSections(content,...layout);
-    result.classList.add("dashboard-workspace");
+    result.classList.add("dashboard-workspace","am-admin-workspace");
+    const convert=(title,records,columns)=>{const panel=[...result.children].find(n=>n.dataset.adminSection===title);if(!panel)return;const old=panel.querySelectorAll(".live-line");const actions=new Map(records.map((record,i)=>[record.id,old[i]?.querySelector(".row-menu")]));const actionCol={key:"actions",label:"Actions",value:record=>actions.get(record.id)||e("span","—")};const table=ui.dataTable({caption:title,rows:records,columns:[...columns,...([...old].some(n=>n.querySelector(".row-menu"))?[actionCol]:[])],empty:{title:"No records",text:"Records will appear here when available."}});panel.replaceChildren(e("h2",title),table);};
+    if(area==="Admin giving"){convert("Campaigns",campaigns,[{key:"name",label:"Campaign",primary:true,value:c=>c.name},{key:"goal",label:"Goal",type:"money",value:c=>c.goal_tzs},{key:"status",label:"Status",type:"status",value:c=>c.published?"published":"draft",map:{published:["ok","Published"],draft:["neutral","Draft"]}}]);convert("Expense approvals",expenses,[{key:"title",label:"Expense",primary:true,value:x=>x.title},{key:"date",label:"Date",type:"date",sort:true,value:x=>x.created_at},{key:"amount",label:"Amount",type:"money",sort:true,value:x=>x.amount_tzs},{key:"status",label:"Status",type:"status",value:x=>x.status,map:{approved:["ok","Approved"],pending:["wait","Pending"],rejected:["bad","Rejected"]}}]);}
+    if(area==="Communications"){convert("Support inbox",support,[{key:"subject",label:"Subject",primary:true,value:s=>s.subject},{key:"message",label:"Message",value:s=>s.message},{key:"date",label:"Date",type:"date",value:s=>s.created_at},{key:"status",label:"Status",type:"status",value:s=>s.closed_at?"closed":"open",map:{closed:["ok","Closed"],open:["wait","Awaiting response"]}}]);convert("Assigned tasks",tasks,[{key:"title",label:"Task",primary:true,value:t=>t.title},{key:"member",label:"Member",value:t=>people.find(p=>p.id===t.person_id)?.full_name||"Member"},{key:"status",label:"Status",type:"status",value:t=>t.done_at?"done":"pending",map:{done:["ok","Completed"],pending:["wait","Pending"]}}]);}
+    if(area==="Recognition"){convert("Certificates",certificates,[{key:"title",label:"Certificate",primary:true,value:c=>c.title},{key:"recipient",label:"Recipient",value:c=>c.recipient_name},{key:"date",label:"Issued",type:"date",value:c=>c.issued_at},{key:"status",label:"Status",type:"status",value:c=>c.revoked_at?"revoked":"issued",map:{issued:["ok","Issued"],revoked:["bad","Revoked"]}}]);convert("Gifts",gifts,[{key:"title",label:"Gift",primary:true,value:g=>g.title},{key:"recipient",label:"Member",value:g=>people.find(p=>p.id===g.person_id)?.full_name||"Member"},{key:"status",label:"Status",type:"status",value:g=>g.collected_at?"collected":"pending",map:{collected:["ok","Collected"],pending:["wait","Awaiting collection"]}}]);}
     for(const panel of [...result.children].slice(1))if(!panel.classList.contains("announcement-admin"))styleRecordPanel(panel);
     if(area==="Events"){
       const assignmentForm=()=>form("Assign event staff",[field("person","Staff member","text",{options:staffOptions.map(p=>opt(p.id,p.full_name))}),field("event","Event","text",{options:events.map(ev=>opt(ev.id,ev.name))}),field("assign","Assign","text",{options:yesNo})],f=>action("assign_event_staff",{p_event:value(f,"event"),p_person:value(f,"person"),p_assign:value(f,"assign")==="true"},"Event staff assignment updated."),"Apply assignment");
