@@ -232,6 +232,24 @@ export function mountPortal(host, api, adapters = {}) {
     menuOpen=false;menuSync?.();if(page!==next)report("");if(scope&&user&&page!==next){try{history.pushState({amoraPage:next},"",(route==="members"?"/member":location.pathname)+"#"+encodeURIComponent(next));}catch{}}if(next!=="Account")workspaceHome=workspaceFor(next);page=next;await render();focusPage();window.scrollTo({top:0,behavior:"auto"});
   }
 
+  function ticketPreview(data){
+    const canvas=e("canvas","","approved-ticket-preview");
+    canvas.hidden=true;
+    canvas.setAttribute("role","img");
+    canvas.setAttribute("aria-label",data.status==="sample"?"Sample AMORA event pass, not valid for entry":"AMORA event pass for "+data.title+". Keep your ticket private.");
+    const feedback=e("p","Preparing the ticket preview…","muted");
+    feedback.setAttribute("role","status");feedback.hidden=true;
+    const panel=disclosure(data.status==="sample"?"View sample ticket":"View issued ticket",box(feedback,canvas),"form-disclosure");
+    let begun=false;
+    panel.addEventListener("toggle",async()=>{
+      if(!panel.open||begun)return;
+      begun=true;feedback.hidden=false;
+      try{const {renderTicket}=await import("./documents.mjs");await renderTicket(canvas,data);canvas.hidden=false;feedback.hidden=true;}
+      catch{feedback.textContent="The preview could not open. You can still try downloading the ticket.";begun=false;}
+    });
+    return panel;
+  }
+
   function guideContent(initial=route||"public"){
     const content=box(e("span","AMORA / START HERE","eyebrow"),e("h1","Your guide to AMORA"),e("p","Choose a workspace to see how to get started and use it safely.","muted"));
     const choices=e("div","","guide-tabs"),steps=e("ol","","guide-steps");
@@ -245,6 +263,7 @@ export function mountPortal(host, api, adapters = {}) {
     if(adapters.document){
       const sample={kind:"ticket",title:"AMORA Garden Soirée",name:"Sample Attendee",date:"Example date · 6:00 p.m. EAT",detail:"Dar es Salaam",serial:"DEMO-0001",token:"00000000-0000-4000-8000-000000000001",status:"sample"};
       const demo=section("See a sample AMORA ticket",e("p","This example is not valid for admission. Your own ticket is issued after event registration or payment verification."),
+        ticketPreview(sample),
         button("Download sample ticket PNG",()=>adapters.document(sample,"png"),"section-link"),
         button("Download sample ticket PDF",()=>adapters.document(sample,"pdf"),"section-link"));
       demo.id="sample-ticket";content.append(demo);
@@ -453,7 +472,11 @@ export function mountPortal(host, api, adapters = {}) {
       }
       result.replaceChildren(e("h3",record.status==="verified"?"Payment verified":record.status==="pending"?"Awaiting verification":"Payment "+record.status),e("p",record.name+" · "+record.event+" · "+money(record.amount)));
       if(record.receipt&&adapters.document)for(const format of ["pdf","png"])result.append(button("Receipt "+format.toUpperCase(),()=>adapters.document({kind:"receipt",title:record.event,name:record.name,serial:record.receipt,token:record.receipt,date:date(record.date),amount:record.amount},format)));
-      if(record.ticket&&adapters.document){result.append(e("p","Save your QR ticket privately before the event."));for(const format of ["pdf","png"])result.append(button("Ticket "+format.toUpperCase(),()=>adapters.document({kind:"ticket",title:record.event,name:record.name,serial:record.ticket_id,token:record.ticket,date:date(record.date),status:record.checked_in?"used":"issued"},format)));}
+      if(record.ticket&&adapters.document){
+        const entry={kind:"ticket",title:record.event,name:record.name,serial:record.ticket_id,token:record.ticket,date:date(record.date),status:record.checked_in?"used":"issued"};
+        result.append(e("p","Save your QR ticket privately before the event."),ticketPreview(entry));
+        for(const format of ["pdf","png"])result.append(button("Ticket "+format.toUpperCase(),()=>adapters.document(entry,format)));
+      }
     }
     statusPanel.append(form("Check your submission",[field("code","AMORA ticket code","password",{maxLength:64,autocomplete:"off"})],f=>lookupGuest(value(f,"code").toLowerCase()),"Check status"),result);
     statusPanel.querySelector('input[name="code"]')?.setAttribute("aria-describedby",referenceHelp.id);
@@ -749,7 +772,12 @@ export function mountPortal(host, api, adapters = {}) {
         card.append(e("p",t.checked_in_at?"This ticket has already been used. Keep a copy for your records.":"Download and keep this QR code. You’ll need it at the entrance. Keep your ticket private.","notice"));
         if(adapters.qr){const canvas=e("canvas");canvas.width=canvas.height=288;canvas.className="live-qr";void adapters.qr(canvas,t.token).catch(error=>report(error.message,true));card.append(canvas,button("Unbranded QR",()=>adapters.qr(canvas,t.token,false)));}
         card.append(disclosure("Show private ticket code",e("code",t.token),"form-disclosure"));
-        if(adapters.document){for(const format of ["pdf","png"])card.append(button("Download "+format.toUpperCase(),()=>adapters.document({kind:"ticket",title:label,name:person.full_name,serial:t.id,token:t.token,date:event?date(event.starts_at)+" EAT":"",detail:event?.venue,status:t.checked_in_at?"used":"issued"},format)));card.append(button("Download unbranded ticket PNG",()=>adapters.document({kind:"ticket",title:label,name:person.full_name,serial:t.id,token:t.token,date:event?date(event.starts_at)+" EAT":"",detail:event?.venue,status:t.checked_in_at?"used":"issued",unbranded:true},"png")));}
+        if(adapters.document){
+          const entry={kind:"ticket",title:label,name:person.full_name,serial:t.id,token:t.token,date:event?date(event.starts_at)+" EAT":"",detail:event?.venue,status:t.checked_in_at?"used":"issued"};
+          card.append(ticketPreview(entry));
+          for(const format of ["pdf","png"])card.append(button("Download "+format.toUpperCase(),()=>adapters.document(entry,format)));
+          card.append(button("Download unbranded ticket PNG",()=>adapters.document({...entry,unbranded:true},"png")));
+        }
       }
       return card;
     }));

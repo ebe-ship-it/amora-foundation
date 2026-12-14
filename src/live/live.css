@@ -628,3 +628,5 @@ html[data-theme=dark] #app .form-feedback:not([hidden]){background:#4e2928;color
 @keyframes proof-received{from{opacity:.4;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:700px){#app .motion-hero{padding:30px 20px;min-height:0}#app .motion-hero .motion-stage{min-height:0;max-height:none;aspect-ratio:1.2}#app .motion-hero h1{font-size:clamp(44px,12vw,72px)}}
 @media(prefers-reduced-motion:reduce){#app .proof-received{animation:none!important}}
+
+#app .approved-ticket-preview:not([hidden]),.guide-dialog .approved-ticket-preview:not([hidden]){display:block;width:100%;height:auto;border-radius:8px;margin-block:12px;aspect-ratio:2/1}

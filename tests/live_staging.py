@@ -519,6 +519,8 @@ def run():
                 expect(payer.get_by_text("Ticket issued",exact=True)).to_be_visible(timeout=15000)
                 payer.get_by_text("Show private ticket code",exact=True).click()
                 ticket = payer.locator(".cinema-ticket code").inner_text()
+                payer.get_by_text("View issued ticket",exact=True).click()
+                expect(payer.locator(".approved-ticket-preview[width=\"1774\"]")).to_be_visible(timeout=15000)
                 with payer.expect_download() as pdf:
                     payer.get_by_role("button",name="Download PDF",exact=True).click()
                 pdf_bytes=Path(pdf.value.path()).read_bytes()

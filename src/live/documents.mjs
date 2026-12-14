@@ -145,17 +145,29 @@ function referenceTicket(g,data,qr,art){
   g.restore();
 }
 
+export async function renderTicket(canvas,data){
+  if(data.kind!=="ticket"||!data.token)throw Error("This ticket has not been issued.");
+  const art=await loadTicketTemplate();
+  canvas.width=art?1774:1600;canvas.height=art?887:760;
+  const qr=document.createElement("canvas");qr.width=qr.height=360;
+  await qrCanvas(qr,data.token,!data.unbranded);
+  const g=canvas.getContext("2d");
+  if(art){referenceTicket(g,data,qr,art);return;}
+  const mark=new Image();mark.src="/assets/amora-emblem.svg";try{await mark.decode();}catch{}
+  ticketArtwork(g,data,qr,(x,y,size)=>{if(mark.complete&&mark.naturalWidth)g.drawImage(mark,x,y,size,size);});
+}
+
 export async function documentDownload(data,format="pdf") {
   if(!["member","receipt","ticket","certificate"].includes(data.kind)||!data.token||!["pdf","png"].includes(format))throw Error("Document has not been issued.");
   const c=document.createElement("canvas"),g=c.getContext("2d");
-  const art=data.kind==="ticket"?await loadTicketTemplate():null;
-  const landscape=["certificate","ticket"].includes(data.kind);
-  c.width=art?1774:landscape?1600:1000;c.height=art?887:data.kind==="certificate"?1100:data.kind==="ticket"?760:1320;
+  if(data.kind==="ticket"){await renderTicket(c,data);}else{
+  const landscape=data.kind==="certificate";
+  c.width=landscape?1600:1000;c.height=landscape?1100:1320;
   const mark=new Image();mark.src="/assets/amora-emblem.svg";try{await mark.decode();}catch{}
   const logo=(x,y,size)=>{if(mark.complete&&mark.naturalWidth)g.drawImage(mark,x,y,size,size);};
   const link=new URL(location.origin+"/verify");link.searchParams.set("verify",data.kind);link.searchParams.set("token",data.token);
-  const qr=document.createElement("canvas");qr.width=qr.height=data.kind==="certificate"?240:data.kind==="ticket"?360:460;
-  await qrCanvas(qr,data.kind==="ticket"?data.token:link.href,!data.unbranded);
+  const qr=document.createElement("canvas");qr.width=qr.height=data.kind==="certificate"?240:460;
+  await qrCanvas(qr,link.href,!data.unbranded);
   g.fillStyle="#f8faf5";g.fillRect(0,0,c.width,c.height);
   if(data.kind==="certificate"){
     border(g,32,32,1536,1036,"#193d2d",10);border(g,52,52,1496,996,"#aa8b43",2);
@@ -171,8 +183,6 @@ export async function documentDownload(data,format="pdf") {
     g.fillStyle="#193d2d";fit(g,data.detail||"AMORA Foundation",150,830,900,30,"bold");g.fillStyle="#607165";fit(g,"Authorized recognition",150,870,900,22);
     g.drawImage(qr,1240,735);g.fillStyle="#607165";fit(g,"Scan to verify",1240,1000,240,19);
     fit(g,"Document ID: "+data.serial,150,940,1010,20);fit(g,"Verification token: "+data.token,150,972,1010,19);
-  }else if(data.kind==="ticket"){
-    if(art)referenceTicket(g,data,qr,art);else ticketArtwork(g,data,qr,logo);
   }else{
     g.fillStyle="#123b29";g.fillRect(0,0,1000,240);logo(60,40,110);
     g.fillStyle="#fff";fit(g,"AMORA FOUNDATION",190,98,750,45,"bold");fit(g,"FOR THE YOUTH FOR FUTURE",193,140,750,20);
@@ -183,6 +193,7 @@ export async function documentDownload(data,format="pdf") {
     g.fillStyle="#dce5de";g.fillRect(60,575,880,2);g.drawImage(qr,270,600);
     g.fillStyle="#17372a";g.textAlign="center";fit(g,"Scan to verify this document with AMORA.",500,1090,880,25);g.textAlign="left";
     fit(g,"Document ID: "+data.serial,60,1165,880,21);fit(g,"Verification token: "+data.token,60,1205,880,20);g.fillStyle="#53695b";fit(g,"Validity is checked against the AMORA database.",60,1260,880,21);
+  }
   }
   const blob=format==="png"?await new Promise(resolve=>c.toBlob(resolve,"image/png")):pdfBlob(c);
   if(!blob)throw Error("Document export failed.");
