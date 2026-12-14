@@ -25,8 +25,8 @@ export async function exercise(source, route, options={}) {
     removeAttribute(k){delete this.attrs[k];delete this[k];}
     addEventListener(k,fn){(this.handlers[k]??=[]).push(fn);}
     async fire(k){for(const fn of this.handlers[k]||[])await fn({preventDefault(){},target:this});}
-    contains(n){return n===this||this.children.some(c=>c.contains(n));} getBoundingClientRect(){return {bottom:64};} focus(){} scrollIntoView(){} reset(){} showModal(){this.open=true;} close(){this.open=false;void this.fire("close");}
-    querySelectorAll(selector){const matches=n=>selector.startsWith(".")?n.classList.contains(selector.slice(1)):selector.startsWith("#")?n.id===selector.slice(1):n.tagName===selector.toUpperCase();const out=[];const visit=n=>{for(const c of n.children){if(matches(c))out.push(c);visit(c);}};visit(this);return out;}
+    contains(n){return n===this||this.children.some(c=>c.contains(n));} getBoundingClientRect(){return {bottom:64};} focus(){document.activeElement=this;} scrollIntoView(){} reset(){} showModal(){this.open=true;} close(){this.open=false;void this.fire("close");}
+    querySelectorAll(selector){const matches=n=>{const m=selector.match(/^([a-z]+)?\[([\w-]+)(?:="([^"]*)")?\]$/i);if(m){const actual=n.getAttribute(m[2])??n[m[2]];return (!m[1]||n.tagName===m[1].toUpperCase())&&(m[3]===undefined?Boolean(actual):String(actual)===m[3]);}return selector.startsWith(".")?n.classList.contains(selector.slice(1)):selector.startsWith("#")?n.id===selector.slice(1):n.tagName===selector.toUpperCase();};const out=[];const visit=n=>{for(const c of n.children){if(matches(c))out.push(c);visit(c);}};visit(this);return out;}
     querySelector(s){return this.querySelectorAll(s)[0]||null;}
     toHTML(){const tag=this.tagName.toLowerCase();const attrs={...this.attrs};for(const key of ["className","id","name","type","href","src","alt","width","height","placeholder","title","max","min","step","maxLength","autocomplete"]){const v=this[key];if(v!==undefined&&v!==""&&v!==null)attrs[key==="className"?"class":key]=v;}
       for(const key of ["hidden","disabled","open","required","inert"])if(this[key])attrs[key]="";
@@ -57,7 +57,7 @@ export async function exercise(source, route, options={}) {
   const mount=new Function("document","window","location","navigator","localStorage","URLSearchParams","requestAnimationFrame","cancelAnimationFrame","history","createUI","money",safeSource+"\nreturn mountPortal;")(document,win,loc,{connection:{saveData:true}},{getItem:()=>null,setItem:()=>{}},class{get(){return null;}},()=>0,()=>{},{replaceState(){}},createUI,money);
   const control=mount(host,api,{intakeLocked:!options.intake,document:async()=>{}});
   await control.start();
-  if(["/admin","/member","/members","/treasurer","/staff"].includes(route))await control.signedIn({id:"fixture-auth",factors:[]});
-  return {host,control,calls,html:()=>host.toHTML(),main:()=>host.querySelector("main"),go:async name=>{await control.go(name);if(host.querySelector("main").textContent.includes("Unable to load"))throw Error(host.querySelector("main").textContent);}};
+  if(!options.signedOut&&["/admin","/member","/members","/treasurer","/staff"].includes(route))await control.signedIn({id:"fixture-auth",factors:[]});
+  return {host,body:document.body,control,calls,html:()=>host.toHTML(),main:()=>host.querySelector("main"),go:async name=>{await control.go(name);if(host.querySelector("main").textContent.includes("Unable to load"))throw Error(host.querySelector("main").textContent);}};
 }
 
