@@ -630,3 +630,6 @@ html[data-theme=dark] #app .form-feedback:not([hidden]){background:#4e2928;color
 @media(prefers-reduced-motion:reduce){#app .proof-received{animation:none!important}}
 
 #app .approved-ticket-preview:not([hidden]),.guide-dialog .approved-ticket-preview:not([hidden]){display:block;width:100%;height:auto;border-radius:8px;margin-block:12px;aspect-ratio:2/1}
+#app .event-party-fields:not([hidden]){grid-column:1/-1;display:grid;gap:.55rem;min-width:0}
+#app .event-party-fields label:not([hidden]){display:grid;gap:.35rem;min-width:0}
+#app .event-party-fields textarea{width:100%;max-width:100%;min-width:0;min-height:5rem;resize:vertical;color:var(--amora-ink);background:var(--amora-card);border:1px solid var(--amora-line);border-radius:.6rem;padding:.65rem;font:inherit}

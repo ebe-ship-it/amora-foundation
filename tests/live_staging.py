@@ -443,8 +443,12 @@ def run():
                 expect(payer.get_by_role("heading",name="What happens next?",exact=True)).to_be_visible()
                 assert payer.locator(".proof-payment-instructions").evaluate("node => node.getBoundingClientRect().width") > 150
                 payer.get_by_label("Payment purpose").select_option("event:" + FIXTURE_EVENT)
+                guests_input = payer.get_by_label("Guest names (optional)", exact=True)
+                expect(guests_input).to_be_visible()
+                guests_input.fill("Fixture Sponsored Guest")
+                expect(payer.locator(".event-party-fields [role=status]")).to_contain_text("50,000")
                 image = Image.new("RGB", (750, 300), "white")
-                ImageDraw.Draw(image).text((35, 30), "Fixture payment\nAmount paid: TZS 25,000\nTransaction reference: AMORA-TEST-01", fill="black")
+                ImageDraw.Draw(image).text((35, 30), "Fixture payment\nAmount paid: TZS 50,000\nTransaction reference: AMORA-TEST-01", fill="black")
                 buffer = io.BytesIO()
                 image.save(buffer, format="PNG")
                 evidence = {"name":"fixture-proof.png","mimeType":"image/png","buffer":buffer.getvalue()}
@@ -465,6 +469,10 @@ def run():
                 evidence_path = "/api/storage/v1/object/sign/payment-evidence/" + proof + "/evidence"
                 must_succeed(browser_request(payer, evidence_path, {"expiresIn":60}), "Read own evidence")
                 payer.get_by_label("Payment purpose").select_option("event:" + FIXTURE_EVENT)
+                guests_input = payer.get_by_label("Guest names (optional)", exact=True)
+                expect(guests_input).to_be_visible()
+                guests_input.fill("Fixture Sponsored Guest")
+                expect(payer.locator(".event-party-fields [role=status]")).to_contain_text("50,000")
                 payer.get_by_label("Receipt file (up to 4 MB)").set_input_files(evidence)
                 with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.request.method == "POST") as duplicate:
                     payer.get_by_role("button",name="Submit proof").click()
@@ -478,6 +486,8 @@ def run():
                 assert not browser_request(other, evidence_path, {"expiresIn":60}).ok
                 assert not rpc(other, "event_attendance", {"p_event":FIXTURE_EVENT}).ok
                 assert not rpc(other, "start_payment_proof_review", {"p_id":proof}).ok
+                assert not rpc(other, "send_member_event_tickets", {"p_id":proof}).ok
+                assert rpc(other, "my_sponsored_event_tickets").json() == []
                 assert upload_fixture(other, buffer.getvalue()) == 409
                 assert browser_request(other, proof_path).json() == []
                 other_context.close()
@@ -504,11 +514,14 @@ def run():
                         guest.get_by_role("button",name=label,exact=True).click()
                     assert Path(document.value.path()).read_bytes().startswith(b"%PDF")
                 guest_context.close()
+                party_review = finance.locator(".proof-review-card").filter(has_text="Fixture Sponsored Guest")
+                expect(party_review).to_contain_text("50,000")
+                assert not rpc(finance, "send_member_event_tickets", {"p_id":proof}).ok
                 assert rpc(finance, "start_payment_proof_review", {"p_id":proof}).ok
-                args = {"p_id":proof,"p_amount":25000,"p_reference":"AMORA-TEST-01",
+                args = {"p_id":proof,"p_amount":50000,"p_reference":"AMORATEST01",
                         "p_paid_at":datetime.datetime.now(datetime.timezone.utc).isoformat()}
                 assert not rpc(payer, "review_payment_proof", args).ok
-                for amount in (0, -1, 1000000001):
+                for amount in (0, -1, 1000000001, 25000, 60000):
                     assert not rpc(finance, "review_payment_proof", {**args,"p_amount":amount}).ok
                 assert browser_request(payer, proof_path).json() == submitted_rows.json()
                 approvals = finance.evaluate("""args => Promise.all([1,2].map(() => fetch('/api/rest/v1/rpc/review_payment_proof', {
@@ -516,18 +529,32 @@ def run():
                 }).then(response => response.ok)))""", args)
                 assert approvals.count(True) == 1, approvals
                 payer.get_by_role("button",name="Tickets",exact=True).click()
-                expect(payer.get_by_text("Ticket issued",exact=True)).to_be_visible(timeout=15000)
-                payer.get_by_text("Show private ticket code",exact=True).click()
-                ticket = payer.locator(".cinema-ticket code").inner_text()
-                payer.get_by_text("View issued ticket",exact=True).click()
-                expect(payer.locator(".approved-ticket-preview[width=\"1774\"]")).to_be_visible(timeout=15000)
+                expect(payer.get_by_text("Payment verified, waiting for Treasury to send tickets",exact=False)).to_be_visible()
+                expect(payer.locator(".cinema-ticket")).to_have_count(0)
+                assert rpc(payer, "my_sponsored_event_tickets").json() == []
+                finance.reload()
+                send_card = finance.locator(".proof-review-card").filter(has_text="Fixture Sponsored Guest")
+                send_card.get_by_role("button",name="Send ticket",exact=True).click()
+                expect(finance.get_by_text("2 ticket(s) sent to the member’s My tickets.",exact=True)).to_be_visible()
+                assert rpc(finance,"send_member_event_tickets",{"p_id":proof}).json()=={"count":2,"already_sent":True}
+                payer.reload()
+                expect(payer.get_by_text("Ticket issued",exact=True)).to_have_count(2,timeout=15000)
+                member_card = payer.locator(".cinema-ticket").filter(has_text="Fixture Payer")
+                guest_card = payer.locator(".cinema-ticket").filter(has_text="Fixture Sponsored Guest")
+                member_card.get_by_text("Show private ticket code",exact=True).click()
+                guest_card.get_by_text("Show private ticket code",exact=True).click()
+                ticket = member_card.locator("code").inner_text()
+                sponsored_ticket = guest_card.locator("code").inner_text()
+                assert ticket != sponsored_ticket
+                member_card.get_by_text("View issued ticket",exact=True).click()
+                expect(member_card.locator(".approved-ticket-preview[width=\"1774\"]")).to_be_visible(timeout=15000)
                 with payer.expect_download() as pdf:
-                    payer.get_by_role("button",name="Download PDF",exact=True).click()
+                    member_card.get_by_role("button",name="Download PDF",exact=True).click()
                 pdf_bytes=Path(pdf.value.path()).read_bytes()
                 assert pdf_bytes.startswith(b"%PDF") and b"/MediaBox [0 0 595 298]" in pdf_bytes
 
                 with payer.expect_download() as png:
-                    payer.get_by_role("button",name="Download PNG",exact=True).click()
+                    member_card.get_by_role("button",name="Download PNG",exact=True).click()
                 png_path=png.value.path()
                 with Image.open(png_path) as issued_ticket:
                     assert issued_ticket.size == (1774,887), "Ticket should use approved reference artwork"
@@ -549,9 +576,9 @@ def run():
                 assert report_bytes.startswith(b"%PDF") and b"/Count 1" in report_bytes
                 words = finance.evaluate("window.amoraReportWords")
                 assert {"Fixture Payer","Fixture Visitor","Verified total"}.issubset(words), words
-                assert any("50,000" in word for word in words), words
+                assert any("75,000" in word for word in words), words
 
-                qr_canvas = payer.locator(".cinema-ticket .live-qr")
+                qr_canvas = member_card.locator(".live-qr")
                 assert qr_canvas.count() == 1
                 qr_data = qr_canvas.evaluate("canvas => canvas.toDataURL('image/png').split(',')[1]")
                 stage_camera_capture(base64.b64decode(qr_data), camera_path)
@@ -593,7 +620,15 @@ def run():
                 expect(scanner.locator(".admitted-total")).to_have_text("1")
                 totals = attendance(administrator, FIXTURE_EVENT)
                 assert totals["admitted"] == 1 and totals["duplicates"] == 1
+                args_guest={"p_event":FIXTURE_EVENT,"p_token":sponsored_ticket,"p_admit":True}
+                first_guest=rpc(scanner,"staff_scan",args_guest).json()[0]
+                assert first_guest["result"]=="admitted" and first_guest["attendee"]=="Fixture Sponsored Guest",first_guest
+                assert rpc(scanner,"staff_scan",args_guest).json()[0]["result"]=="already_used"
+                assert attendance(administrator,FIXTURE_EVENT)["admitted"] == 2
                 check_admission_race(browser, scanner, administrator, staff, ticket)
+                must_succeed(rpc(finance,"reverse_verified_payment",{"p_id":proof,"p_reason":"Synthetic reversal test"}),"Reverse paid party in isolation")
+                for revoked_token in (ticket,sponsored_ticket):
+                    assert rpc(scanner,"staff_scan",{"p_event":FIXTURE_EVENT,"p_token":revoked_token,"p_admit":True}).json()[0]["result"]=="revoked"
                 scanner.goto(ORIGIN + "/it")
                 expect(scanner.get_by_role("heading", name="IT workspace", exact=True)).to_be_visible()
 

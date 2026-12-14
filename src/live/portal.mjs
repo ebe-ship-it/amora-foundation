@@ -675,7 +675,7 @@ export function mountPortal(host, api, adapters = {}) {
     if(!active())throw Error("An active account is required.");
     const destination=memberPayments?await api.rpc("member_payment_destination"):null;
     const paymentOpen=!!(destination?.confirmed&&destination.number&&destination.recipient);
-    const [proofs,payments,contributions,receipts,events,campaigns]=await Promise.all([own("payment_proofs",proofColumns),own("payments"),own("contributions"),all("receipts",{select:"id,contribution_id,issued_at"}),all("events",{select:"id,name,price_tzs",status:"eq.published"}),all("campaigns",{select:"id,name",published:"eq.true"})]);
+    const [proofs,payments,contributions,receipts,events,campaigns]=await Promise.all([own("payment_proofs",proofColumns),own("payments"),own("contributions"),all("receipts",{select:"id,contribution_id,issued_at"}),all("events",{select:"id,name,price_tzs,guests_allowed",status:"eq.published"}),all("campaigns",{select:"id,name",published:"eq.true"})]);
     const verified=payments.filter(p=>p.status==="verified"),pending=payments.filter(p=>p.status==="pending");
     const currentMonth=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Dar_es_Salaam",year:"numeric",month:"2-digit"});
     const monthKey=v=>currentMonth.format(new Date(v));
@@ -689,17 +689,56 @@ export function mountPortal(host, api, adapters = {}) {
     const step=(number,title,detail)=>{const section=e("div","","proof-step");section.append(e("span",String(number),"proof-number"),box(e("h3",title),e("p",detail,"muted")));return section;};
     const first=step(1,"Choose what you’re paying for","Pick an event, a campaign or General giving. We’ll show the amount when there’s a set price.");
     const picker=e("select");picker.setAttribute("aria-label","Payment purpose");
-    for(const o of [opt("general","General giving"),...events.map(x=>opt("event:"+x.id,"Event: "+x.name)),...campaigns.map(x=>opt("campaign:"+x.id,"Campaign: "+x.name))]){const op=e("option",o.label);op.value=o.value;picker.append(op);}picker.value=selected; if(!picker.value)picker.value="general";picker.disabled=!paymentOpen;first.append(picker);
+    for(const o of [opt("general","General giving"),...events.filter(x=>x.price_tzs>0).map(x=>opt("event:"+x.id,"Event: "+x.name)),...campaigns.map(x=>opt("campaign:"+x.id,"Campaign: "+x.name))]){const op=e("option",o.label);op.value=o.value;picker.append(op);}picker.value=selected; if(!picker.value)picker.value="general";picker.disabled=!paymentOpen;first.append(picker);
     const second=step(2,"Send the payment in M-Pesa","Use Lipa na M-Pesa and the number shown below. Check the recipient name and amount, then save a screenshot of the confirmation.");
     const instructionSlot=e("div","","proof-payment-instructions");
+    const party=e("div","","event-party-fields");party.hidden=true;
+    const partyLabel=e("label");const partyNames=e("textarea");partyNames.id="party-guests";partyNames.rows=3;partyNames.maxLength=910;
+    partyNames.placeholder="Example: Amina Juma";partyNames.setAttribute("aria-describedby","party-help");
+    partyLabel.htmlFor=partyNames.id;partyLabel.append(e("span","Guest names (optional)"),partyNames);
+    const partyHelp=e("p","","muted");partyHelp.id="party-help";
+    const partyTotal=e("p","","notice");partyTotal.setAttribute("role","status");party.append(partyLabel,partyHelp,partyTotal);first.append(party);
+    let quote=null,quoteRequest=0;
+    const names=()=>partyNames.value.split(/\r?\n/).map(v=>v.trim().replace(/\s+/g," ")).filter(Boolean);
+    function partyAmount(){
+      if(!quote||quote.waiting_to_send)return null;
+      const guests=names();
+      if((!quote.guests_allowed&&guests.length)||guests.length>10||guests.some(n=>n.length<2||n.length>90)||new Set(guests.map(n=>n.toLowerCase())).size!==guests.length)return null;
+      const seats=guests.length+Number(quote.includes_member);
+      const total=seats*Number(quote.unit_tzs);
+      return seats>=1&&seats<=quote.available&&Number.isSafeInteger(total)&&total<=1000000000?total:null;
+    }
+    const paint=()=>{
+      const event=events.find(item=>"event:"+item.id===picker.value);
+      const campaign=campaigns.find(item=>"campaign:"+item.id===picker.value);
+      const total=event?partyAmount():null;
+      if(event){
+        const guests=names(),seats=guests.length+Number(quote?.includes_member||false);
+        if(quote)partyTotal.textContent=quote.waiting_to_send?"Your payment is verified. Wait for Treasury to send your tickets before making a new booking.":
+          total===null?"Check your guest list and ticket availability before paying.":seats+" × "+money(quote.unit_tzs)+" = "+money(total);
+      }
+      instructionSlot.replaceChildren(event&&total===null?e("p","Wait for a confirmed ticket total before sending money.","notice"):
+        paymentInstruction(destination,event?.name||campaign?.name||"General giving",event?money(total):"Choose your amount","#member-proof"));
+    };
+    async function refreshQuote(resetNames=true){
+      const request=++quoteRequest;quote=null;
+      const event=events.find(item=>"event:"+item.id===picker.value);
+      party.hidden=!event;if(resetNames)partyNames.value="";
+      partyLabel.hidden=true;partyHelp.textContent="";partyTotal.textContent=event?"Checking ticket availability…":"";
+      paint();if(!event)return;
+      try{
+        const result=await api.rpc("quote_member_event_party",{p_event:event.id});
+        if(quoteRequest!==request||picker.value!=="event:"+event.id)return;
+        quote=result;partyLabel.hidden=!quote.guests_allowed||quote.waiting_to_send;
+        partyHelp.textContent=quote.includes_member?
+          (quote.guests_allowed?"Your ticket is included. Add up to 10 guests, one full name per line. Each person needs their own ticket.":"This event is for members only. Your total covers one ticket."):
+          (quote.guests_allowed?"You already have your own ticket. Enter one name per line for the guests you’re paying for.":"You already have a ticket for this event.");
+        paint();
+      }catch(error){if(quoteRequest===request)partyTotal.textContent=error?.message||"Ticket availability could not be checked. Refresh before paying.";}
+    }
     if(paymentOpen){
-      const paint=()=>{
-        const event=events.find(item=>"event:"+item.id===picker.value);
-        const campaign=campaigns.find(item=>"campaign:"+item.id===picker.value);
-        instructionSlot.replaceChildren(paymentInstruction(destination,event?.name||campaign?.name||"General giving",
-          event?money(event.price_tzs):"Choose your amount","#member-proof"));
-      };
-      picker.addEventListener("change",paint);paint();second.append(instructionSlot);
+      picker.addEventListener("change",()=>void refreshQuote());partyNames.addEventListener("input",paint);
+      void refreshQuote(false);second.append(instructionSlot);
     }
     const third=step(3,"Share your M-Pesa screenshot","Please use a clear screenshot or PDF that shows the amount, date and transaction ID. You can leave the optional receipt details blank.");
     const proof=form("Upload payment proof",[field("evidence","Receipt file (up to 4 MB)","file",{accept:"image/png,image/jpeg,image/webp,application/pdf"})],async f=>{
@@ -708,6 +747,10 @@ export function mountPortal(host, api, adapters = {}) {
       if(purpose!=="general"&&!event&&!campaign)throw Error("Choose a payment purpose.");
       const data=new FormData();
       data.append("event",event?.id||"");data.append("campaign",campaign?.id||"");data.append("evidence",file);
+      if(event){
+        const total=partyAmount();if(total===null)throw Error("Check the guest names and wait for a confirmed total before submitting.");
+        data.append("party_guests",JSON.stringify(names()));data.append("party_expected",String(total));data.append("party_member",quote.includes_member?"yes":"no");
+      }
       for(const name of ["amount","reference","date"]){
         const hint=value(f,"suggested_"+name);if(hint)data.append("suggested_"+name,hint);
       }
@@ -722,13 +765,13 @@ export function mountPortal(host, api, adapters = {}) {
     third.append(proof);
     if(paymentOpen)guide.append(first,second,third,section("What happens next?",
       e("p","The treasurer checks the transfer against the funds AMORA received. You can follow the status under Payment submissions below."),
-      e("p","If your payment was for an event, look in Tickets after it’s approved. You can save the QR ticket on your phone before you arrive."),
+      e("p","For event payments, the treasurer verifies the transfer, then sends the tickets to My tickets. Save one QR pass for each attendee. A screenshot does not confirm admission."),
       button("Go to My tickets",()=>go("Tickets"),"section-link")));
     else {
       const steps=e("ol","","stack");
       for(const [label,detail] of [["Choose what you’re paying for","Pick an event, a campaign or General giving."],
         ["Pay in M-Pesa","When submissions reopen, use the number shown here and check the recipient name and amount before sending."],
-        ["Share your screenshot","We’ll check the transfer. Once an event payment is approved, your QR ticket will appear in Tickets."]]){
+        ["Share your screenshot","We’ll check the transfer. The treasurer then sends your event passes to My tickets."]]){
         const item=e("li");item.append(e("strong",label),e("p",detail,"muted"));steps.append(item);
       }
       guide.append(paymentInstruction(null,"Member contributions",""),section("What to do when submissions reopen",steps),
@@ -764,16 +807,18 @@ export function mountPortal(host, api, adapters = {}) {
     return content;
   }
   async function ticketsView(){
-    const [tickets,events]=await Promise.all([own("event_tickets"),all("events",{select:"id,name,starts_at,venue"})]);
+    const [ownTickets,events,sponsored,orders]=await Promise.all([own("event_tickets"),all("events",{select:"id,name,starts_at,venue"}),api.rpc("my_sponsored_event_tickets"),api.rpc("my_event_orders")]);
+    const tickets=[...ownTickets,...sponsored];
     const content=section("My tickets",...list(tickets,"No tickets issued yet.",t=>{
-      const event=events.find(x=>x.id===t.event_id);const label=event?.name||"Event";
-      const card=section(label,e("span","AMORA • EVENT ADMISSION","eyebrow"),e("p",t.revoked_at?"Revoked":t.checked_in_at?"Already admitted":"Ticket issued","ticket-status"),e("p",event?date(event.starts_at)+" EAT · "+(event.venue||"Venue pending"):""),e("p",person.full_name));card.classList.add("cinema-ticket");
-      if(!t.revoked_at){
+      const event=events.find(x=>x.id===t.event_id)||(t.event_name?{name:t.event_name,starts_at:t.starts_at,venue:t.venue}:null);const label=event?.name||"Event";
+      const attendee=t.attendee||person.full_name;
+      const card=section(label,e("span","AMORA • EVENT ADMISSION","eyebrow"),e("p",t.revoked_at?"Revoked":t.checked_in_at?"Already admitted":"Ticket issued","ticket-status"),e("p",event?date(event.starts_at)+" EAT · "+(event.venue||"Venue pending"):""),e("p",attendee+(t.attendee?" · Guest":"")));card.classList.add("cinema-ticket");
+      if(!t.revoked_at&&t.token){
         card.append(e("p",t.checked_in_at?"This ticket has already been used. Keep a copy for your records.":"Download and keep this QR code. You’ll need it at the entrance. Keep your ticket private.","notice"));
         if(adapters.qr){const canvas=e("canvas");canvas.width=canvas.height=288;canvas.className="live-qr";void adapters.qr(canvas,t.token).catch(error=>report(error.message,true));card.append(canvas,button("Unbranded QR",()=>adapters.qr(canvas,t.token,false)));}
         card.append(disclosure("Show private ticket code",e("code",t.token),"form-disclosure"));
         if(adapters.document){
-          const entry={kind:"ticket",title:label,name:person.full_name,serial:t.id,token:t.token,date:event?date(event.starts_at)+" EAT":"",detail:event?.venue,status:t.checked_in_at?"used":"issued"};
+          const entry={kind:"ticket",title:label,name:attendee,serial:t.id,token:t.token,date:event?date(event.starts_at)+" EAT":"",detail:event?.venue,status:t.checked_in_at?"used":"issued"};
           card.append(ticketPreview(entry));
           for(const format of ["pdf","png"])card.append(button("Download "+format.toUpperCase(),()=>adapters.document(entry,format)));
           card.append(button("Download unbranded ticket PNG",()=>adapters.document({...entry,unbranded:true},"png")));
@@ -781,7 +826,10 @@ export function mountPortal(host, api, adapters = {}) {
       }
       return card;
     }));
-    return box(workspaceHeading("Tickets","Save your issued event passes before you arrive."),content,
+    const flow=orders.filter(o=>!["sent","reversed","rejected"].includes(o.status));
+    const pending=flow.length?section("Ticket bookings",...flow.map(o=>row(o.event_name,
+      o.seats+" ticket(s) · "+money(o.expected_total)+" · "+(o.status==="ready"?"Payment verified, waiting for Treasury to send tickets":o.status==="clarification"?"Treasury needs more information. Check Giving.":"Awaiting confirmation")))):null;
+    return box(workspaceHeading("Tickets","Save one pass for every person attending. Share guest passes only with the named guests."),...(pending?[pending]:[]),content,
       button("Browse events",()=>go("Member events"),"section-link"));
   }
   async function membershipView(){
@@ -1249,11 +1297,13 @@ export function mountPortal(host, api, adapters = {}) {
   async function treasurerView(){
     if(!can("treasurer"))throw Error("Treasurer privileges required.");
     const load=(areas,table,query={})=>areas.includes(page)?all(table,query):Promise.resolve([]);
-    const [proofs,payments,ledger,expenses,people]=await Promise.all([load(["Treasurer","Payment queue"],"payment_proofs",{select:proofColumns}),load(["Treasurer","Payment queue","Finance history","Ledger"],"payments"),load(["Treasurer","Ledger"],"ledger"),load(["Treasurer","Expenses"],"expenses"),load(["Payment queue","Finance history","Ledger"],"people",{select:"id,full_name,kind,status"})]);
+    const [proofs,payments,ledger,expenses,people,parties]=await Promise.all([load(["Treasurer","Payment queue"],"payment_proofs",{select:proofColumns}),load(["Treasurer","Payment queue","Finance history","Ledger"],"payments"),load(["Treasurer","Ledger"],"ledger"),load(["Treasurer","Expenses"],"expenses"),load(["Payment queue","Finance history","Ledger"],"people",{select:"id,full_name,kind,status"}),["Treasurer","Payment queue"].includes(page)?api.rpc("treasurer_event_parties"):Promise.resolve([])]);
     const namesById=new Map(people.map(p=>[p.id,p.full_name]));
     const personName=id=>namesById.get(id)||"Former or unavailable member";
     const review=section("Payment verification",...list(payments.filter(p=>p.status==="pending"),"No pending payments.",p=>row(personName(p.person_id),money(p.amount_tzs)+" · "+p.reference+" · "+p.purpose,button("View payment proof",()=>openPaymentEvidence(p.id,"Payment proof",personName(p.person_id)+" · "+money(p.amount_tzs)+" · "+p.reference)),button("Verify transfer",async()=>{if(window.confirm("Have you independently confirmed the actual transfer in the treasurer account?"))await action("verify_payment",{p_id:p.id},"Payment verified.");},"primary"),button("Reject",()=>{const reason=window.prompt("Rejection reason");if(reason?.trim())return action("reject_payment",{p_id:p.id,p_reason:reason.trim()},"Payment rejected.");}))));
     const waiting=proofs.filter(p=>["submitted","clarification"].includes(p.status));
+    const readyParties=parties.filter(p=>p.stage==="ready");
+    const partyByProof=new Map(parties.map(p=>[p.proof_id,p]));
     const awaitingMember=waiting.filter(p=>p.status==="clarification").length;
     const awaitingReview=waiting.length-awaitingMember+payments.filter(p=>p.status==="pending").length;
     const proofQueue=section("New payment proofs");
@@ -1339,6 +1389,9 @@ export function mountPortal(host, api, adapters = {}) {
         ()=>action("start_payment_proof_review",{p_id:p.id},"Proof is under review."),"quiet-button"));
       if(p.suggested_amount_tzs||p.suggested_reference||p.suggested_date)item.append(e("p",
         ["Receipt suggestions",p.suggested_amount_tzs?money(p.suggested_amount_tzs):null,p.suggested_reference,p.suggested_date].filter(Boolean).join(" · "),"muted"));
+      const party=partyByProof.get(p.id);
+      if(party)item.append(e("p",party.seats+" ticket(s) at "+money(party.unit_tzs)+" each · Exact total: "+money(party.expected_total),"notice"),
+        e("p",[party.includes_member?"Member: "+personName(p.person_id):"Member already has a ticket",...(party.guest_names||[]).map(n=>"Guest: "+n)].join(" · ")));
       const verification=form("Confirm the actual transfer",[
         field("amount","Confirmed amount (TZS)","number",{min:"1",max:"1000000000",step:"1"}),
         field("reference","Confirmed M-Pesa reference","text",{maxLength:100}),
@@ -1346,12 +1399,26 @@ export function mountPortal(host, api, adapters = {}) {
       ],async f=>{
         const paid=new Date(value(f,"paid")+"+03:00");
         if(Number.isNaN(paid.getTime()))throw Error("Enter a valid date.");
+        if(party&&amount(f)!==Number(party.expected_total))throw Error("The confirmed amount must match the exact group total. Request clarification instead of changing the amount.");
         if(!window.confirm("Did you match the amount, reference and date to the transfer in the recipient’s actual M-Pesa records?"))return;
-        await action("review_payment_proof",{p_id:p.id,p_amount:amount(f),p_reference:value(f,"reference"),p_paid_at:paid.toISOString()},"Payment verified.");
+        await action("review_payment_proof",{p_id:p.id,p_amount:amount(f),p_reference:value(f,"reference"),p_paid_at:paid.toISOString()},party?"Payment verified. Use Send ticket to issue the passes.":"Payment verified.");
       },"Verify confirmed transfer");
       item.append(formDisclosure(verification,"Verify payment"),formDisclosure(form("Respond to member",[field("status","Decision","text",{options:[opt("clarification","Request clarification"),opt("rejected","Reject proof")]}),field("reason","Message to member","textarea",{maxLength:1000})],f=>action("respond_payment_proof",{p_id:p.id,p_status:value(f,"status"),p_reason:value(f,"reason")},"Member notified."),"Send"),"Request clarification or reject"));
       proofQueue.append(item);
     }
+    const readyToSend=section("Tickets ready to send");
+    if(page==="Payment queue")for(const group of readyParties){
+      const card=e("article","","proof-review-card");
+      card.append(e("h3",personName(group.sponsor_id)+" · "+group.event_name),e("p",group.seats+" ticket(s) · Verified: "+money(group.expected_total),"notice"),
+        e("p",[group.includes_member?"Member: "+personName(group.sponsor_id):"Member already has a ticket",...(group.guest_names||[]).map(n=>"Guest: "+n)].join(" · ")),
+        button("Send ticket",async()=>{
+          if(!window.confirm("Send "+group.seats+" individual tickets to "+personName(group.sponsor_id)+"?"))return;
+          const done=await api.rpc("send_member_event_tickets",{p_id:group.proof_id});
+          await render();report(done.already_sent?"Tickets were already sent.":done.count+" ticket(s) sent to the member’s My tickets.");
+        },"primary"));
+      readyToSend.append(card);
+    }
+    if(!readyParties.length)readyToSend.append(e("p","No verified ticket bookings are waiting to be sent.","empty"));
     if(!waiting.length)proofQueue.append(e("p","No new proofs awaiting review.","empty"));
     const history=section("Financial history",...list(page==="Finance history"?payments:[],"No payments.",p=>row(personName(p.person_id),[money(p.amount_tzs),p.status,p.reference,p.purpose,date(p.paid_at),p.review_reason].filter(Boolean).join(" · "),...(p.status==="verified"?[button("Reverse",()=>{const reason=window.prompt("Reason for the audited reversal");if(reason?.trim()&&window.confirm("Record a financial reversal?"))return action("reverse_verified_payment",{p_id:p.id,p_reason:reason.trim()},"Reversal recorded.");})]:[]))));
     if(page==="Finance history"&&payments.length){
@@ -1367,11 +1434,11 @@ export function mountPortal(host, api, adapters = {}) {
     if(page==="Ledger"){const contributions=await all("contributions",{select:"id,payment_id,person_id"});const names=new Map(contributions.map(c=>[c.id,personName(c.person_id)]));
       balance.append(button("Download ledger PDF",()=>exportReport("Ledger report",[["Member / guest",2.5],["Entry type",1.4],["Amount (TZS)",1.4],["Date",1.6],["Entry reference",2]],ledger.map(l=>[l.contribution_id?names.get(l.contribution_id)||"Unavailable member":"Foundation expense",l.kind,money(l.amount_tzs),date(l.created_at),l.id])),"section-link"),button("Download payment register PDF",paymentReport,"section-link"),button("Download member contribution PDF",memberReport,"section-link"));}
     const metrics=e("div","","metrics-grid");for(const [label,value] of [["Recorded balance",money(sum(ledger))],["Proofs awaiting review",awaitingReview],["Waiting for member reply",awaitingMember],["Verified transfers",payments.filter(p=>p.status==="verified").length],["Pending expenses",expenses.filter(x=>x.status==="pending").length]]){const tile=e("div","","metric-tile");tile.append(e("p",label),e("strong",value));metrics.append(tile);}
-    if(page==="Treasurer")return box(workspaceHeading("Treasurer","Review contributions and keep accurate financial records."),section("Payment review",row("Ready for review",awaitingReview+" awaiting verification"),row("Waiting for member reply",awaitingMember+" need a reply"),button("Review payment proofs",()=>go("Payment queue"),"primary"),button("Open reports",()=>go("Finance reports"),"section-link")),metrics,e("h2","Workspaces"),groupGrid([shortcut("Payment queue","Payment verification","Review transfer evidence"),shortcut("Ledger","Recorded ledger","Balance and PDF reports"),shortcut("Finance history","Payment history","Audited transfers and reversals"),shortcut("Expenses","Expenses","Propose and track expenses")]));
+    if(page==="Treasurer")return box(workspaceHeading("Treasurer","Review contributions and keep accurate financial records."),section("Payment review",row("Ready for review",awaitingReview+" awaiting verification"),row("Ready to send",readyParties.length+" verified ticket bookings"),row("Waiting for member reply",awaitingMember+" need a reply"),button("Review payment proofs",()=>go("Payment queue"),"primary"),button("Open reports",()=>go("Finance reports"),"section-link")),metrics,e("h2","Workspaces"),groupGrid([shortcut("Payment queue","Payment verification","Review transfer evidence"),shortcut("Ledger","Recorded ledger","Balance and PDF reports"),shortcut("Finance history","Payment history","Audited transfers and reversals"),shortcut("Expenses","Expenses","Propose and track expenses")]));
     const expenseForm=form("Propose expense",[field("title","Expense title","text",{maxLength:180}),field("amount","Amount in TZS","number",{min:"1",max:"1000000000",step:"1"})],f=>action("propose_expense",{p_title:value(f,"title"),p_amount:amount(f)},"Expense proposed."),"Submit expense");
     const expenseList=listWithForm(section("Expenses",...list(expenses,"No expenses.",x=>row(x.title,money(x.amount_tzs)+" · "+x.status))),[expenseForm]);
     const selected={"Payment queue":review,"Ledger":balance,"Finance history":history,"Expenses":expenseList}[page];
-    if(!selected)throw Error("Unknown treasury section");if(page==="Payment queue"){selected.prepend(e("p","Review private evidence and independently confirm the actual transfer before verifying. Never approve from a screenshot alone.","notice"));return box(workspaceHeading("Payment review","Confirm actual transfers before approving."),proofQueue,selected);}else compactRows(selected);
+    if(!selected)throw Error("Unknown treasury section");if(page==="Payment queue"){selected.prepend(e("p","Review private evidence and independently confirm the actual transfer before verifying. Never approve from a screenshot alone.","notice"));return box(workspaceHeading("Payment review","Confirm actual transfers before approving."),readyToSend,proofQueue,selected);}else compactRows(selected);
     return box(workspaceHeading(labelFor(page),"Authorized treasury workspace."),selected);
   }
   function scanLabel(result) {
