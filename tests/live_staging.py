@@ -184,6 +184,11 @@ def check_admission_race(browser, scanner, administrator, staff, paid_ticket):
         assert totals["issued"] == 2 and totals["invalid"] == 3
         results = [entry["result"] for entry in totals["recent"]]
         assert sorted(results) == ["admitted", "already_used", "invalid", "revoked", "wrong_event"]
+        if page is administrator:
+            assert any(entry["attendee"] == "Fixture Payer" and entry["ticket_id"] for entry in totals["recent"])
+        else:
+            assert all(entry[field] is None for entry in totals["recent"]
+                       for field in ("ticket_id","attendee","staff","admitted_at"))
     # An outstanding session must lose its operational permissions immediately on suspension.
     person = rpc(gate, "my_person").json()
     assert person
@@ -333,9 +338,9 @@ def run():
                 guest_form.get_by_label("Payment date and time (Tanzania)").fill(
                     (datetime.datetime.now(local_tz) - datetime.timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M"))
                 guest_proof = io.BytesIO()
-                Image.new("RGB", (120, 80), "#f3f1ed").save(guest_proof, format="PNG")
+                Image.new("RGB", (120, 80), "#f3f1ed").save(guest_proof, format="PDF")
                 guest_form.get_by_label("Payment evidence", exact=False).set_input_files({
-                    "name":"guest-proof.png","mimeType":"image/png","buffer":guest_proof.getvalue(),
+                    "name":"guest-proof.pdf","mimeType":"application/pdf","buffer":guest_proof.getvalue(),
                 })
                 submit_guest = guest_form.get_by_role("button",name="Submit completed transfer")
                 guest.route("**/api/functions/v1/guest-intake",lambda route: route.abort(),times=1)
@@ -348,7 +353,9 @@ def run():
                 must_succeed(submitted_guest.value,"Submit isolated guest evidence")
                 expect(guest.locator(".guest-code")).to_have_text(guest_code)
                 expect(guest.get_by_text("Awaiting verification. Save your private reference.",exact=True)).to_be_visible()
-                guest.get_by_role("button",name="Check this submission",exact=True).click()
+                with guest.expect_response(lambda response: response.url.endswith("/api/functions/v1/guest-intake") and response.request.method=="POST") as checked_guest:
+                    guest.get_by_role("button",name="Check this submission",exact=True).click()
+                must_succeed(checked_guest.value, "Look up the guest submission with its private reference")
                 expect(guest.locator(".guest-result").get_by_text("Awaiting verification",exact=True)).to_be_visible()
                 application = guest.locator("#guest-apply")
                 application.get_by_label("What is your full name?").fill("Fixture Applicant")
@@ -410,7 +417,9 @@ def run():
                 finance.get_by_role("button", name="Payment verification", exact=True).first.click()
                 guest_row = finance.locator("article").filter(has_text="AMORA-GUEST-01")
                 guest_row.get_by_role("button",name="View payment proof",exact=True).click()
-                expect(finance.get_by_role("dialog").get_by_text("Payment proof",exact=True)).to_be_visible()
+                evidence_dialog = finance.get_by_role("dialog", name="Payment proof")
+                expect(evidence_dialog.get_by_text("This proof is a PDF.",exact=False)).to_be_visible()
+                expect(evidence_dialog.get_by_role("link",name="Open PDF in a new tab",exact=True)).to_be_visible()
                 finance.get_by_role("dialog").get_by_role("button",name="Close",exact=True).click()
                 guest_row.get_by_role("button",name="Verify transfer",exact=True).click()
                 expect(guest_row).to_have_count(0)
@@ -450,9 +459,22 @@ def run():
                 finance.get_by_role("button",name="Reports",exact=True).click()
                 finance.get_by_label("Report type").select_option("event")
                 finance.get_by_role("combobox",name="Event",exact=True).select_option(FIXTURE_EVENT)
+                finance.evaluate("""() => {
+                    window.amoraReportWords = [];
+                    const canvas = CanvasRenderingContext2D.prototype;
+                    const fillText = canvas.fillText;
+                    canvas.fillText = function (text, ...args) {
+                        window.amoraReportWords.push(String(text));
+                        return fillText.call(this, text, ...args);
+                    };
+                }""")
                 with finance.expect_download() as report:
                     finance.get_by_role("button",name="Download PDF",exact=True).click()
-                assert Path(report.value.path()).read_bytes().startswith(b"%PDF")
+                report_bytes = Path(report.value.path()).read_bytes()
+                assert report_bytes.startswith(b"%PDF") and b"/Count 1" in report_bytes
+                words = finance.evaluate("window.amoraReportWords")
+                assert {"Fixture Payer","Fixture Visitor","Verified total"}.issubset(words), words
+                assert any("50,000" in word for word in words), words
 
                 qr_canvas = payer.locator(".cinema-ticket .live-qr")
                 assert qr_canvas.count() == 1
