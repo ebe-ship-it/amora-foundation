@@ -373,7 +373,7 @@ def run():
                 guest_context = browser.new_context(viewport={"width":390,"height":844},reduced_motion="reduce")
                 guest = guest_context.new_page()
                 guest.goto(ORIGIN + "/guest")
-                expect(guest.get_by_role("button",name="Message AMORA administration",exact=True)).to_be_visible()
+                expect(guest.get_by_role("button",name="Contact AMORA administration",exact=True)).to_be_visible()
                 expect(guest.locator("#guest-proof")).to_have_count(0)
                 expect(guest.get_by_text("Fixture recipient",exact=True)).to_have_count(0)
                 # Preserve old guest ticket tests by seeding a historical payment in the isolated stack.
@@ -405,36 +405,38 @@ def run():
                 must_succeed(settings(administrator, "guest", open=False), "Close isolated guest intake")
                 assert rpc(administrator, "intake_is_open").json() is False
 
-                # Guests start and reopen their own conversation while payment intake is closed.
+                # Chat is retired; administrators can still read historical records.
                 guest.reload()
-                guest.get_by_label("What should we call you?",exact=True).fill("Fixture inbox guest")
-                guest.get_by_label("How can we help?",exact=True).fill("Could you help me with the fixture event?")
-                guest.get_by_role("button",name="Send to AMORA",exact=True).click()
-                expect(guest.get_by_role("heading",name="Waiting for AMORA",exact=True)).to_be_visible()
-                contact_code = guest.locator("#guest-contact .guest-code").inner_text()
-                assert len(contact_code)==36
-                expect(guest.get_by_text("Could you help me with the fixture event?",exact=True)).to_be_visible()
+                expect(guest.get_by_role("button",name="Contact AMORA administration",exact=True)).to_be_visible()
+                assert not guest.get_by_role("button",name="Send to AMORA",exact=True).count()
+                contact_code=str(uuid.uuid4())
+                payload={"p_reference":contact_code,"p_name":"Fixture archived guest","p_message":"A historical enquiry"}
+                assert not rpc(guest,"guest_contact_start",payload).ok
+                run_sql(f"select public.guest_contact_start('{contact_code}','Fixture archived guest','A historical enquiry');")
+                assert not rpc(guest,"guest_contact_get",{"p_reference":contact_code}).ok
+                assert not rpc(guest,"guest_contact_send",{"p_reference":contact_code,"p_request_id":str(uuid.uuid4()),"p_message":"New text"}).ok
                 administrator.get_by_role("button",name="Guest inbox",exact=True).first.click()
-                invite = administrator.locator("article").filter(has_text="Fixture inbox guest")
+                invite=administrator.locator("article").filter(has_text="Fixture archived guest")
                 invite.get_by_role("button",name="Open conversation",exact=True).click()
-                administrator.get_by_label("Your reply",exact=True).fill("Hello! We can help with the fixture event.")
-                administrator.get_by_role("button",name="Send reply",exact=True).click()
-                expect(administrator.get_by_text("Reply sent to the private guest conversation.",exact=True)).to_be_visible()
-                guest.reload()
-                guest.locator("summary").get_by_text("Already messaged us? Open your conversation",exact=True).click()
-                guest.get_by_label("Private conversation code",exact=True).fill(contact_code)
-                guest.get_by_role("button",name="Open conversation",exact=True).click()
-                expect(guest.get_by_text("Hello! We can help with the fixture event.",exact=True)).to_be_visible()
-                guest.get_by_label("Your reply",exact=True).fill("Thank you, I’ll check back here.")
-                guest.get_by_role("button",name="Send reply",exact=True).click()
-                expect(guest.get_by_role("heading",name="Waiting for AMORA",exact=True)).to_be_visible()
-                assert rpc(administrator, "admin_guest_contact_pending_count").json() == 1
+                expect(administrator.get_by_text("A historical enquiry",exact=True).last).to_be_visible()
+                assert not administrator.get_by_role("button",name="Send reply",exact=True).count()
                 assert not rpc(guest, "admin_guest_contact_list", {"p_status":"all"}).ok
-                assert rpc(guest, "guest_contact_get", {"p_reference":str(uuid.uuid4())}).json() is None
                 administrator.get_by_role("button",name="Overview",exact=True).first.click()
 
                 payer_context, payer = authenticate(browser, "/member", "AMR-PAYERTEST")
                 check_gallery_review(browser, administrator)
+                administrator.get_by_role("button",name="Events",exact=True).first.click()
+                for viewport in (320,390):
+                    administrator.set_viewport_size({"width":viewport,"height":720})
+                    administrator.get_by_label("Choose event",exact=True).select_option(FIXTURE_EVENT)
+                    administrator.get_by_role("button",name="Attendance",exact=True).first.click()
+                    modal=administrator.get_by_role("dialog",name="Attendance for Fixture event")
+                    expect(modal.locator(".attendance-stat-list > div")).to_have_count(3)
+                    assert modal.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
+                    assert modal.locator("dd").evaluate_all("xs => Math.max(...xs.map(x=>x.getBoundingClientRect().right))-Math.min(...xs.map(x=>x.getBoundingClientRect().right)) <= 1")
+                    administrator.keyboard.press("Escape")
+                    expect(modal).to_have_count(0)
+                administrator.set_viewport_size({"width":1440,"height":900})
                 assert any(cookie["httpOnly"] and cookie["secure"] for cookie in payer_context.cookies() if cookie["name"]=="__Host-amora")
                 payer.reload()
                 expect(payer.get_by_role("heading", name="Welcome, Fixture Payer.")).to_be_visible()
@@ -451,8 +453,11 @@ def run():
                 ImageDraw.Draw(image).text((35, 30), "Fixture payment\nAmount paid: TZS 50,000\nTransaction reference: AMORA-TEST-01", fill="black")
                 buffer = io.BytesIO()
                 image.save(buffer, format="PNG")
-                evidence = {"name":"fixture-proof.png","mimeType":"image/png","buffer":buffer.getvalue()}
+                evidence = {"name":"fixture-proof.png","mimeType":"application/octet-stream","buffer":buffer.getvalue()}
                 payer.get_by_label("Receipt file (up to 4 MB)").set_input_files(evidence)
+                payer.get_by_text("Add receipt details (optional)",exact=True).click()
+                payer.get_by_label("Amount in TZS",exact=True).fill("0")
+                payer.get_by_text("Add receipt details (optional)",exact=True).click()
                 with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.request.method == "POST") as submitted:
                     payer.get_by_role("button",name="Submit proof").click()
                 must_succeed(submitted.value, "Submit proof")
@@ -505,7 +510,7 @@ def run():
                 guest_row.get_by_role("button",name="Verify transfer",exact=True).click()
                 expect(guest_row).to_have_count(0)
                 guest.reload()
-                expect(guest.get_by_role("button",name="Message AMORA administration",exact=True)).to_be_visible()
+                expect(guest.get_by_role("button",name="Contact AMORA administration",exact=True)).to_be_visible()
                 guest.get_by_label("AMORA ticket code",exact=True).fill(guest_code)
                 guest.get_by_role("button",name="Check status",exact=True).click()
                 expect(guest.locator(".guest-result").get_by_text("Payment verified",exact=True)).to_be_visible()

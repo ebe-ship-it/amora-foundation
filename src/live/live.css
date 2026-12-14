@@ -633,3 +633,22 @@ html[data-theme=dark] #app .form-feedback:not([hidden]){background:#4e2928;color
 #app .event-party-fields:not([hidden]){grid-column:1/-1;display:grid;gap:.55rem;min-width:0}
 #app .event-party-fields label:not([hidden]){display:grid;gap:.35rem;min-width:0}
 #app .event-party-fields textarea{width:100%;max-width:100%;min-width:0;min-height:5rem;resize:vertical;color:var(--amora-ink);background:var(--amora-card);border:1px solid var(--amora-line);border-radius:.6rem;padding:.65rem;font:inherit}
+.event-details .event-details-actions,#app .guest-contact-links{display:flex;flex-wrap:wrap;gap:.5rem .75rem;align-items:center;margin-block-start:1rem}
+.event-details-actions :is(a,button),#app .guest-contact-links a{display:inline-flex;min-height:44px;align-items:center;justify-content:center;padding:.55rem .8rem;margin:0;white-space:normal;text-align:center;text-decoration:none}
+.event-details-actions .event-details-close{margin-inline-start:auto}
+@media(max-width:420px){.event-details .event-details-actions{display:grid;grid-template-columns:minmax(0,1fr)}.event-details-actions .event-details-close{margin-inline-start:0}}
+.attendance-dialog{max-height:min(88dvh,720px);width:min(94vw,620px);padding:clamp(12px,3vw,22px);overscroll-behavior:contain}
+.attendance-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 0 10px}
+.attendance-dialog-head h2{min-width:0;margin:0;overflow-wrap:anywhere;font-size:clamp(18px,5vw,24px);line-height:1.2}
+.attendance-dialog-head button{flex:none;min-height:44px;padding:8px 12px}
+.attendance-dialog .attendance-panel{margin:0;padding:clamp(12px,3vw,18px);min-width:0}
+.attendance-panel .admitted-total{display:block;line-height:1.1;font-size:clamp(26px,7vw,40px);font-variant-numeric:tabular-nums}
+.attendance-panel .attendance-stat-list{margin:0;width:100%;min-width:0}
+.attendance-stat-list>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:1px solid var(--amora-line);padding:8px 0}
+.attendance-stat-list dt{min-width:0;overflow-wrap:anywhere}
+.attendance-stat-list dd{margin:0;flex:none;font-weight:750;font-variant-numeric:tabular-nums}
+.attendance-panel .attendance-search{width:100%;min-width:0;box-sizing:border-box}
+.attendance-panel .attendance-history .empty{padding:12px 0;min-height:0;text-align:left}
+.attendance-dialog .attendance-panel .form-disclosure{margin:12px 0}
+.attendance-dialog .attendance-panel summary,.attendance-dialog .attendance-panel button{min-height:44px}
+.attendance-dialog .attendance-panel summary{display:list-item;align-content:center;cursor:pointer}

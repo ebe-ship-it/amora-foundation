@@ -75,8 +75,8 @@ const guides = {
   ],
   Guest: [
     [".guest-hero", "You are welcome here", "You do not need an account to ask the AMORA team for help."],
-    ['#guest-contact textarea[name="message"]', "Write privately to AMORA", "Tell the administrators which event you’re interested in. Save the separate conversation code so you can return to see their reply."],
-    ['#guest-status input[name="code"]', "Find an existing ticket", "Use this only if you already have an AMORA ticket code. It is different from your conversation code."],
+    ['#guest-contact', "Find official contact details", "Use AMORA’s published phone or WhatsApp links when available. Don’t share sign-in details or send money to unverified numbers."],
+    ['#guest-status input[name="code"]', "Find an existing ticket", "Use this only if you already have an AMORA ticket code."],
   ],
   "Guest inbox": [
     ["h1", "Private guest inbox", "Only authorized administrators can review and reply to guest messages."],
