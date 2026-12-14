@@ -6,7 +6,7 @@ const uuid=(v:string)=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 const hex=(b:Uint8Array)=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 async function rpc(name:string,body:unknown,key:string,auth:string){
  const r=await fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:key,Authorization:auth,"Content-Type":"application/json"},body:JSON.stringify(body)});
- if(!r.ok)throw Error("Request rejected");
+ if(!r.ok){const payload=await r.json().catch(()=>null);throw Error(payload?.message||"Request rejected");}
  return r.status===204?null:r.json();
 }
 Deno.serve(async req=>{
@@ -24,7 +24,21 @@ Deno.serve(async req=>{
  const valid=file.type==="image/jpeg"?h[0]===255&&h[1]===216&&h[2]===255:file.type==="image/png"?hex(h.slice(0,8))==="89504e470d0a1a0a":file.type==="image/webp"?ascii.startsWith("RIFF")&&ascii.slice(8,12)==="WEBP":ascii.startsWith("%PDF-");
  if(!valid)return reply({message:"File type does not match its contents"},400);
  const digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))),serviceAuth="Bearer "+service;
- const record=await rpc("reserve_payment_proof",{p_person:person,p_hash:digest,p_event:event||null,p_campaign:campaign||null},service,serviceAuth);
+ let record;
+ if(event){
+   let guests:unknown;
+   try{guests=JSON.parse(String(f.get("party_guests")||"null"));}catch{return reply({message:"Enter one full name per guest."},409);}
+   const expected=String(f.get("party_expected")||""),member=String(f.get("party_member")||"");
+   if(!Array.isArray(guests)||guests.length>10||guests.some(x=>typeof x!=="string"||x.length>100)||!/^[1-9][0-9]{0,9}$/.test(expected)||Number(expected)>1000000000||!["yes","no"].includes(member)){
+     return reply({message:"Refresh Giving to see your current ticket total. If you already paid, do not pay again."},409);
+   }
+   try{record=await rpc("reserve_member_event_party",{p_person:person,p_hash:digest,p_event:event,p_guests:guests,p_expected:Number(expected),p_include_member:member==="yes"},service,serviceAuth);}
+   catch(error){
+     const message=error instanceof Error?error.message:"";
+     const safe=/^(Member payments are closed|This event is not taking|Guests are not enabled|Contact AMORA|The ticket total changed|Not enough tickets|A booking is already|One of these guests|This receipt is already|Enter a different full name|Each guest must|This proof has already|Submission limit reached)/;
+     return reply({message:safe.test(message)?message:"This booking could not be confirmed. Check your submission history before paying again."},409);
+   }
+ }else record=await rpc("reserve_payment_proof",{p_person:person,p_hash:digest,p_event:null,p_campaign:campaign||null},service,serviceAuth);
  if(record?.status!=="uploading")return reply({id:record.id,status:record.status,existing:true});
  const r=await fetch(base+"/storage/v1/object/payment-evidence/"+record.id+"/evidence",{method:"POST",headers:{apikey:service,Authorization:serviceAuth,"Content-Type":file.type,"x-upsert":"false"},body:bytes});
  if(!r.ok&&r.status!==409&&r.status!==400)return reply({message:"Upload interrupted. Retry the same file."},503);
