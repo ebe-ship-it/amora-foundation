@@ -80,36 +80,132 @@ export async function documentDownload(data,format="pdf") {
   const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="amora-"+data.kind+"-"+String(data.serial).replace(/[^a-z0-9-]/gi,"")+"."+format;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
 
-// Multi-page printable finance reports, rendered locally; private records never leave the browser.
-export async function reportDownload(title,columns,records){
-  const width=1600,height=1130,margin=72,rowHeight=58,perPage=13;
-  const pages=Math.max(1,Math.ceil(records.length/perPage)),canvases=[];
-  const mark=new Image();mark.src="/assets/amora-emblem.svg";try{await mark.decode();}catch{}
-  for(let page=0;page<pages;page++){
-    const c=document.createElement("canvas");c.width=width;c.height=height;const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,width,height);
-    g.fillStyle="#182c48";g.fillRect(0,0,width,160);if(mark.naturalWidth)g.drawImage(mark,margin,32,74,74);
-    g.fillStyle="#fff";fit(g,"AMORA FOUNDATION",170,68,1200,26,"bold");fit(g,title,170,119,1300,40,"bold");
-    g.fillStyle="#556375";fit(g,"Confidential • "+new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeZone:"Africa/Dar_es_Salaam"}).format(new Date()),margin,208,1400,22);
-    const available=width-2*margin;const weights=columns.map(x=>x[1]||1),total=weights.reduce((a,b)=>a+b,0),ws=weights.map(x=>available*x/total);
-    const y0=236;g.fillStyle="#e8edf5";g.fillRect(margin,y0,available,50);let x=margin;
-    for(let j=0;j<columns.length;j++){g.fillStyle="#182c48";fit(g,columns[j][0],x+12,y0+32,ws[j]-24,20,"bold");x+=ws[j];}
-    records.slice(page*perPage,(page+1)*perPage).forEach((record,i)=>{
-      const y=y0+50+i*rowHeight;g.fillStyle=i%2?"#f6f7fa":"#fff";g.fillRect(margin,y,available,rowHeight);x=margin;
-      for(let j=0;j<columns.length;j++){g.fillStyle="#192638";fit(g,record[j]??"",x+12,y+35,ws[j]-24,21,j===0?"bold":"normal");x+=ws[j];}
-      g.fillStyle="#e2e6ed";g.fillRect(margin,y+rowHeight-1,available,1);
-    });
-    if(!records.length){g.fillStyle="#556375";fit(g,"No records.",margin,350,1300,26);}
-    g.fillStyle="#556375";fit(g,records.length+" records • Page "+(page+1)+" of "+pages,margin,1086,1400,20);canvases.push(c);
+// Finance PDFs are generated locally from the records already authorized for the viewer.
+function wrapCell(context, value, width) {
+  const lines = [];
+  for (const paragraph of String(value ?? "").split("\n")) {
+    let line = "";
+    for (const word of paragraph.split(/\s+/)) {
+      const next = line ? line + " " + word : word;
+      if (context.measureText(next).width <= width) {
+        line = next;
+        continue;
+      }
+      if (line) lines.push(line);
+      line = "";
+      for (const character of word) {
+        if (line && context.measureText(line + character).width > width) {
+          lines.push(line);
+          line = "";
+        }
+        line += character;
+      }
+    }
+    lines.push(line);
   }
-  const enc=new TextEncoder(),parts=[],offsets=[0];let len=0;
-  function add(v){const b=typeof v==="string"?enc.encode(v):v;parts.push(b);len+=b.length;}
-  function object(id,body,bytes){offsets[id]=len;add(id+" 0 obj\n"+body);if(bytes){add("\nstream\n");add(bytes);add("\nendstream");}add("\nendobj\n");}
-  add("%PDF-1.4\n");object(1,"<< /Type /Catalog /Pages 2 0 R >>");
-  object(2,"<< /Type /Pages /Kids ["+canvases.map((_,i)=>(3+i*3)+" 0 R").join(" ")+"] /Count "+pages+" >>");
-  canvases.forEach((c,i)=>{const id=3+i*3,jpg=Uint8Array.from(atob(c.toDataURL("image/jpeg",.90).split(",")[1]),x=>x.charCodeAt(0));const content=enc.encode("q 842 0 0 595 0 0 cm /Im0 Do Q\n");
+  return lines;
+}
+
+export async function reportDownload(title, columns, records) {
+  const width = 1600, height = 1130, margin = 72, tableWidth = width - 2 * margin;
+  const tableTop = 242, headerHeight = 52, rowLimit = height - 98;
+  const canvas = document.createElement("canvas");
+  canvas.width = width; canvas.height = height;
+  const context = canvas.getContext("2d");
+  const sumWeights = columns.reduce((sum, [,weight]) => sum + weight, 0);
+  const widths = columns.map(([,weight]) => tableWidth * weight / sumWeights);
+  const lineHeight = 26;
+  const font = index => (index === 0 ? "bold" : "normal") + " 21px system-ui";
+  const pages = [[]];
+  let rowTop = tableTop + headerHeight;
+  for (const record of records) {
+    const cells = columns.map((_, index) => {
+      context.font = font(index);
+      return wrapCell(context, record[index], widths[index] - 24);
+    });
+    const rowHeight = Math.max(50, Math.max(...cells.map(cell=>cell.length)) * lineHeight + 20);
+    if (rowTop + rowHeight > rowLimit && pages.at(-1).length) {
+      pages.push([]);
+      rowTop = tableTop + headerHeight;
+    }
+    pages.at(-1).push({ cells, height: rowHeight });
+    rowTop += rowHeight;
+  }
+
+  const mark = new Image();
+  mark.src = "/assets/amora-emblem.svg";
+  try { await mark.decode(); } catch { /* The report remains legible without the mark. */ }
+  const today = new Intl.DateTimeFormat("en-GB", {dateStyle:"medium",timeZone:"Africa/Dar_es_Salaam"}).format(new Date());
+  const encoder = new TextEncoder(), parts = [], offsets = [0];
+  let length = 0;
+  function add(value) {
+    const bytes = typeof value === "string" ? encoder.encode(value) : value;
+    parts.push(bytes);
+    length += bytes.length;
+  }
+  function object(id, body, bytes) {
+    offsets[id] = length;
+    add(id + " 0 obj\n" + body);
+    if (bytes) { add("\nstream\n"); add(bytes); add("\nendstream"); }
+    add("\nendobj\n");
+  }
+  add("%PDF-1.4\n");
+  object(1,"<< /Type /Catalog /Pages 2 0 R >>");
+  object(2,"<< /Type /Pages /Kids ["+pages.map((_,i)=>(3+i*3)+" 0 R").join(" ")+"] /Count "+pages.length+" >>");
+
+  for (const [page, rows] of pages.entries()) {
+    context.fillStyle = "#fff";
+    context.fillRect(0,0,width,height);
+    context.fillStyle = "#22243c";
+    context.fillRect(0,0,width,160);
+    if(mark.naturalWidth)context.drawImage(mark,margin,34,68,68);
+    context.fillStyle = "#fff";
+    fit(context,"AMORA FOUNDATION",160,70,1300,24,"bold");
+    fit(context,title,160,118,1350,37,"bold","Georgia");
+    context.fillStyle = "#535663";
+    fit(context,"Confidential · " + today,margin,209,1400,23);
+
+    context.fillStyle = "#efeee7";
+    context.fillRect(margin,tableTop,tableWidth,headerHeight);
+    let x = margin;
+    columns.forEach(([label],i)=>{
+      context.fillStyle="#24253a";fit(context,label,x+12,tableTop+33,widths[i]-24,21,"bold");x+=widths[i];
+    });
+    let y = tableTop + headerHeight;
+    rows.forEach((row,index)=>{
+      x=margin;
+      context.fillStyle=index%2?"#f8f6f0":"#fff";
+      context.fillRect(margin,y,tableWidth,row.height);
+      row.cells.forEach((cell,i)=>{
+        context.font=font(i);
+        context.fillStyle="#24253a";
+        cell.forEach((line,j)=>context.fillText(line,x+12,y+28+j*lineHeight));
+        x+=widths[i];
+      });
+      context.fillStyle="#dcd8cf";
+      context.fillRect(margin,y+row.height-1,tableWidth,1);
+      y+=row.height;
+    });
+    if(!rows.length)fit(context,"No records for this selection.",margin,360,tableWidth,24);
+    context.fillStyle="#535663";
+    fit(context,records.length+" records · Page "+(page+1)+" of "+pages.length,margin,1082,tableWidth,21);
+    const jpeg = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", .91));
+    if (!jpeg) throw Error("The report page could not be prepared.");
+    const bytes = new Uint8Array(await jpeg.arrayBuffer());
+    const id = 3 + page * 3;
+    const content = encoder.encode("q 842 0 0 595 0 0 cm /Im0 Do Q\n");
     object(id,"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /XObject << /Im0 "+(id+1)+" 0 R >> >> /Contents "+(id+2)+" 0 R >>");
-    object(id+1,"<< /Type /XObject /Subtype /Image /Width "+c.width+" /Height "+c.height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+jpg.length+" >>",jpg);object(id+2,"<< /Length "+content.length+" >>",content);
-  });
-  const cross=len,count=3+pages*3;add("xref\n0 "+count+"\n0000000000 65535 f \n"+offsets.slice(1).map(x=>String(x).padStart(10,"0")+" 00000 n \n").join("")+"trailer\n<< /Size "+count+" /Root 1 0 R >>\nstartxref\n"+cross+"\n%%EOF");
-  const url=URL.createObjectURL(new Blob(parts,{type:"application/pdf"})),a=document.createElement("a");a.href=url;a.download="amora-"+title.toLowerCase().replace(/[^a-z0-9]+/g,"-")+".pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+    object(id+1,"<< /Type /XObject /Subtype /Image /Width "+width+" /Height "+height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+bytes.length+" >>",bytes);
+    object(id+2,"<< /Length "+content.length+" >>",content);
+  }
+
+  const cross = length, count = 3 + pages.length * 3;
+  add("xref\n0 "+count+"\n0000000000 65535 f \n"+offsets.slice(1).map(value=>String(value).padStart(10,"0")+" 00000 n \n").join("")+
+    "trailer\n<< /Size "+count+" /Root 1 0 R >>\nstartxref\n"+cross+"\n%%EOF");
+  const url = URL.createObjectURL(new Blob(parts,{type:"application/pdf"}));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "amora-"+title.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,120)+".pdf";
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
 }

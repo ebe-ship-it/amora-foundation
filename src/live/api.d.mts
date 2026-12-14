@@ -19,4 +19,5 @@ export interface LiveApi {
   remove(table:string,id:string):Promise<any>;
   removeObjects(bucket:string,paths:string[]):Promise<any>;
 }
-export function makeApi(config:{url?:string;key?:string},fetcher?:typeof fetch):LiveApi;
+export const signOutKey: string;
+export function makeApi(config?:{origin?:string},fetcher?:typeof fetch):LiveApi;

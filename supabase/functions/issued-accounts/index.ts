@@ -1,5 +1,5 @@
 // No personal email addresses, no public registration, no service key in browser.
-const origin = "https://amora-foundation.amorafoundation-tz.workers.dev";
+const origin = Deno.env.get("AMORA_ALLOWED_ORIGIN") || "https://amora-foundation.amorafoundation-tz.workers.dev";
 const cors = {"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"authorization, apikey, content-type","Vary":"Origin","Cache-Control":"no-store","Content-Type":"application/json"};
 const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
 const base=Deno.env.get("SUPABASE_URL")!;

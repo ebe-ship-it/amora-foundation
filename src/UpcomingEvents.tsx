@@ -41,7 +41,7 @@ function EventSlide({ event, poster, active }: { event?: UpcomingEvent; poster?:
     </div>
     <div className="coverflow-card-actions">
       <button type="button" data-act={`event:${event.id}`}>View event <ArrowRight /></button>
-      {active && <Registration action={event.registration.action} label={event.registration.label} />}
+      {active && event.registration.label && <Registration action={event.registration.action} label={event.registration.label} />}
     </div>
   </article>;
 }

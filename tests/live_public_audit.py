@@ -1,51 +1,112 @@
-"""Read-only live website regression audit. No production account or payment submission.
-Install: pip install playwright && python -m playwright install chromium
-Run: python tests/live_public_audit.py
-For protected flows use a dedicated staging fixture, never real financial records.
-"""
-import os, json
-from playwright.sync_api import sync_playwright
+"""Read-only Playwright checks against the live build or a Worker preview."""
+import asyncio
+import json
+import os
+import shutil
+from pathlib import Path
 
-BASE=os.environ.get("AMORA_BASE_URL","https://amora-foundation.amorafoundation-tz.workers.dev").rstrip("/")
-PAGES=["/","/events","/guest","/gallery","/verify","/guide","/setup","/member","/admin","/treasurer","/staff"]
-issues=[]; checks=0
-with sync_playwright() as p:
-    browser=p.chromium.launch()
-    for width,height in [(320,568),(390,844),(1440,900)]:
-        for theme in ["light","dark"]:
-            ctx=browser.new_context(viewport={"width":width,"height":height}, reduced_motion="reduce")
-            ctx.add_init_script("localStorage.setItem('amora-appearance',"+repr(theme)+")")
-            page=ctx.new_page()
-            errors=[]
-            page.on("pageerror",lambda error:errors.append(str(error)))
-            for route in PAGES:
-                errors.clear()
-                try:
-                    response=page.goto(BASE+route,wait_until="domcontentloaded",timeout=30000)
-                    assert response and response.ok, "HTTP failure"
-                    page.locator("#content").wait_for()
-                    page.locator(".pack-loading").wait_for(state="detached",timeout=30000)
-                    assert not page.get_by_role("heading",name="Unable to load",exact=True).count(),"Error screen"
-                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),"Horizontal overflow"
-                    toggle=page.locator(".workspace-menu-toggle")
-                    if toggle.count() and toggle.is_visible():
-                        nav=page.locator("#workspace-navigation")
-                        assert not nav.is_visible(),"Menu visible before opening"
-                        toggle.click()
-                        assert nav.is_visible() and toggle.get_attribute("aria-expanded")=="true","Menu did not open"
-                        page.keyboard.press("Escape")
-                        assert not nav.is_visible(),"Escape did not close menu"
-                        toggle.click();toggle.click()
-                        assert not nav.is_visible(),"Repeated toggle failed"
-                    if route=="/guest":
-                        assert not page.locator('input[name="id"]').count(),"Guest login required"
-                    if route in ["/admin","/member"]:
-                        assert not page.locator('input[type="email"]').count(),"Personal email login"
-                    assert not errors,"; ".join(errors)
-                    checks+=1
-                except Exception as error:
-                    issues.append({"route":route,"width":width,"theme":theme,"error":str(error)})
-            ctx.close()
-    browser.close()
-print(json.dumps({"passed":checks,"failed":len(issues),"issues":issues},indent=2))
-raise SystemExit(bool(issues))
+from playwright.async_api import async_playwright
+
+BASE = os.getenv("AMORA_BASE_URL", "https://amora-foundation.amorafoundation-tz.workers.dev").rstrip("/")
+SCREENS = [(320, 568), (360, 640), (390, 844), (768, 1024), (853, 384), (1440, 900)]
+if os.getenv("AMORA_A11Y_ONLY") == "1":
+    SCREENS = [(390, 844)]
+PAGES = {
+    "/": "For the youth. For the future.",
+    "/events": "Events",
+    "/guest": "Come as you are.",
+    "/gallery": "Moments that matter.",
+    "/verify": "Verify a document",
+    "/guide": "Your guide to AMORA",
+    "/credits": "Design & motion credits",
+    "/setup": "Activate foundation ownership",
+    "/member": "Welcome to AMORA.",
+    "/admin": "Welcome to AMORA.",
+    "/treasurer": "Welcome to AMORA.",
+    "/staff": "Welcome to AMORA.",
+    "/it": "Welcome to AMORA.",
+}
+AXE = Path(os.environ["AMORA_AXE_PATH"]).read_text() if os.getenv("AMORA_AXE_PATH") else None
+SHOTS = Path(os.environ["AMORA_SCREENSHOTS"]) if os.getenv("AMORA_SCREENSHOTS") else None
+LOGIN_ROUTES = {"/member", "/admin", "/treasurer", "/staff", "/it"}
+
+
+async def audit():
+    issues, contrast, passed = [], [], 0
+    async with async_playwright() as playwright:
+        proxy_url = os.getenv("AMORA_TEST_PROXY")
+        browser = await playwright.chromium.launch(
+            executable_path=os.getenv("CHROMIUM") or shutil.which("chromium"),
+            proxy={"server": proxy_url, "bypass": "localhost,127.0.0.1"} if proxy_url else None,
+        )
+        limit = asyncio.Semaphore(4)
+
+        async def run(width, height, theme):
+            nonlocal passed
+            async with limit:
+                context = await browser.new_context(
+                    viewport={"width": width, "height": height},
+                    reduced_motion="reduce",
+                    color_scheme=theme,
+                )
+                await context.add_init_script(
+                    f"try {{ localStorage.setItem('amora-appearance', '{theme}'); }} catch {{}}"
+                )
+                if AXE and width == 390:
+                    await context.add_init_script(script=AXE)
+                page = await context.new_page()
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                for route, title in PAGES.items():
+                    errors.clear()
+                    try:
+                        response = await page.goto(BASE + route, wait_until="domcontentloaded", timeout=20000)
+                        assert response and response.ok, f"HTTP {response.status if response else 'missing'}"
+                        await page.get_by_role("heading", level=1, name=title, exact=True).wait_for(timeout=12000)
+                        assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "Horizontal overflow"
+                        assert await page.locator("html").get_attribute("data-theme") == theme, "Theme mismatch"
+                        assert not errors, " / ".join(errors)
+                        if route == "/":
+                            await page.locator(".event-editorial").wait_for(timeout=10000)
+                            toggle = page.get_by_role("button", name="Open navigation menu")
+                            await toggle.click()
+                            assert await page.get_by_role("link", name="Member sign-in").is_visible()
+                            assert await page.get_by_role("link", name="Administrator", exact=True).is_visible()
+                            await page.keyboard.press("Escape")
+                            assert not await page.get_by_role("link", name="Member sign-in").is_visible()
+                            assert await toggle.evaluate("(node) => node === document.activeElement"), "Menu did not restore focus"
+                        elif route in LOGIN_ROUTES:
+                            assert await page.locator('input[name="id"]').is_visible()
+                            assert await page.locator('input[name="password"]').is_visible()
+                            assert not await page.locator('input[type="email"]').count()
+                        elif route == "/guest":
+                            assert await page.get_by_label("Private payment reference").is_visible()
+                            assert not await page.locator('input[name="id"], input[name="password"]').count()
+                            assert await page.get_by_text("New submissions are closed.", exact=False).first.is_visible()
+                        if AXE and width == 390:
+                            violations = await page.evaluate("""async () => {
+                              const result = await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}});
+                              return result.violations.map(v => ({
+                                id:v.id, impact:v.impact, nodes:v.nodes.map(n=>({target:n.target, summary:n.failureSummary}))
+                              }));
+                            }""")
+                            if violations:
+                                contrast.append({"route": route, "theme": theme, "violations": violations})
+                        if SHOTS and route == "/" and theme == "light" and width in [390, 1440]:
+                            SHOTS.mkdir(parents=True, exist_ok=True)
+                            await page.evaluate("document.fonts.ready")
+                            await page.evaluate("document.activeElement?.blur()")
+                            await page.screenshot(path=str(SHOTS / f"after-home-{'mobile' if width == 390 else 'desktop'}.png"))
+                        passed += 1
+                    except Exception as error:
+                        issues.append({"route": route, "width": width, "theme": theme, "error": str(error).splitlines()[0]})
+                await context.close()
+
+        await asyncio.gather(*(run(width, height, theme) for width, height in SCREENS for theme in ["light", "dark"]))
+        await browser.close()
+    print(json.dumps({"browser_cases_passed": passed, "failed": len(issues), "issues": issues, "accessibility": contrast}, indent=2))
+    return bool(issues or contrast)
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(audit()))

@@ -154,7 +154,7 @@ def desktop(browser):
     role.select_option('member')
     nav.get_by_role('button', name='Membership', exact=True).click()
     expect(page.get_by_role('region', name='Interactive membership card')).to_be_visible()
-    expect(page.locator('.woven-frame')).to_be_visible()
+    expect(page.locator('.woven-frame')).to_have_count(0)
     capture(page, '07-membership')
     ordered = ['Rewards & achievements', 'Progress toward certificates', 'Earned certificates', 'Leadership recognition', 'Gifts']
     assert page.locator('.member-experience section > h2').all_text_contents() == ordered
@@ -185,15 +185,9 @@ def desktop(browser):
         certificate.get_by_role('button', name='Download PNG').click()
     assert Path(now.value.path()).read_bytes().startswith(b'\x89PNG')
     certificate.get_by_role('button', name='Close').click()
-    woven = page.frame_locator('iframe[title^="Woven Cloth"]')
-    expect(woven.locator('body')).to_have_attribute('data-threeui-ready', '')
-    assert woven.locator('#cloth').evaluate('(canvas) => canvas.width > 300 && canvas.height > 150')
-    woven.locator('#cloth').evaluate('(canvas) => canvas.getContext("webgl2") !== null')
-    page.wait_for_timeout(650)
-    capture(page, '09-woven-cloth', page.locator('.woven-frame'))
     assert not errors, errors
     context.close()
-    print('PASS desktop gallery management, role visibility, filters, viewers, actual 3D rendering, original Codrops scroll transforms, membership drag/flip, awards, documents and Woven Cloth.')
+    print('PASS desktop gallery management, role visibility, filters, viewers, actual 3D rendering, original Codrops scroll transforms, membership drag/flip, awards, documents.')
 
 
 def mobile(browser):

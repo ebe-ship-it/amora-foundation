@@ -1,11 +1,10 @@
 import { Award, BadgeCheck, Download, FlipHorizontal, Gift, Heart, Shield, Sparkles } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Art, motionAllowed } from './MotionArt';
+import { useEffect, useRef, useState } from 'react';
+import { Art } from './MotionArt';
 import { RiveArt } from './RiveArt';
-import { UniverseButton, UniverseTooltip } from './Universe';
+import { UniverseTooltip } from './Universe';
 
-const WovenCloth = lazy(() => import('./WovenClothPanel'));
 
 export interface MemberModel {
   name: string;
@@ -26,7 +25,6 @@ type Reveal = { title: string; kind: 'award-badge' | 'certificate'; id?: string 
 export default function MembershipExperience({ member }: { member: MemberModel }) {
   const [flipped, setFlipped] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [cloth, setCloth] = useState(true);
   const [reveal, setReveal] = useState<Reveal>();
   const reduced = useReducedMotion();
   const goal = Math.max(1, member.goal);
@@ -101,10 +99,6 @@ export default function MembershipExperience({ member }: { member: MemberModel }
       {member.gifts.length ? member.gifts.map((gift, index) => <p className="line" key={index}><Gift size={20} /> {gift.title} · {gift.status}</p>)
         : <p className="empty">No gifts allocated yet.</p>}
     </section>
-    {motionAllowed() && <section className="card woven-experience" aria-label="Woven Cloth">
-      <div className="row"><h3>Interactive Woven Cloth</h3><UniverseButton variant="browse" onClick={() => setCloth(!cloth)}>{cloth ? 'Close Woven Cloth' : 'View Woven Cloth'}</UniverseButton></div>
-      {cloth && <Suspense fallback={<p role="status" className="empty"><Art name="loading-spinner" loop /> Loading Woven Cloth…</p>}><WovenCloth /></Suspense>}
-    </section>}
     {reveal && <RevealDialog reveal={reveal} close={() => setReveal(undefined)} />}
   </div>;
 }

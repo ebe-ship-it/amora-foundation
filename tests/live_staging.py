@@ -1,0 +1,293 @@
+"""Exercise the bundled Worker against a disposable Supabase project.
+
+Requires the local CLI's status JSON, the live build, Docker and Playwright.
+All writes are restricted to the local AMORA stack.
+"""
+import base64
+import datetime
+import hashlib
+import hmac
+import io
+import json
+import os
+import secrets
+import struct
+import subprocess
+import time
+import urllib.request
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from urllib.parse import urlparse
+
+from PIL import Image, ImageDraw
+from playwright.sync_api import expect, sync_playwright
+
+CONFIG = json.loads(Path(os.environ["AMORA_SUPABASE_STATUS"]).read_text())
+API = CONFIG["API_URL"].rstrip("/")
+SERVICE = CONFIG["SERVICE_ROLE_KEY"]
+ANON = CONFIG.get("ANON_KEY") or CONFIG["PUBLISHABLE_KEY"]
+DB = CONFIG["DB_URL"]
+ORIGIN = "http://127.0.0.1:3000"
+assert urlparse(API).hostname in {"127.0.0.1", "localhost"}
+assert urlparse(DB).hostname in {"127.0.0.1", "localhost"}
+PASSWORD = "Fixture!" + secrets.token_urlsafe(20)
+FIXTURE_EVENT = "00000000-0000-4000-8000-00000000a001"
+
+
+def create_identity(login, name, roles):
+    profile = {"email": login.lower() + "@accounts.amora.invalid", "password": PASSWORD, "email_confirm": True,
+               "app_metadata": {"amora_issued": True}}
+    req = urllib.request.Request(API + "/auth/v1/admin/users", data=json.dumps(profile).encode(), headers={
+        "Authorization": "Bearer " + SERVICE, "apikey": SERVICE, "Content-Type": "application/json",
+    })
+    with urllib.request.urlopen(req, timeout=10) as response:
+        user = json.load(response)["id"]
+    assert len(user) == 36 and all(c in "0123456789abcdef-" for c in user)
+    sql = f"insert into public.people (auth_id,login_id,full_name,kind,status,must_change_password) values ('{user}','{login}','{name}','member','active',false);"
+    for role in roles:
+        sql += f"insert into public.user_roles (user_id,role) values ('{user}','{role}');"
+    run_sql(sql)
+    return user
+
+
+def run_sql(sql):
+    subprocess.run(["docker", "exec", "-i", "supabase_db_amora-redesign", "psql", "-q", "-U", "postgres",
+                    "-d", "postgres", "-v", "ON_ERROR_STOP=1"], input=sql, text=True, check=True)
+
+
+def browser_request(page, path, body=None):
+    # Chromium allows Secure cookies on a trustworthy loopback origin.
+    # Run these requests in the page so its cookie rules match the application.
+    result = page.evaluate("""async ([path, body]) => {
+      const response = await fetch(path, {
+        method: body === null ? 'GET' : 'POST',
+        headers: {'X-Amora-Request':'1','Content-Type':'application/json'},
+        body: body === null ? undefined : JSON.stringify(body),
+      });
+      const text = await response.text();
+      return {ok:response.ok,status:response.status,data:text ? JSON.parse(text) : null};
+    }""", [path, body])
+    return SimpleNamespace(ok=result["ok"], status=result["status"], json=lambda:result["data"])
+
+
+def rpc(page, name, body=None):
+    return browser_request(page, "/api/rest/v1/rpc/" + name, body or {})
+
+
+def must_succeed(result, name):
+    if not result.ok:
+        data = result.json()
+        message = data.get("message", "") if isinstance(data, dict) else ""
+        raise AssertionError(f"{name} failed with HTTP {result.status} {message[:220]}")
+
+
+def totp(secret):
+    if time.time() % 30 > 27:
+        time.sleep(4)
+    key = base64.b32decode(secret.upper().ljust((len(secret) + 7) // 8 * 8, "="))
+    mac = hmac.new(key, struct.pack(">Q", int(time.time()) // 30), hashlib.sha1).digest()
+    offset = mac[-1] & 15
+    return str((int.from_bytes(mac[offset:offset + 4], "big") & 0x7fffffff) % 1_000_000).zfill(6)
+
+
+def authenticate(browser, path, login):
+    permissions = ["camera"] if path == "/staff" else []
+    context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", permissions=permissions)
+    if path == "/staff":
+        context.add_init_script("delete window.BarcodeDetector")
+    page = context.new_page()
+    page.on("dialog", lambda dialog: dialog.accept())
+    page.goto(ORIGIN + path)
+    page.get_by_label("AMORA membership ID", exact=True).fill(login)
+    page.locator('input[name="password"]').fill(PASSWORD)
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    expect(page.get_by_role("button", name="Sign out")).to_be_visible(timeout=15000)
+    return context, page
+
+
+def mfa(page):
+    page.get_by_role("button", name="Profile & settings", exact=True).click()
+    with page.expect_response(lambda r: r.url.endswith("/api/auth/v1/factors") and r.request.method == "POST") as response:
+        page.get_by_role("button", name="Set up authenticator").click()
+    secret = response.value.json()["totp"]["secret"]
+    page.get_by_label("Six-digit code").fill(totp(secret))
+    with page.expect_response(lambda r: "/api/auth/v1/factors/" in r.url and r.url.endswith("/verify")) as verified:
+        page.get_by_role("button", name="Confirm", exact=True).click()
+    assert verified.value.ok, f"Auth factor verification failed with HTTP {verified.value.status}"
+    expect(page.get_by_text("Authenticator verified.", exact=True)).to_be_visible(timeout=15000)
+
+
+def stage_camera_capture(qr_png, path):
+    width, height = 960, 540
+    with Image.open(io.BytesIO(qr_png)) as qr:
+        qr = qr.convert("L").resize((384, 384), Image.Resampling.NEAREST)
+        frame = Image.new("L", (width, height), "white")
+        frame.paste(qr, ((width - qr.width) // 2, (height - qr.height) // 2))
+    pixels = frame.tobytes() + bytes([128]) * (width * height // 2)
+    header = f"YUV4MPEG2 W{width} H{height} F10:1 Ip A1:1 C420jpeg\n".encode()
+    path.write_bytes(header + (b"FRAME\n" + pixels) * 4)
+
+
+def run():
+    owner = create_identity("AMR-OWNERTEST", "Fixture Owner", ["owner"])
+    assert owner
+    create_identity("AMR-PAYERTEST", "Fixture Payer", [])
+    create_identity("AMR-OTHERTEST", "Fixture Other Member", [])
+    create_identity("AMR-TREASTEST", "Fixture Treasurer", ["treasurer"])
+    staff = create_identity("AMR-STAFFTEST", "Fixture Event Staff", ["staff", "it"])
+    run_sql(f"""
+      insert into public.events (id,name,description,venue,starts_at,price_tzs,capacity,status,guests_allowed)
+      values ('{FIXTURE_EVENT}','Fixture event','Published fixture','Fixture hall',now()+interval '10 days',25000,20,'published',true);
+      insert into public.event_staff_assignments (event_id,user_id) values ('{FIXTURE_EVENT}','{staff}');
+    """)
+    env = dict(os.environ, SUPABASE_URL=API, SUPABASE_PUBLISHABLE_KEY=ANON, AMORA_SESSION_KEY=secrets.token_urlsafe(32))
+    with TemporaryDirectory() as scratch, subprocess.Popen(["node", "deploy/preview.mjs"], env=env) as server:
+        camera_path = Path(scratch) / "ticket-camera.y4m"
+        try:
+            for _ in range(50):
+                try:
+                    urllib.request.urlopen(ORIGIN + "/", timeout=1).close()
+                    break
+                except OSError:
+                    time.sleep(.2)
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+                owner_context, administrator = authenticate(browser, "/admin", "AMR-OWNERTEST")
+                assert rpc(administrator, "member_payments_open").json() is False
+                assert not rpc(administrator, "set_member_payments", {"p_open": True}).ok
+                mfa(administrator)
+                must_succeed(rpc(administrator, "confirm_member_payment_destination", {
+                    "p_number":"000001", "p_recipient":"Fixture recipient"
+                }), "Confirm payment destination")
+                must_succeed(rpc(administrator, "set_member_payments", {"p_open": True}), "Open isolated member intake")
+                assert rpc(administrator, "intake_is_open").json() is False
+
+                payer_context, payer = authenticate(browser, "/member", "AMR-PAYERTEST")
+                assert any(cookie["httpOnly"] and cookie["secure"] for cookie in payer_context.cookies() if cookie["name"]=="__Host-amora")
+                payer.reload()
+                expect(payer.get_by_role("heading", name="Welcome, Fixture Payer.")).to_be_visible()
+                payer.get_by_role("button", name="Giving", exact=True).click()
+                payer.get_by_label("Payment purpose").select_option("event:" + FIXTURE_EVENT)
+                image = Image.new("RGB", (750, 300), "white")
+                ImageDraw.Draw(image).text((35, 30), "Fixture payment\nAmount paid: TZS 25,000\nTransaction reference: AMORA-TEST-01", fill="black")
+                buffer = io.BytesIO()
+                image.save(buffer, format="PNG")
+                evidence = {"name":"fixture-proof.png","mimeType":"image/png","buffer":buffer.getvalue()}
+                payer.get_by_label("Receipt file (up to 4 MB)").set_input_files(evidence)
+                with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.request.method == "POST") as submitted:
+                    payer.get_by_role("button",name="Submit proof").click()
+                must_succeed(submitted.value, "Submit proof")
+                try:
+                    expect(payer.get_by_text("Proof submitted",exact=True)).to_be_visible()
+                except AssertionError as error:
+                    feedback = payer.locator(".form-feedback:visible").all_text_contents()
+                    raise AssertionError(f"Proof response was successful but the portal did not confirm it: {feedback}") from error
+                proof_path = "/api/rest/v1/payment_proofs?select=id,status&event_id=eq." + FIXTURE_EVENT
+                submitted_rows = browser_request(payer, proof_path)
+                must_succeed(submitted_rows, "Read submitted proof")
+                assert len(submitted_rows.json()) == 1 and submitted_rows.json()[0]["status"] == "submitted"
+                proof = submitted_rows.json()[0]["id"]
+                evidence_path = "/api/storage/v1/object/sign/payment-evidence/" + proof + "/evidence"
+                must_succeed(browser_request(payer, evidence_path, {"expiresIn":60}), "Read own evidence")
+                payer.get_by_label("Payment purpose").select_option("event:" + FIXTURE_EVENT)
+                payer.get_by_label("Receipt file (up to 4 MB)").set_input_files(evidence)
+                with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.request.method == "POST") as duplicate:
+                    payer.get_by_role("button",name="Submit proof").click()
+                must_succeed(duplicate.value, "Retry proof")
+                expect(payer.get_by_text("This proof is already in your submission history.",exact=True)).to_be_visible()
+                assert browser_request(payer, proof_path).json() == submitted_rows.json()
+
+                other_context, other = authenticate(browser, "/member", "AMR-OTHERTEST")
+                denied = browser_request(other, "/api/rest/v1/payment_proofs?select=id&id=eq."+proof)
+                assert denied.ok and denied.json() == []
+                assert not browser_request(other, evidence_path, {"expiresIn":60}).ok
+                other_context.close()
+
+                finance_context, finance = authenticate(browser, "/treasurer", "AMR-TREASTEST")
+                mfa(finance)
+                assert rpc(finance, "start_payment_proof_review", {"p_id":proof}).ok
+                args = {"p_id":proof,"p_amount":25000,"p_reference":"AMORA-TEST-01",
+                        "p_paid_at":datetime.datetime.now(datetime.timezone.utc).isoformat()}
+                approvals = finance.evaluate("""args => Promise.all([1,2].map(() => fetch('/api/rest/v1/rpc/review_payment_proof', {
+                  method:'POST',headers:{'Content-Type':'application/json','X-Amora-Request':'1'},body:JSON.stringify(args)
+                }).then(response => response.ok)))""", args)
+                assert approvals.count(True) == 1, approvals
+                payer.get_by_role("button",name="Tickets",exact=True).click()
+                expect(payer.get_by_text("Ticket issued",exact=True)).to_be_visible(timeout=15000)
+                payer.get_by_text("Show private ticket code",exact=True).click()
+                ticket = payer.locator(".cinema-ticket code").inner_text()
+                with payer.expect_download() as pdf:
+                    payer.get_by_role("button",name="Download PDF",exact=True).click()
+                assert Path(pdf.value.path()).read_bytes().startswith(b"%PDF")
+
+                with payer.expect_download() as png:
+                    payer.get_by_role("button",name="Download PNG",exact=True).click()
+                png_path=png.value.path()
+                assert png_path
+                finance.get_by_role("button",name="Reports",exact=True).click()
+                finance.get_by_label("Report type").select_option("event")
+                finance.get_by_role("combobox",name="Event",exact=True).select_option(FIXTURE_EVENT)
+                with finance.expect_download() as report:
+                    finance.get_by_role("button",name="Download PDF",exact=True).click()
+                assert Path(report.value.path()).read_bytes().startswith(b"%PDF")
+
+                qr_canvas = payer.locator(".cinema-ticket .live-qr")
+                assert qr_canvas.count() == 1
+                qr_data = qr_canvas.evaluate("canvas => canvas.toDataURL('image/png').split(',')[1]")
+                stage_camera_capture(base64.b64decode(qr_data), camera_path)
+                executable = os.getenv("CHROMIUM")
+                camera_browser = pw.chromium.launch(executable_path=executable, channel=None if executable else "chromium", args=[
+                    "--use-fake-device-for-media-stream",
+                    "--use-fake-ui-for-media-stream",
+                    "--use-file-for-fake-video-capture=" + str(camera_path),
+                ])
+                staff_context, scanner = authenticate(camera_browser, "/staff", "AMR-STAFFTEST")
+                scanner.get_by_label("Scan a saved QR image").set_input_files({
+                    "name":"ticket.png","mimeType":"image/png","buffer":Path(png_path).read_bytes(),
+                })
+                field = scanner.get_by_label("QR ticket identifier")
+                expect(field).to_have_value(ticket, timeout=15000)
+                field.fill("")
+                scanner.get_by_role("button",name="Start camera").click()
+                try:
+                    expect(field).to_have_value(ticket, timeout=15000)
+                except AssertionError as error:
+                    status = scanner.locator(".scanner-stage [role=status]").inner_text()
+                    probe = scanner.evaluate("""async () => {
+                        try {
+                            const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}});
+                            const settings = stream.getVideoTracks()[0].getSettings();
+                            stream.getTracks().forEach(track => track.stop());
+                            return {width:settings.width,height:settings.height};
+                        } catch (error) {
+                            return {name:error.name,message:error.message};
+                        }
+                    }""")
+                    raise AssertionError(f"Camera could not decode the test frame: {status} {probe}") from error
+                scanner.get_by_role("button",name="Verify ticket",exact=True).click()
+                scanner.get_by_role("button",name="Confirm admission").click()
+                expect(scanner.get_by_text("Admission confirmed",exact=True)).to_be_visible()
+                scanner.get_by_role("button",name="Verify ticket",exact=True).click()
+                expect(scanner.get_by_text("Already admitted",exact=True)).to_be_visible(timeout=10000)
+                scanner.goto(ORIGIN + "/it")
+                expect(scanner.get_by_role("heading", name="IT workspace", exact=True)).to_be_visible()
+
+                assert rpc(administrator, "set_member_payments", {"p_open": False}).ok
+                payer.get_by_role("button",name="Sign out",exact=True).click()
+                expect(payer.get_by_role("button",name="Sign in",exact=True)).to_be_visible()
+                payer.go_back()
+                expect(payer.get_by_role("button",name="Sign in",exact=True)).to_be_visible()
+                for context in (staff_context, finance_context, payer_context, owner_context):
+                    context.close()
+                camera_browser.close()
+                browser.close()
+            print("Isolated Supabase checks completed for issued login, MFA, upload, duplicate prevention, RLS, verification, PDF, QR image and simulated camera input, IT access and sign-out.")
+            if os.getenv("AMORA_RUN_PUBLIC_MATRIX") == "1":
+                subprocess.run(["python", "tests/live_public_audit.py"], env=dict(os.environ, AMORA_BASE_URL=ORIGIN), check=True)
+        finally:
+            server.terminate()
+
+
+if __name__ == "__main__":
+    run()

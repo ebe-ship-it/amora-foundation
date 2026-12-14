@@ -1,0 +1,28 @@
+project_id = "amora-redesign"
+
+[api]
+port = 54321
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[auth]
+site_url = "http://127.0.0.1:3000"
+enable_signup = false
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[functions.issued-accounts]
+verify_jwt = false
+
+[functions.guest-intake]
+verify_jwt = false
+
+[functions.member-proof]
+verify_jwt = false

@@ -6,6 +6,7 @@ type Action=(name:string)=>void|Promise<void>;
 type Report=(error:Error)=>void;
 export function mountPortal(host:HTMLElement,api:LiveApi,adapters?:{
 intakeLocked?:boolean;
+decorate?:(view:HTMLElement,page:string,options:{reduced:boolean})=>void|(()=>void);
 qr?:(canvas:HTMLCanvasElement,text:string,branded?:boolean)=>Promise<void>;
 document?:(data:LiveDocument,format?:string)=>Promise<void>;
 events?:(host:HTMLElement,events:UpcomingEvent[],action:Action,report:Report)=>()=>void;
