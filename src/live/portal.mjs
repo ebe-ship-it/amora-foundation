@@ -1643,7 +1643,7 @@ export function mountPortal(host, api, adapters = {}) {
       ||"Ticket could not be checked";
   }
 
-  function attendancePanel(eventId, expanded=false){
+  function attendancePanel(eventId, expanded=false, compact=false){
     const privateHistory=admin();
     const count=e("strong","…","admitted-total");
     const status=e("p","Loading attendance…","muted");
@@ -1653,7 +1653,7 @@ export function mountPortal(host, api, adapters = {}) {
     const stats=e("dl","","attendance-stat-list");
     const detail=disclosure("Recent scans and exceptions",box(stats,search,history));
     detail.open=expanded;
-    const panel=section("Confirmed admissions",count,status,detail);panel.classList.add("attendance-panel");status.setAttribute("role","status");search.classList.add("attendance-search");history.classList.add("attendance-history");
+    const issued=e("strong","…");const counters=e("div","","attendance-stat-list am-staff-counters");const metric=(label,n)=>{const tile=e("div");tile.append(e("span",label),n);return tile;};counters.append(metric("Admitted",count),metric("Tickets issued",issued));const panel=compact?e("section","","am-staff-attendance"):section("Confirmed admissions",count,status,detail);if(compact)panel.append(counters,status);panel.classList.add("attendance-panel");status.setAttribute("role","status");search.classList.add("attendance-search");history.classList.add("attendance-history");
     let recent=[],generation=0;
     function filtered(){
       const query=search.value.trim().toLowerCase();
@@ -1680,20 +1680,20 @@ export function mountPortal(host, api, adapters = {}) {
       try{
         const data=await api.rpc("event_attendance",{p_event:eventId});
         if(request!==generation)return;
-        count.textContent=String(data.admitted);
+        count.textContent=String(data.admitted);issued.textContent=String(data.issued);
         recent=data.recent;
         status.textContent=data.issued+" tickets issued · "+data.valid+" ready to enter · "+(data.issued?Math.round(100*data.admitted/data.issued):0)+"% admitted";
         stats.replaceChildren(...[["Revoked tickets",data.revoked],["Repeat attempts",data.duplicates],["Other declined scans",data.invalid]].map(([title,n])=>{const metric=e("div");metric.append(e("dt",title),e("dd",String(n)));return metric;}));
         paint();
       }catch{
         if(request!==generation)return;
-        count.textContent="—";status.textContent="Attendance unavailable. Check your connection and refresh.";
+        count.textContent="—";issued.textContent="—";status.textContent="Attendance unavailable. Check your connection and refresh.";
         stats.replaceChildren();recent=[];history.replaceChildren();
       }
     }
-    panel.append(button("Refresh attendance",refresh,"section-link"));
-    const timer=setInterval(()=>{if(panel.isConnected&&!document.hidden)void refresh();},20000);
-    const dispose=()=>{generation++;clearInterval(timer);};
+    if(!compact)panel.append(button("Refresh attendance",refresh,"section-link"));
+    const stopRefresh=typeof document.visibilityState==="string"?startLiveRefresh(async()=>{if(panel.isConnected)await refresh();}):()=>{};
+    const dispose=()=>{generation++;stopRefresh();};
     void refresh();
     return {panel,refresh,dispose};
   }
@@ -1712,61 +1712,68 @@ export function mountPortal(host, api, adapters = {}) {
     if(!can("staff"))throw Error("Event staff privileges required.");
     const [assignments,events]=await Promise.all([all("event_staff_assignments",{select:"event_id",user_id:"eq."+user.id}),all("events",{select:"id,name",status:"eq.published"})]);
     const assigned=events.filter(ev=>assignments.some(a=>a.event_id===ev.id));
-    if(!assigned.length)return box(workspaceHeading("Event admission","Your assigned events"),section("No assigned events",e("p","Ask an administrator to assign you to a published event. Your scanner becomes available when an event is assigned.")));
-    const result=e("div","","card section");result.setAttribute("role","status");
-    let dashboard,attempt=0;
-    const sessionPanel=e("div");
-    function clearCheck(){
-      attempt++;result.replaceChildren();delete result.dataset.verdict;
-    }
+    if(!assigned.length)return box(ui.pageHeader({title:"Event admission"}),ui.emptyState({title:"No assigned events",text:"Ask an administrator to assign you to a published event."}));
+    const root=e("div","","am-staff-view"),result=e("div","","am-staff-result"),sessionPanel=e("div","","am-staff-session"),eventTitle=e("h1","","am-staff-event-title");
+    result.setAttribute("role","status");result.hidden=true;
+    let dashboard,attempt=0,resetTimer=null,disposed=false,resumeAfterAdmission=false;
+    function clearCheck(){attempt++;if(resetTimer!==null)clearTimeout(resetTimer);resetTimer=null;result.replaceChildren();delete result.dataset.verdict;result.hidden=true;}
     function verdict(record){
-      result.dataset.verdict=["admitted","eligible"].includes(record?.result)?"valid":record?.result==="wrong_event"?"review":"declined";
-      result.replaceChildren(e("h2",scanLabel(record?.result)),e("p",record?.attendee||""),e("p",record?.event_name||""));
+      const state=record?.result;
+      result.dataset.verdict=state==="eligible"?"eligible":["admitted","checked_in"].includes(state)?"valid":state==="wrong_event"?"review":"declined";
+      const iconName=state==="eligible"?"Status info":["admitted","checked_in"].includes(state)?"Status ok":state==="wrong_event"?"Status wait":"Status bad";
+      result.hidden=false;result.replaceChildren(navIcon(iconName),e("h2",state==="wrong_event"?"Wrong event":scanLabel(state)),e("p",record?.attendee||"","am-staff-attendee"),e("p",record?.event_name||""));
+      if(state==="wrong_event")result.append(e("p",scanLabel(state)));
     }
-    const scanner=form("Verify event ticket",[field("event","Assigned event","text",{options:assigned.map(ev=>opt(ev.id,ev.name))}),field("token","QR ticket identifier","text",{maxLength:36})],async f=>{
-      clearCheck();
-      const event=value(f,"event"),token=value(f,"token"),current=attempt;
+    async function verify(event,token){
+      clearCheck();const generation=attempt;
       if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(token))throw Error("Invalid ticket identifier.");
+      const stillCurrent=()=>!disposed&&generation===attempt&&eventSelect.value===event&&tokenInput.value.trim()===token;
       async function check(admit){
-        result.replaceChildren(e("p","Checking admission…"));
+        if(!stillCurrent())return;
+        result.hidden=false;result.replaceChildren(e("p","Checking admission…"));
         try{
           const [record]=await api.rpc("staff_scan",{p_token:token,p_event:event,p_admit:admit});
-          if(current!==attempt)return;
-          verdict(record);
-          void dashboard.refresh();
+          if(!stillCurrent())return;
+          verdict(record);void dashboard.refresh();
+          if(admit&&["admitted","checked_in"].includes(record?.result)){
+            const restart=resumeAfterAdmission;resumeAfterAdmission=false;
+            if(typeof document.visibilityState==="string")resetTimer=setTimeout(()=>{if(!stillCurrent())return;clearCheck();tokenInput.value="";if(restart&&!document.hidden)void startCamera();},2000);
+          }
           return record;
         }catch{
-          if(current===attempt){
-            result.dataset.verdict="review";
-            result.replaceChildren(e("h2","Admission unconfirmed"),e("p","Check your connection and verify the ticket again before allowing entry."));
-          }
+          if(stillCurrent()){result.hidden=false;result.dataset.verdict="review";result.replaceChildren(navIcon("Status wait"),e("h2","Admission unconfirmed"),e("p","Check your connection and verify the ticket again before allowing entry."),button("Try again",()=>verify(event,token),"section-link"));}
         }
       }
       const record=await check(false);
-      if(record?.result==="eligible")result.append(e("p","Check the attendee’s name before confirming entry."),confirmAction("Confirm admission",()=>check(true)));
-    },"Verify ticket");
-    const eventSelect=scanner.elements.namedItem("event");
-    function selectEvent(){
-      clearCheck();dashboard?.dispose();
-      dashboard=attendancePanel(eventSelect.value);
-      sessionPanel.replaceChildren(dashboard.panel);
+      if(record?.result==="eligible"&&stillCurrent()){const admit=button("Admit",()=>check(true),"primary am-admit");result.append(e("p","Check the name, then admit."),admit);}
     }
-    scanner.elements.namedItem("token").addEventListener("input",clearCheck);
-    selectEvent();cleanups.push(()=>dashboard.dispose());
+    const scanner=form("Verify event ticket",[field("event","Event","text",{options:assigned.map(ev=>opt(ev.id,ev.name))}),field("token","QR ticket identifier","text",{maxLength:36})],async f=>{stop();resumeAfterAdmission=false;await verify(value(f,"event"),value(f,"token"));},"Verify ticket");
+    scanner.classList.add("am-staff-form");const eventSelect=scanner.elements.namedItem("event"),tokenInput=scanner.elements.namedItem("token");
+    const eventLabel=eventSelect.parentElement,tokenLabel=tokenInput.parentElement,submit=scanner.querySelector('button[type="submit"]'),feedback=scanner.querySelector(".form-feedback");
+    if(assigned.length===1)eventLabel.hidden=true;
+    const manual=disclosure("Enter a code by hand",box(tokenLabel,feedback,submit),"am-staff-manual");
+    scanner.append(manual);
+    function selectEvent(){
+      clearCheck();dashboard?.dispose();const selected=assigned.find(ev=>ev.id===eventSelect.value);
+      eventTitle.textContent=selected?.name||"Event admission";dashboard=attendancePanel(eventSelect.value,false,true);
+      sessionPanel.replaceChildren(dashboard.panel,button("Attendance",()=>showAttendance(eventSelect.value,selected?.name||"Event"),"section-link"));
+    }
+    tokenInput.addEventListener("input",()=>{clearCheck();resumeAfterAdmission=false;});
+    selectEvent();cleanups.push(()=>{disposed=true;clearCheck();dashboard.dispose();});
     const camera=e("section","","scanner-stage"),cameraStatus=e("p","Choose an event, then scan its ticket.","muted");cameraStatus.setAttribute("role","status");
     const frame=e("div","","scanner-frame");frame.append(navIcon("Event staff"),e("span","Position the QR inside the frame"));camera.append(frame,cameraStatus);
     let stream=null,running=false,timer=0,video=null,cameraAttempt=0;
     const stop=()=>{cameraAttempt++;running=false;clearTimeout(timer);stream?.getTracks().forEach(t=>t.stop());stream=null;video?.remove();video=null;cameraStatus.textContent="Camera stopped. Enter a ticket code or start again.";};
     cleanups.push(stop);
     const loadDecoder=()=>new Promise((resolve,reject)=>{if(typeof window.jsQR==="function"){resolve(window.jsQR);return;}const script=e("script");script.src="/assets/jsqr.js";script.onload=()=>typeof window.jsQR==="function"?resolve(window.jsQR):reject(Error("QR decoder unavailable"));script.onerror=()=>reject(Error("QR decoder unavailable"));document.head.append(script);});
-    const accept=raw=>{clearCheck();const code=String(raw||"").trim();if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(code)){cameraStatus.textContent="Not an AMORA ticket. Try a different QR.";return false;}scanner.elements.namedItem("token").value=code;stop();cameraStatus.textContent="Ticket detected. Press Verify ticket to check admission.";return true;};
+    const accept=async raw=>{clearCheck();const code=String(raw||"").trim();if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(code)){cameraStatus.textContent="Not an AMORA ticket. Try a different QR.";return false;}const wasRunning=running;stop();resumeAfterAdmission=wasRunning;tokenInput.value=code;cameraStatus.textContent="Ticket detected. Checking admission…";if(busy){manual.open=true;cameraStatus.textContent="Ticket detected. Press Verify ticket to check admission.";return true;}busy=true;try{await verify(eventSelect.value,code);cameraStatus.textContent="Ticket checked. Review the result below.";}catch(error){report(error.message,true);}finally{busy=false;}return true;};
     const decode=async(source)=>{const w=source.videoWidth||source.naturalWidth,h=source.videoHeight||source.naturalHeight;if(!w||!h)return null;const c=e("canvas");const scale=Math.min(1,720/Math.max(w,h));c.width=Math.round(w*scale);c.height=Math.round(h*scale);const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(source,0,0,c.width,c.height);const decoder=await loadDecoder();return decoder(g.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:"attemptBoth"})?.data;};
-    camera.append(button("Start camera",async()=>{if(running)return;if(!navigator.mediaDevices?.getUserMedia){cameraStatus.textContent="Camera is unavailable in this browser. Upload a QR image or enter its code.";return;}running=true;const attempt=++cameraAttempt;try{await loadDecoder();if(attempt!==cameraAttempt)return;const opened=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});if(attempt!==cameraAttempt){opened.getTracks().forEach(track=>track.stop());return;}stream=opened;if(!running||!camera.isConnected){stop();return;}video=e("video");video.autoplay=true;video.muted=true;video.playsInline=true;video.srcObject=stream;frame.prepend(video);await video.play();if(attempt!==cameraAttempt)return;cameraStatus.textContent="Scanning…";const tick=async()=>{if(!running)return;try{const raw=await decode(video);if(attempt!==cameraAttempt)return;if(running&&raw&&accept(raw))return;}catch{}if(running&&attempt===cameraAttempt)timer=setTimeout(tick,250);};void tick();}catch{if(attempt!==cameraAttempt)return;stop();cameraStatus.textContent="Camera could not start. Allow camera access, upload a QR image or enter the code.";}},"primary"),button("Stop camera",stop,"section-link"));
-    const upload=e("input");upload.type="file";upload.accept="image/*";const label=e("label","Scan a saved QR image");label.append(upload);camera.append(label);
-    upload.addEventListener("change",async()=>{const file=upload.files?.[0];if(!file)return;if(file.size>8*1024*1024){cameraStatus.textContent="Choose an image smaller than 8 MB.";return;}stop();const attempt=cameraAttempt;upload.value="";const url=URL.createObjectURL(file);try{const image=new Image();image.src=url;await image.decode();const raw=await decode(image);if(attempt===cameraAttempt&&!accept(raw))cameraStatus.textContent="No valid ticket detected. Try a clearer image.";}catch{if(attempt===cameraAttempt)cameraStatus.textContent="Image could not be scanned. Enter the ticket code instead.";}finally{URL.revokeObjectURL(url);}});
-    eventSelect.addEventListener("change",()=>{stop();scanner.elements.namedItem("token").value="";upload.value="";cameraStatus.textContent="Event changed. Scan a ticket for the selected event.";selectEvent();});
-    eventSelect.closest("label").after(camera);
-    return box(workspaceHeading("Event admission","Choose the event first. Then scan or enter a ticket and confirm admission."),scanner,result,sessionPanel);
+    async function startCamera(){if(running||disposed)return;clearCheck();tokenInput.value="";if(!navigator.mediaDevices?.getUserMedia){cameraStatus.textContent="Camera is unavailable in this browser. Upload a QR image or enter its code.";return;}running=true;const generation=++cameraAttempt;try{await loadDecoder();if(generation!==cameraAttempt)return;const opened=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});if(generation!==cameraAttempt){opened.getTracks().forEach(track=>track.stop());return;}stream=opened;if(!running||!camera.isConnected){stop();return;}video=e("video");video.autoplay=true;video.muted=true;video.playsInline=true;video.srcObject=stream;frame.prepend(video);await video.play();if(generation!==cameraAttempt)return;cameraStatus.textContent="Scanning…";const tick=async()=>{if(!running)return;try{const raw=await decode(video);if(generation!==cameraAttempt)return;if(running&&raw&&await accept(raw))return;}catch{}if(running&&generation===cameraAttempt)timer=setTimeout(tick,250);};void tick();}catch{if(generation!==cameraAttempt)return;stop();cameraStatus.textContent="Camera could not start. Allow camera access, upload a QR image or enter the code.";}}
+    camera.append(button("Start camera",startCamera,"primary"),button("Stop camera",()=>{resumeAfterAdmission=false;stop();},"section-link"));
+    const upload=e("input");upload.type="file";upload.accept="image/*";const label=e("label","Scan a saved QR image","am-staff-upload");label.append(upload);camera.append(label);
+    upload.addEventListener("change",async()=>{const file=upload.files?.[0];if(!file)return;clearCheck();resumeAfterAdmission=false;if(file.size>8*1024*1024){cameraStatus.textContent="Choose an image smaller than 8 MB.";return;}stop();const generation=cameraAttempt;upload.value="";const url=URL.createObjectURL(file);try{const image=new Image();image.src=url;await image.decode();const raw=await decode(image);if(generation===cameraAttempt&&!await accept(raw))cameraStatus.textContent="No valid ticket detected. Try a clearer image.";}catch{if(generation===cameraAttempt)cameraStatus.textContent="Image could not be scanned. Enter the ticket code instead.";}finally{URL.revokeObjectURL(url);}});
+    eventSelect.addEventListener("change",()=>{stop();resumeAfterAdmission=false;tokenInput.value="";upload.value="";cameraStatus.textContent="Event changed. Scan a ticket for the selected event.";selectEvent();});
+    scanner.insertBefore(sessionPanel,manual);scanner.insertBefore(camera,manual);scanner.insertBefore(result,manual);root.append(eventTitle,scanner);return root;
   }
   let galleryEvent="";
   function openEventGallery(eventId){
