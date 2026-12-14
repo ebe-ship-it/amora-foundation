@@ -29,8 +29,8 @@ const guides = {
   ],
   People: [
     ["h1", "Manage people", "Review membership applications and existing accounts. Only issue credentials to approved members."],
-    ['[data-guide="issue-account"] input[name=name]', "Issue a member account", "Enter the member’s full name. Share the generated ID and temporary password privately."],
-    ['[data-guide="issue-account"] .role-choices', "Assign only the duties they need", "Membership is included. Add staff or treasury access only when the person is responsible for that work."],
+    ['[data-guide="add-person"]', "Issue a member account", "Open Add a person, enter the full name and choose only the additional duties they need."],
+    ["#people-directory", "Find a person", "Search by name or AMORA ID. Use the row actions to manage their account and assigned duties."],
   ],
   Settings: [
     ["h1", "Manage settings", "Only authorized owners can change where payments go or open intake."],
@@ -48,18 +48,13 @@ const guides = {
     ['input[name=password][autocomplete="new-password"]', "Choose a new password", "Use 12 or more characters. You will sign in again after saving the change."],
   ],
   Events: [
-    ['form[data-guide="admin-create-event"] input[name=name]', "Name your event", "Create a draft with a clear name, description and venue."],
-    ['form[data-guide="admin-create-event"] input[name=starts]', "Set a date", "Enter the local date and time in Tanzania."],
-    ['form[data-guide="admin-create-event"] input[name=price]', "Set admission", "Enter whole Tanzanian shillings or zero for a free event. Check capacity before saving."],
-    ['form[data-guide="admin-create-event"] button[type=submit]', "Review your draft", "Saving creates a draft. Check it before publishing to visitors."],
-    ['select[name=person]', "Assign a staff member", "Choose an eligible person and confirm the correct event before assigning them."],
+    ['[data-guide="create-event"]', "Create a draft", "Open Create an event and enter the name, date, venue, description, price and capacity."],
+    ["#admin-events", "Manage events", "Open the event's actions to edit details, view attendance or assign staff."],
   ],
   "Manage gallery": [
-    ['input[name=title]', "Start a draft", "Give the album a title that visitors will recognize."],
-    ['select[name=event]', "Link an event", "Choose the matching event so its photographs stay together. Save the draft."],
-    ['input[type=search]', "Find the album", "Search by title, then open Upload photograph. Use only photographs approved for publication."],
-    ['input[name=caption]', "Describe the photograph", "Write a brief, accurate caption without sharing sensitive personal details."],
-    ['input[type=file]', "Review before publishing", "Images upload as drafts. Preview each one, then explicitly approve photos you have consent to publish."],
+    ['[data-guide="create-album"]', "Start a draft", "Give the album a title and select its linked event."],
+    ["input[type=search]", "Find the album", "Search by title and open Manage album."],
+    [".am-admin-album-grid", "Review photographs", "Upload with a descriptive caption. Approve only images you have permission to publish."],
   ],
   "Event staff": [
     [".am-staff-event-title", "Choose the event", "Check the displayed event. If you have multiple assignments, select the correct event before scanning."],
