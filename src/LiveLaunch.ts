@@ -5,6 +5,7 @@ import { mountRive } from './RiveArt';
 import './live/live.css';
 import './live/pack-controls.css';
 import './live/editorial.css';
+import './live/home-reference.css';
 
 export function mountLiveLaunch(host: HTMLElement) {
   try {

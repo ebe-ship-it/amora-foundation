@@ -69,12 +69,19 @@ async def audit():
                         if route == "/":
                             await page.locator(".event-editorial").wait_for(timeout=10000)
                             toggle = page.get_by_role("button", name="Open navigation menu")
-                            assert await page.get_by_role("main").get_by_role("link",name="Member sign-in",exact=True).is_visible()
-                            assert await page.get_by_role("main").get_by_role("link",name="Guest access",exact=True).first.is_visible()
+                            hero=page.locator(".amora-home-hero")
+                            assert await page.locator(".live-header").get_by_role("link",name="Member sign-in",exact=True).is_visible()
+                            assert await hero.get_by_role("link",name="My tickets",exact=True).get_attribute("href") == "/member#Tickets"
+                            assert await hero.get_by_role("link",name="Guest access",exact=True).is_visible()
+                            assert await hero.get_by_role("link",name="Explore events",exact=True).is_visible()
+                            assert await page.locator(".amora-home-cards article").count() == 4
+                            assert await page.locator(".amora-home-footer").get_by_role("link",name="My tickets",exact=True).get_attribute("href") == "/member#Tickets"
+                            assert await page.locator(".amora-home-footer").get_by_role("link",name="Event staff",exact=True).get_attribute("href") == "/staff"
+                            assert await page.locator(".amora-home-scene img").evaluate("img => img.decode().then(() => img.naturalWidth > 0)")
                             await toggle.click()
-                            menu_sign_in = page.get_by_role("navigation").get_by_role("link",name="Member sign-in",exact=True)
+                            menu_sign_in = page.locator("#workspace-navigation").get_by_role("link",name="Member sign-in",exact=True)
                             assert await menu_sign_in.is_visible()
-                            assert await page.get_by_role("link", name="Administrator", exact=True).is_visible()
+                            assert await page.locator("#workspace-navigation").get_by_role("link",name="Administrator",exact=True).is_visible()
                             await page.keyboard.press("Escape")
                             assert not await menu_sign_in.is_visible()
                             assert await toggle.evaluate("(node) => node === document.activeElement"), "Menu did not restore focus"

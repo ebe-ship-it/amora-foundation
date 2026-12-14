@@ -54,7 +54,7 @@ export function mountPortal(host, api, adapters = {}) {
     admin:[["Activate the first owner","Only the authorized foundation owner uses the one-time setup page and a private activation code from the project administrator."],["Sign in securely","Sign in to Administration with your AMORA ID and password. Other users cannot access this workspace just by knowing its URL."],["Issue accounts","Use Generate membership ID & password for members and staff. Give the displayed temporary credentials directly and privately to the recipient."],["Manage the foundation","Review member applications, publish real events and approved photographs, assign staff, tasks and roles."],["Recover access","Use audited password resets for ordinary accounts. Never ask a user to reveal their current password."]],
     treasurer:[["Receive your authorized account","The owner must assign your treasurer role. Change your initial password."],["Open Treasury","Sign in with your AMORA ID and switch to Treasury."],["Review payments","Compare evidence with the actual foundation bank or mobile-money transaction. Never mark a payment verified just because an image was uploaded."],["Keep records","Use the ledger and PDF reports for reconciliation. Propose expenses for independent approval; do not approve your own expense."]],
     staff:[["Receive staff access","Ask an administrator to assign staff duties and an event to your existing member account."],["Open Event Staff","Sign in with your AMORA ID and choose your assigned event."],["Check admission","Select your assigned event. Scan the ticket or enter its code manually. Confirm admission only after the server accepts it."],["Protect attendee data","Do not share ticket codes or admit people based only on a screenshot."]],
-    public:[["Choose your workspace","Open Member, Guest or Administrator. Additional duties are available from the member workspace switcher."],["Get an issued account","Members and staff receive IDs and temporary passwords. Guests can pay for invited events and request membership without logging in."],["View public information","Browse published events and approved photographs. Document verification checks a current foundation record."],["Need assistance?","Contact AMORA leadership directly if you do not yet have an account."]]
+    public:[["Choose your workspace","Open Member, Guest or Administrator. Additional duties are available from the member workspace switcher."],["Get an issued account","Members and staff receive IDs and temporary passwords. Guests can contact AMORA, retrieve an existing ticket and request membership without logging in."],["View public information","Browse published events and approved photographs. Document verification checks a current foundation record."],["Need assistance?","Contact AMORA leadership directly if you do not yet have an account."]]
   };
   const e=(tag,text="",cls="")=>{const n=document.createElement(tag);n.textContent=String(text??"");if(cls)n.className=cls;return n;};
   const box=(...children)=>{const n=e("div","","stack");n.append(...children);return n;};
@@ -185,11 +185,19 @@ export function mountPortal(host, api, adapters = {}) {
     host.dataset.workspace=page==="Guest"?"guest":workspaceHome==="Admin"?"admin":workspaceHome==="Treasurer"?"treasury":workspaceHome==="Event staff"?"staff":workspaceHome==="IT workspace"?"it":user?"member":"public";
     host.classList.toggle("signed-in",!!user);host.classList.toggle("workspace-layout",!!user);
     host.classList.toggle("public-mode",!user&&!scope);host.classList.toggle("login-mode",!user&&!!scope);
+    const editorialHome=!user&&!scope&&page==="Home";host.classList.toggle("home-editorial-mode",editorialHome);
     const brand=href("","/","amora-brand"),emblem=e("img");emblem.src="/assets/amora-emblem.svg";emblem.alt="";emblem.width=42;emblem.height=42;
+    brand.setAttribute("aria-label","AMORA Foundation home");
     const words=e("span","","brand-words");words.append(e("strong","AMORA."),e("small","FOUNDATION"));brand.append(emblem,words);
     const actions=e("div","","live-actions");
     const theme=button(document.documentElement.dataset.theme==="dark"?"Light":"Dark",()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==="dark"?"light":"dark";try{localStorage.setItem("amora-appearance",document.documentElement.dataset.theme);}catch{}drawShell();header.querySelector(".theme-control")?.focus({preventScroll:true});},"theme-control");theme.setAttribute("aria-label","Toggle light and dark appearance");theme.setAttribute("aria-pressed",String(document.documentElement.dataset.theme==="dark"));theme.classList.add("pack-theme-toggle");actions.append(theme);
-    if(!user&&!scope)actions.append(href("Events","/events","public-header-link"),href("Gallery","/gallery","public-header-link"));
+    let homeNav;
+    if(editorialHome){
+      homeNav=e("nav","","amora-home-header-links");homeNav.setAttribute("aria-label","Homepage navigation");
+      const homeLink=href("Home","/");homeLink.setAttribute("aria-current","page");
+      homeNav.append(homeLink,href("About","/#our-purpose"),href("Get involved","/#home-ways"),href("Events","/events"),href("Gallery","/gallery"),href("Contact","/guest"));
+      actions.prepend(href("Member sign-in","/member","amora-home-header-login"));
+    }else if(!user&&!scope)actions.append(href("Events","/events","public-header-link"),href("Gallery","/gallery","public-header-link"));
     const tabs=visibleTabs(),menu=e("button","Menu","workspace-menu-toggle");menu.type="button";menu.setAttribute("aria-controls","workspace-navigation");
     const syncMenu=()=>{
       host.classList.toggle("menu-open",menuOpen);nav.dataset.menuOpen=String(menuOpen);
@@ -214,7 +222,7 @@ export function mountPortal(host, api, adapters = {}) {
       switcher.value=workspaceHome;switcher.addEventListener("change",()=>{const next=switcher.value;void chooseWorkspace(next).catch(error=>{report(error.message,true);drawShell();});});
       actions.prepend(switcher);
     }
-    header.replaceChildren(brand,actions);syncMenu();
+    header.replaceChildren(brand,...(homeNav?[homeNav]:[]),actions);syncMenu();
     nav.id="workspace-navigation";nav.hidden=!tabs.length;
     const label=e("div",scope?(user?workspaceLabel():scope.label)+" workspace":"Explore AMORA","nav-heading");
     nav.replaceChildren(label,...tabs.map(name=>{const b=button("",()=>go(name),"nav-item");b.append(navIcon(name),e("span",labelFor(name)));if(name===page)b.setAttribute("aria-current","page");return b;}));
@@ -518,6 +526,8 @@ export function mountPortal(host, api, adapters = {}) {
 
   function creditView() {
     return box(workspaceHeading("Design & motion credits"),
+      section("Homepage photograph",e("p","Dar es Salaam Botanical Gardens Ilala 6, by Abu Shawka. Used as a location photograph, not an AMORA event. Converted to WebP and cropped on screen."),
+        href("Wikimedia Commons photo source","https://commons.wikimedia.org/wiki/File:Dar_es_Salaam_Botanical_Gardens_Ilala_6.jpg"),href("Creative Commons Attribution-ShareAlike 4.0","https://creativecommons.org/licenses/by-sa/4.0/")),
       section("Source pack",
         href("AMORA source pack credits","/credits/source-pack.md"),
         href("SmoothUI coverflow","/credits/smoothui.txt"),
@@ -547,69 +557,71 @@ export function mountPortal(host, api, adapters = {}) {
       return box(welcome,...(steps?[steps]:[]),memberEventSection(events),e("h2","Quick actions"),quick,news,statusCard);
     }
 
-    const copy=e("div","","hero-copy");
-    copy.append(e("p","AMORA FOUNDATION","editorial-kicker"),e("h1","There’s a place for you here."),
-      e("p","Welcome to AMORA. We’re a youth-led charity that brings people together to give, volunteer and look after our community.","hero-summary"));
-    const links=e("div","","hero-ctas");
-    links.append(href("Guest access","/guest","portal-link"),href("Member sign-in","/member","secondary-cta"),href("Upcoming events","/events","secondary-cta"));
-    copy.append(links);
-    const art=e("div","","foundation-emblem");
-    art.setAttribute("aria-hidden","true");
-    const emblem=e("img");emblem.src="/assets/amora-emblem.svg";emblem.alt="";emblem.width=340;emblem.height=340;
-    art.append(emblem);
-    const hero=e("section","","foundation-hero");
-    hero.append(copy,art);
+    const home=e("div","","amora-home");
+    const hero=e("section","","amora-home-hero");
+    const scene=e("div","","amora-home-scene");scene.setAttribute("aria-hidden","true");
+    const photo=e("img");photo.src="/assets/dar-botanical-garden.webp";photo.alt="";photo.width=1024;photo.height=768;photo.fetchPriority="high";photo.decoding="async";scene.append(photo);
+    const lead=e("div","","amora-home-container amora-home-hero-copy");
+    lead.append(e("p","AMORA FOUNDATION","amora-home-kicker"),e("h1","There’s a place for you here."),e("p","We’re a youth-led charity bringing people together to give, volunteer and care for our community.","amora-home-intro"));
+    const primary=e("div","","amora-home-actions");primary.append(href("Explore events","/events","amora-home-button amora-home-red"),href("Guest access","/guest","amora-home-button amora-home-outline"),href("My tickets","/member#Tickets","amora-home-text-link"));
+    lead.append(primary);hero.append(scene,lead);
 
-    const purpose=e("section","","foundation-story");purpose.id="our-purpose";
-    purpose.append(box(e("p","ABOUT AMORA","editorial-kicker"),e("h2","Small acts make a difference.")),
-      box(e("p","You’re welcome to take part in whatever way feels right for you. Join a gathering, share an idea, lend a hand or support a cause you care about."),
-      e("p","Compassion · Giving · Community · Service · Togetherness","foundation-values")));
-    const values=e("div","","foundation-activities");
-    for(const [icon,title,detail] of [
-      ["Giving","Give if you’re able","Members can find M-Pesa instructions and share receipts in Giving when submissions are open."],
-      ["Events","Spend some time with us","Come along to a gathering, meet someone new or lend a hand."],
-      ["People","Bring what you love","Your time, skills and ideas are welcome here."],
-    ]){const item=e("article");item.append(navIcon(icon),e("h3",title),e("p",detail));if(icon==="Giving")item.append(href("Member giving","/member#Giving","section-link"));values.append(item);}
-    purpose.append(values);
+    const mission=e("section","","amora-home-container amora-home-mission");mission.id="our-purpose";
+    const missionHeading=e("div");missionHeading.append(e("p","OUR MISSION","amora-home-kicker"),e("h2","Small acts make a difference."));
+    const missionCopy=e("div");missionCopy.append(e("p","AMORA is built around a simple idea: young people can make a difference when they show up for each other. Come to a gathering, share an idea or offer your time in whatever way feels right for you."),href("See ways to take part","/#home-ways","amora-home-inline"));
+    const watermark=e("img");watermark.src="/assets/amora-emblem.svg";watermark.alt="";watermark.width=102;watermark.height=102;watermark.loading="lazy";watermark.setAttribute("aria-hidden","true");
+    mission.append(missionHeading,missionCopy,watermark);
 
-    const gallery=e("section","","public-gallery-feature foundation-gallery");
-    const preview=e("div","","public-gallery-preview");
-    gallery.append(box(e("h2","Life at AMORA"),e("p","A few moments from our time together."),href("Explore the gallery","/gallery","portal-link")),preview);
-    void (async()=>{
-      try{
-        const albums=await api.rows("gallery_albums",{select:"id,title",published:"eq.true",order:"photo_date.desc",limit:"3"},false);
-        const covers=await Promise.all(albums.map(async album=>{
-          try{
-            const [photo]=await api.rows("gallery_photos",{select:"caption,preview_path",album_id:"eq."+album.id,approved:"eq.true",order:"is_cover.desc,position.asc",limit:"1"},false);
-            if(!photo)return null;
-            const image=e("img");image.loading="lazy";image.decoding="async";image.alt=photo.caption;
-            image.src=await api.signedUrl("amora-gallery",photo.preview_path,false);
-            const link=href("","/gallery","home-photo");link.append(image,e("span",album.title));return link;
-          }catch{return null;}
-        }));
-        preview.append(...covers.filter(Boolean));
-        if(!preview.children.length)preview.append(e("p","New albums will appear here when they are published.","gallery-empty"));
-      }catch{preview.append(e("p","Gallery preview unavailable.","gallery-empty"));}
-    })();
+    const band=e("nav","","amora-home-container amora-home-band");band.setAttribute("aria-label","Quick links");
+    const fastLinks=[["Events","Find an event","/events"],["Tickets","My tickets","/member#Tickets"],["Gallery","Explore the gallery","/gallery"],["Membership","Member sign-in","/member"]];
+    for(const [icon,label,to] of fastLinks){const item=href("",to);item.append(navIcon(icon),e("span",label));band.append(item);}
 
-    const join=e("section","","public-invitation");
-    join.append(box(e("h2","We’d love to see you."),e("p","Find a gathering or check a guest ticket. You don’t need an account to visit as a guest.")),href("Guest access","/guest","portal-link"));
-    const footer=e("footer","","public-footer foundation-footer");
-    footer.append(e("strong","AMORA FOUNDATION"),href("Events","/events"),href("Gallery","/gallery"),href("Guest access","/guest"),href("Verify a document","/verify"),href("Help","/guide"),href("Design credits","/credits"));
-    const eventSlot=section("Upcoming events",e("p","Loading events…","muted"));
-    const announcementSlot=e("div"),campaignSlot=e("div");
-    announcementSlot.hidden=true;campaignSlot.hidden=true;
-    void getUpcoming().then(events=>eventSlot.replaceWith(nativeEvents(events))).catch(()=>{
-      eventSlot.replaceWith(section("Upcoming events",e("p","Events are temporarily unavailable.","muted"),
-        href("Open events","/events","section-link")));
-    });
-    void api.rows("announcements",{select:"id,title,message",published:"eq.true",order:"created_at.desc",limit:"4"},false)
-      .then(rows=>{if(rows.length)announcementSlot.replaceWith(section("Announcements",...rows.map(a=>row(a.title,a.message))));})
-      .catch(()=>{announcementSlot.replaceWith(section("Announcements",e("p","Updates are temporarily unavailable.","muted")));});
-    void api.rows("campaigns",{select:"id,name,goal_tzs",published:"eq.true",limit:"6"},false)
-      .then(rows=>{if(rows.length)campaignSlot.replaceWith(section("Fundraising campaigns",...rows.map(c=>row(c.name,"Goal "+money(c.goal_tzs)))));})
-      .catch(()=>{campaignSlot.replaceWith(section("Fundraising campaigns",e("p","Campaigns are temporarily unavailable.","muted")));});
-    return box(hero,purpose,eventSlot,announcementSlot,gallery,campaignSlot,join,footer);
+    const ways=e("section","","amora-home-container amora-home-ways");ways.id="home-ways";
+    const heading=e("div","","amora-home-section-title");heading.append(e("p","TAKE PART","amora-home-kicker"),e("h2","How to get involved"));ways.append(heading);
+    const cards=e("div","","amora-home-cards");
+    for(const [icon,title,detail,label,to] of [
+      ["Events","Come to a gathering","Meet people and see what’s coming up.","Find an event","/events"],
+      ["Tasks","Give your time","Bring a skill, share an idea or lend a hand.","Ask AMORA","/guest"],
+      ["Giving","Support a cause","Members can see official giving instructions and track their contributions.","Member giving","/member#Giving"],
+      ["Gallery","Stay connected","Explore published photos and moments from AMORA.","Open the gallery","/gallery"],
+    ]){const item=e("article","","amora-home-card");const top=e("div","","amora-home-card-icon");top.append(navIcon(icon));
+      const words=e("div","","amora-home-card-copy");words.append(e("h3",title),e("p",detail),href(label,to,"amora-home-inline"));item.append(top,words);cards.append(item);}
+    ways.append(cards);
+
+    const feature=e("section","","amora-home-container amora-home-feature event-editorial");feature.id="home-events";
+    const eventCopy=e("div","","amora-home-event-copy");
+    const eventArt=e("div","","amora-home-event-art");eventArt.setAttribute("aria-hidden","true");
+    const eventMark=e("img");eventMark.src="/assets/amora-emblem.svg";eventMark.alt="";eventMark.width=168;eventMark.height=168;eventMark.loading="lazy";eventArt.append(eventMark);
+    eventCopy.append(e("p","EVENTS","amora-home-kicker"),e("h2","Find your next gathering"),e("p","Checking for new events…"));feature.append(eventCopy,eventArt);
+    void getUpcoming().then(items=>{
+      const event=items[0];
+      if(!event){eventCopy.replaceChildren(e("p","EVENTS","amora-home-kicker"),e("h2","Find your next gathering"),e("p","No upcoming events have been published yet."),href("Browse events","/events","amora-home-button amora-home-red"));return;}
+      const data=e("p","","amora-home-event-facts");
+      for(const value of [(event.starts_at?date(event.starts_at)+" EAT":"Date to be announced"),(event.venue||"Venue to be announced"),event.price_tzs===0?"Free":money(event.price_tzs)])data.append(e("span",value));
+      eventCopy.replaceChildren(e("p","UPCOMING EVENT","amora-home-kicker"),e("h2",event.name),e("p",event.description||"See the event details for more information."),data,button("Event details",()=>eventDetails(event),"amora-home-button amora-home-red"));
+    }).catch(()=>eventCopy.replaceChildren(e("p","EVENTS","amora-home-kicker"),e("h2","Find your next gathering"),e("p","Event details are temporarily unavailable."),href("Go to Events","/events","amora-home-button amora-home-red")));
+
+    const news=e("section","","amora-home-container amora-home-news");news.hidden=true;
+    const campaigns=e("section","","amora-home-container amora-home-news");campaigns.hidden=true;
+    void api.rows("announcements",{select:"id,title,message",published:"eq.true",order:"created_at.desc",limit:"4"},false).then(items=>{
+      if(items.length){news.append(e("h2","Updates from AMORA"),...items.map(a=>row(a.title,a.message)));news.hidden=false;}
+    }).catch(()=>{});
+    void api.rows("campaigns",{select:"id,name,goal_tzs",published:"eq.true",limit:"6"},false).then(items=>{
+      if(items.length){campaigns.append(e("h2","Fundraising campaigns"),...items.map(c=>row(c.name,"Goal "+money(c.goal_tzs))));campaigns.hidden=false;}
+    }).catch(()=>{});
+
+    const footer=e("footer","","amora-home-footer");const footerGrid=e("div","","amora-home-container amora-home-footer-grid");
+    const about=e("div");const footerMark=e("img");footerMark.src="/assets/amora-emblem.svg";footerMark.alt="";footerMark.width=42;footerMark.height=42;footerMark.loading="lazy";
+    about.append(footerMark,e("strong","AMORA FOUNDATION"),e("p","Youth. Community. Charity."));
+    const footerNav=(title,links)=>{const n=e("nav");n.setAttribute("aria-label",title);n.append(e("h2",title),...links.map(([t,l])=>href(t,l)));return n;};
+    footerGrid.append(about,footerNav("Explore",[["About","/#our-purpose"],["Events","/events"],["Gallery","/gallery"],["Guest contact & ticket lookup","/guest"]]),footerNav("Portal access",[["Member sign-in","/member"],["My tickets","/member#Tickets"],["Administration","/admin"],["Treasury","/treasurer"],["Event staff","/staff"]]),footerNav("Help",[["Help & instructions","/guide"],["Verify a document","/verify"],["Design & photo credits","/credits"]]));
+    const attribution=e("div","","amora-home-container amora-home-attribution");
+    attribution.append(e("span","© "+new Date().getFullYear()+" AMORA Foundation"),
+      e("span","Hero location: Dar es Salaam Botanical Gardens (not an AMORA event). "),
+      href("Photo: Abu Shawka, Wikimedia Commons","https://commons.wikimedia.org/wiki/File:Dar_es_Salaam_Botanical_Gardens_Ilala_6.jpg"),
+      href("CC BY-SA 4.0 · cropped on screen","https://creativecommons.org/licenses/by-sa/4.0/"));
+    footer.append(footerGrid,attribution);home.append(hero,mission,band,ways,feature,news,campaigns,footer);
+    return home;
   }
   function receiptHints(upload) {
     const details=e("details","","receipt-hints");
