@@ -92,7 +92,8 @@ def totp(secret):
 
 
 def authenticate(browser, path, login):
-    context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    permissions = ["camera"] if path == "/staff" else []
+    context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", permissions=permissions)
     if path == "/staff":
         context.add_init_script("delete window.BarcodeDetector")
     page = context.new_page()
@@ -235,8 +236,10 @@ def run():
                 assert qr_canvas.count() == 1
                 qr_data = qr_canvas.evaluate("canvas => canvas.toDataURL('image/png').split(',')[1]")
                 stage_camera_capture(base64.b64decode(qr_data), camera_path)
-                camera_browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"), args=[
+                executable = os.getenv("CHROMIUM")
+                camera_browser = pw.chromium.launch(executable_path=executable, channel=None if executable else "chromium", args=[
                     "--use-fake-device-for-media-stream",
+                    "--use-fake-ui-for-media-stream",
                     "--use-file-for-fake-video-capture=" + str(camera_path),
                 ])
                 staff_context, scanner = authenticate(camera_browser, "/staff", "AMR-STAFFTEST")
@@ -245,14 +248,23 @@ def run():
                 })
                 field = scanner.get_by_label("QR ticket identifier")
                 expect(field).to_have_value(ticket, timeout=15000)
-                staff_context.grant_permissions(["camera"], origin=ORIGIN)
                 field.fill("")
                 scanner.get_by_role("button",name="Start camera").click()
                 try:
                     expect(field).to_have_value(ticket, timeout=15000)
                 except AssertionError as error:
                     status = scanner.locator(".scanner-stage [role=status]").inner_text()
-                    raise AssertionError(f"Camera could not decode the test frame: {status}") from error
+                    probe = scanner.evaluate("""async () => {
+                        try {
+                            const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}});
+                            const settings = stream.getVideoTracks()[0].getSettings();
+                            stream.getTracks().forEach(track => track.stop());
+                            return {width:settings.width,height:settings.height};
+                        } catch (error) {
+                            return {name:error.name,message:error.message};
+                        }
+                    }""")
+                    raise AssertionError(f"Camera could not decode the test frame: {status} {probe}") from error
                 scanner.get_by_role("button",name="Verify ticket",exact=True).click()
                 scanner.get_by_role("button",name="Confirm admission").click()
                 expect(scanner.get_by_text("Admission confirmed",exact=True)).to_be_visible()
