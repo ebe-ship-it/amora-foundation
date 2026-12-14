@@ -3,7 +3,6 @@ const origin=Deno.env.get("AMORA_ALLOWED_ORIGIN") || "https://amora-foundation.a
 const cors={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"apikey, content-type, authorization","Cache-Control":"no-store","Content-Type":"application/json","Vary":"Origin"};
 const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
 const base=Deno.env.get("SUPABASE_URL")!,service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const validId=(x:unknown)=>typeof x==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x);
 const hex=(b:Uint8Array)=>Array.from(b,n=>n.toString(16).padStart(2,"0")).join("");
 const hash=async(code:string)=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(code))));
 const rpc=async(name:string,body:unknown)=>{const r=await fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"},body:JSON.stringify(body)});if(!r.ok)throw Error("Request rejected");return r.json();};
@@ -28,23 +27,7 @@ Deno.serve(async req=>{
    const id=await rpc("guest_apply_membership",{p_name:name,p_reason:reason,p_skills:skills,p_hash:code?await hash(code):null});
    return reply({submitted:true,application:id});
   }
-  if(action!=="payment")return reply({message:"Unsupported operation"},400);
-  const event=val("event"),amount=Number(val("amount")),reference=val("reference"),date=val("paid"),file=f.get("evidence");
-  if(!validId(event)||!Number.isSafeInteger(amount)||amount<1||amount>1000000000||!reference||reference.length>100||!Number.isFinite(Date.parse(date))||!(file instanceof File)||file.size<8||file.size>4194304||!["image/jpeg","image/png","image/webp","application/pdf"].includes(file.type))return reply({message:"Complete the event, payment information and evidence (up to 4 MB)."},400);
-  // Validate the declared file type using its leading bytes.
-  const h=new Uint8Array(await file.slice(0,12).arrayBuffer());const ascii=String.fromCharCode(...h);
-  const matches=file.type==="image/jpeg"?h[0]===255&&h[1]===216&&h[2]===255:file.type==="image/png"?hex(h.slice(0,8))==="89504e470d0a1a0a":file.type==="image/webp"?ascii.startsWith("RIFF")&&ascii.slice(8,12)==="WEBP":ascii.startsWith("%PDF-");
-  if(!matches)return reply({message:"File type does not match its contents"},400);
-  // The browser generates the recovery code before submitting, so a lost response is recoverable.
-  if(!codeValid(code))return reply({message:"A valid private retrieval code is required"},400);
-  const payment=crypto.randomUUID();
-  const upload=await fetch(base+"/storage/v1/object/payment-evidence/"+payment+"/evidence",{method:"POST",headers:{apikey:service,Authorization:"Bearer "+service,"Content-Type":file.type,"x-upsert":"false"},body:file});
-  if(!upload.ok)return reply({message:"Evidence could not be uploaded"},409);
-  try{await rpc("guest_submit_payment",{p_name:name,p_amount:amount,p_reference:reference,p_paid_at:date,p_event:event,p_payment:payment,p_hash:await hash(code)});}
-  catch{
-   // No blind deletion after an ambiguous commit. Retain evidence for administrator cleanup.
-   return reply({message:"Submission could not be confirmed. Check your private code before retrying."},409);
-  }
-  return reply({submitted:true,payment});
+  if(action==="payment")return reply({message:"Please message AMORA administration from the Guest page for new payments. Previously issued ticket codes still work."},409);
+  return reply({message:"Unsupported operation"},400);
  }catch{return reply({message:"Request could not be completed. Check your entries and try again."},400);}
 });
