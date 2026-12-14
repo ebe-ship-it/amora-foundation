@@ -72,7 +72,7 @@ export function mountPortal(host, api, adapters = {}) {
   const active=()=>!!person&&person.status==="active"&&!!person.login_id;
   const inScope=()=>active()&&!person.must_change_password&&(!scope||(scope.roles?scope.roles.some(can):route==="members"?person.kind==="member":route==="guest"?person.kind==="guest":true));
   const href=(name,url,cls="")=>{const link=e("a",name,cls);link.href=url;return link;};
-  const iconPaths={More:"M5 12h.01 M12 12h.01 M19 12h.01","Status ok":"M5 12l4 4L19 6","Status wait":"M12 2a10 10 0 100 20 10 10 0 000-20z M12 6v6l4 2","Status bad":"M6 6l12 12 M18 6L6 18","Status info":"M12 2a10 10 0 100 20 10 10 0 000-20z M12 11v5 M12 7h.01","Theme sun":"M12 8a4 4 0 100 8 4 4 0 000-8z M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5L19 19 M19 5l-1.5 1.5 M6.5 17.5L5 19","Theme moon":"M20 15a8 8 0 01-11-11 9 9 0 1011 11z",Home:"M3 10l9-7 9 7v10h-6v-6H9v6H3z",Gallery:"M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.01",Giving:"M12 20S3 15 3 8a5 5 0 019-3 5 5 0 019 3c0 7-9 12-9 12z",Tickets:"M3 7h18v4a2 2 0 000 4v4H3v-4a2 2 0 000-4z M13 7v12",Membership:"M3 5h18v14H3z M8 10h.01 M6 15h4 M13 10h5 M13 14h5",Updates:"M18 8a6 6 0 00-12 0v5l-2 3h16l-2-3z M10 20h4",Account:"M12 3a4 4 0 100 8 4 4 0 000-8z M4 21v-2a8 8 0 0116 0v2",Admin:"M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M9 12l2 2 4-4",Treasurer:"M3 6h18v14H3z M3 6l12-3 3 3 M16 12h5", "Event staff":"M4 8V4h4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4 M8 8h3v3H8z M13 13h3v3h-3z","Manage gallery":"M4 4h16v16H4z M12 8v8 M8 12h8","Sign in":"M11 4h9v16h-9 M3 12h12 M11 8l4 4-4 4"};
+  const iconPaths={Location:"M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1116 0z M12 7a3 3 0 100 6 3 3 0 000-6",More:"M5 12h.01 M12 12h.01 M19 12h.01","Status ok":"M5 12l4 4L19 6","Status wait":"M12 2a10 10 0 100 20 10 10 0 000-20z M12 6v6l4 2","Status bad":"M6 6l12 12 M18 6L6 18","Status info":"M12 2a10 10 0 100 20 10 10 0 000-20z M12 11v5 M12 7h.01","Theme sun":"M12 8a4 4 0 100 8 4 4 0 000-8z M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5L19 19 M19 5l-1.5 1.5 M6.5 17.5L5 19","Theme moon":"M20 15a8 8 0 01-11-11 9 9 0 1011 11z",Home:"M3 10l9-7 9 7v10h-6v-6H9v6H3z",Gallery:"M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.01",Giving:"M12 20S3 15 3 8a5 5 0 019-3 5 5 0 019 3c0 7-9 12-9 12z",Tickets:"M3 7h18v4a2 2 0 000 4v4H3v-4a2 2 0 000-4z M13 7v12",Membership:"M3 5h18v14H3z M8 10h.01 M6 15h4 M13 10h5 M13 14h5",Updates:"M18 8a6 6 0 00-12 0v5l-2 3h16l-2-3z M10 20h4",Account:"M12 3a4 4 0 100 8 4 4 0 000-8z M4 21v-2a8 8 0 0116 0v2",Admin:"M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M9 12l2 2 4-4",Treasurer:"M3 6h18v14H3z M3 6l12-3 3 3 M16 12h5", "Event staff":"M4 8V4h4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4 M8 8h3v3H8z M13 13h3v3h-3z","Manage gallery":"M4 4h16v16H4z M12 8v8 M8 12h8","Sign in":"M11 4h9v16h-9 M3 12h12 M11 8l4 4-4 4"};
   function navIcon(name){const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("width","22");svg.setAttribute("height","22");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.65");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");svg.setAttribute("aria-hidden","true");const p=document.createElementNS(svg.namespaceURI,"path");p.setAttribute("d",iconPaths[adminIcons[name]||name]||iconPaths.Home);svg.append(p);return svg;}
   const row=(title,detail,...actions)=>{const n=e("article","","line live-line");const copy=box(e("strong",title),e("p",detail,"muted"));n.append(copy);if(actions.length){const group=e("div","","live-actions");group.append(...actions);n.append(group);}return n;};
   function statusArt(name){const node=e("span","","status-art");node.dataset.animation=name;node.setAttribute("aria-hidden","true");return node;}
@@ -412,12 +412,12 @@ export function mountPortal(host, api, adapters = {}) {
     },"Sign in");
     const login=p.elements.namedItem("id");login.placeholder="AMR-XXXXXXXXXXXX";login.autocapitalize="characters";login.spellcheck=false;
     const pwd=p.elements.namedItem("password");pwd.placeholder="Enter your password";pwd.setAttribute("aria-label","Password");
-    const reveal=e("button","Show password","quiet-button password-toggle");reveal.type="button";reveal.setAttribute("aria-pressed","false");reveal.addEventListener("click",()=>{const shown=pwd.type==="password";pwd.type=shown?"text":"password";reveal.textContent=shown?"Hide password":"Show password";reveal.setAttribute("aria-pressed",String(shown));});pwd.parentElement.append(reveal);
+    const reveal=e("button","Show password","quiet-button password-toggle");reveal.type="button";reveal.setAttribute("aria-pressed","false");reveal.addEventListener("click",()=>{const shown=pwd.type==="password";pwd.type=shown?"text":"password";reveal.textContent=shown?"Hide password":"Show password";reveal.setAttribute("aria-pressed",String(shown));});pwd.parentElement.append(reveal);pwd.parentElement.classList.add("am-login-password");
     const intro=e("div","","login-intro");
     const mark=e("img");mark.src="/assets/amora-emblem.svg";mark.alt="AMORA emblem";mark.width=64;mark.height=64;
     intro.append(mark,e("span",portalName+" portal","eyebrow"),e("h1","Welcome to AMORA."),e("p","For the youth. For the future."));
     const info=e("div","","login-panel");const help=e("div","","login-utility");help.append(button("Need help?",()=>openPageHelp(),"quiet-button"),button("New here? Start guide",()=>replayTour(path==="staff"?"staff":path==="treasurer"?"treasurer":route==="admin"?"admin":"members"),"section-link"),href("Back to homepage","/","back-link"));info.append(p,e("p","Use your issued AMORA ID and password. No email required.","login-help"),help);
-    const layout=e("div","","login-layout");layout.append(intro,info);return layout;
+    const layout=e("div","","login-layout am-public-login");layout.append(intro,info);return layout;
   }
   function accountView(){
     const content=section("Your account",e("p",person?.login_id||"AMORA account"),e("p",person?person.full_name+" · "+person.kind+" · "+person.status:"Your portal profile has not been activated.","muted"));
@@ -431,7 +431,7 @@ export function mountPortal(host, api, adapters = {}) {
       const next=value(f,"next").toUpperCase();if(!/^AMR-[A-Z0-9]{4,20}$/.test(next))throw Error("Use AMR- followed by 4 to 20 letters or digits.");
       await api.changeId(person.login_id,next,String(f.get("current")||""));await signOut();report("ID changed. Sign in again using "+next+". Your records have been retained.");
     },"Change login ID"));
-    if(person?.must_change_password){content.prepend(e("p","First sign-in: change your temporary password before accessing any member or staff features.","notice"));return content;}
+    if(person?.must_change_password){content.classList.add("am-first-password");const title=content.querySelector("h1");if(title)title.textContent="Choose a new password";content.prepend(e("p","You must set a private password before you continue.","notice"),e("p","First sign-in: change your temporary password before accessing any member or staff features.","notice"));return content;}
     if(scope&&!inScope()){
       content.prepend(e("p","This account does not have access to this workspace.","notice"));
       if(person?.kind==="member")content.prepend(href("Continue to your member workspace","/member","primary portal-link"));
@@ -460,16 +460,31 @@ export function mountPortal(host, api, adapters = {}) {
   }
   async function publicEvents(){
     const events=await all("events",{select:"id,name,description,venue,starts_at,price_tzs,guests_allowed,status",status:"eq.published",order:"starts_at.asc.nullslast"},false);
-    return box(workspaceHeading("Events","Find published foundation gatherings. Confirm details with AMORA leadership."),nativeEvents(events.filter(ev=>!ev.starts_at||Date.parse(ev.starts_at)>Date.now())));
+    return box(ui.pageHeader({eyebrow:"EVENTS",title:"Events",sub:"Find your next AMORA gathering."}),nativeEvents(events.filter(ev=>!ev.starts_at||Date.parse(ev.starts_at)>Date.now())));
   }
   function nativeEvents(events){
-    const block=e("section","","event-editorial");const header=e("div","","section-heading");header.append(e("span","WHAT'S NEXT","eyebrow"),e("h2","Upcoming events"));block.append(header);
-    const rail=e("div","","event-rail pack-event-rail");const items=events.map(ev=>{
-      const item=e("article","","event-slide");item.append(e("span","AMORA EVENT","eyebrow"),e("h3",ev.name),e("p",ev.description||"Details to be announced."),e("p",date(ev.starts_at)+" · "+(ev.venue||"Venue pending")),e("strong",ev.price_tzs===0?"Free":money(ev.price_tzs)));
-      if(active()&&(ev.price_tzs===0?intake:memberPayments))item.append(button(ev.price_tzs===0?"Register":"Pay for this event",()=>ev.price_tzs===0?action("register_free_event",{p_event:ev.id},"Ticket created. Open Tickets to save it."):(paymentDestination="event:"+ev.id,go("Giving")),"primary"));else item.append(button("Event details",()=>eventDetails(ev),"portal-link"));return item;
-    });
-    const suggest=e("article","","event-slide suggestion-slide");suggest.append(e("span","YOUR IDEAS MATTER","eyebrow"),e("h3",events.length?"Suggest the next event":"The next chapter starts with you."),e("p",events.length?"Help shape the foundation's next gathering.":"No events have been published yet. Check back for new gatherings."),user?button("Suggest an event",()=>{const form=[...document.querySelectorAll("form")].find(f=>f.querySelector("h2")?.textContent==="Suggest an event");if(form){form.closest("details").open=true;form.querySelector("input")?.focus();}},"primary"):href("Sign in to suggest an event","/member#Member%20events","portal-link"));items.push(suggest);
-    rail.append(...items);rail.setAttribute("role","region");rail.setAttribute("aria-label","Upcoming event carousel");rail.tabIndex=0;const controls=e("div","","event-controls");const prev=button("←",()=>rail.scrollBy({left:-rail.clientWidth*.75,behavior:motionBehavior()})),next=button("→",()=>rail.scrollBy({left:rail.clientWidth*.75,behavior:motionBehavior()}));prev.setAttribute("aria-label","Previous event");next.setAttribute("aria-label","Next event");controls.append(prev,next);block.append(rail,controls);return block;
+    const block=e("section","","am-public-events");
+    const datePart=new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",timeZone:"Africa/Dar_es_Salaam"});
+    function eventCard(ev){
+      const item=e("article","","am-event-card"),top=e("div","","am-event-card-top");
+      if(ev.starts_at&&Number.isFinite(Date.parse(ev.starts_at))){
+        const parts=datePart.formatToParts(new Date(ev.starts_at)),dateBox=e("div","","am-event-date");
+        dateBox.append(e("strong",parts.find(p=>p.type==="day")?.value),e("span",parts.find(p=>p.type==="month")?.value?.toUpperCase()));top.append(dateBox);
+      }else top.append(ui.statusBadge("neutral","Date to be announced"));
+      top.append(ui.statusBadge(ev.price_tzs===0?"ok":"neutral",ev.price_tzs===0?"Free":money(ev.price_tzs)));
+      const venue=e("p","","am-event-venue");venue.append(navIcon("Location"),e("span",ev.venue||"Venue pending"));
+      item.append(top,e("h3",ev.name),venue,e("p",ev.description||"Details to be announced.","am-event-description"));
+      if(active()&&(ev.price_tzs===0?intake:memberPayments))item.append(button(ev.price_tzs===0?"Register":"Pay for this event",()=>ev.price_tzs===0?action("register_free_event",{p_event:ev.id},"Ticket created. Open Tickets to save it."):(paymentDestination="event:"+ev.id,go("Giving")),"primary"));
+      else item.append(button("Event details",()=>eventDetails(ev),"section-link"));
+      return item;
+    }
+    const dated=events.filter(ev=>ev.starts_at&&Number.isFinite(Date.parse(ev.starts_at))),undated=events.filter(ev=>!ev.starts_at||!Number.isFinite(Date.parse(ev.starts_at)));
+    const grid=e("div","","am-event-grid");grid.append(...dated.map(eventCard));
+    if(dated.length)block.append(grid);
+    if(undated.length){const later=e("div","","am-event-grid");later.append(...undated.map(eventCard));block.append(e("h2","Dates to be announced"),later);}
+    if(!events.length)block.append(ui.emptyState({title:"No events yet",text:"New gatherings will appear here. Check back soon.",icon:"Tickets"}));
+    if(user){const suggestion=e("article","","am-event-card am-event-suggestion");suggestion.append(e("h3","Suggest an event"),e("p","Help shape the foundation's next gathering."),button("Suggest an event",()=>{const existing=eventSuggestion();existing.open=true;const sheet=ui.sheet({title:"Suggest an event",content:existing});shellSheet=sheet;sheet.addEventListener("close",()=>{if(shellSheet===sheet)shellSheet=null;},{once:true});},"section-link"));block.append(suggestion);}
+    return block;
   }
   function paymentInstruction(destination, purpose, amount, proofLink) {
     const ticket=e("article","","payment-instruction");
@@ -507,8 +522,8 @@ export function mountPortal(host, api, adapters = {}) {
       dest.tabIndex=-1;
       const focus=dest.querySelector("input")||dest;focus.focus({preventScroll:true});dest.scrollIntoView({behavior:motionBehavior()});
     },style));
-    content.append(actions,guestContactPanel());
-    const statusPanel=section("Get your receipt or ticket");statusPanel.id="guest-status";const referenceHelp=e("p","Already sent a screenshot? Use the AMORA ticket code you were given for an earlier submission. It is not your M-Pesa transaction ID.","muted");
+    const panels=e("div","","am-guest-panels");panels.append(guestContactPanel());content.append(actions,panels);
+    const statusPanel=section("Get your ticket or receipt");statusPanel.id="guest-status";const referenceHelp=e("p","Already sent a screenshot? Use the AMORA ticket code you were given for an earlier submission. It is not your M-Pesa transaction ID.","muted");
     referenceHelp.id="guest-reference-help";statusPanel.append(referenceHelp);
     const result=e("div","","guest-result");result.setAttribute("aria-live","polite");
     async function lookupGuest(code){
@@ -521,7 +536,7 @@ export function mountPortal(host, api, adapters = {}) {
         result.replaceChildren(e("p",error?.message||"Could not check this submission. Try again with the same reference.","notice"));
         return;
       }
-      result.replaceChildren(e("h3",record.status==="verified"?"Payment verified":record.status==="pending"?"Awaiting verification":"Payment "+record.status),e("p",record.name+" · "+record.event+" · "+money(record.amount)));
+      result.replaceChildren(ui.statusBadge(record.status==="verified"?"ok":record.status==="pending"?"wait":record.status==="rejected"?"bad":"neutral",record.status==="verified"?"Payment verified":record.status==="pending"?"Awaiting verification":"Payment "+record.status),e("p",record.name+" · "+record.event+" · "+money(record.amount)));
       if(record.receipt&&adapters.document)for(const format of ["pdf","png"])result.append(button("Receipt "+format.toUpperCase(),()=>adapters.document({kind:"receipt",title:record.event,name:record.name,serial:record.receipt,token:record.receipt,date:date(record.date),amount:record.amount},format)));
       if(record.ticket&&adapters.document){
         const entry={kind:"ticket",title:record.event,name:record.name,serial:record.ticket_id,token:record.ticket,date:date(record.date),status:record.checked_in?"used":"issued"};
@@ -530,15 +545,16 @@ export function mountPortal(host, api, adapters = {}) {
       }
     }
     statusPanel.append(form("Check your submission",[field("code","AMORA ticket code","password",{maxLength:64,autocomplete:"off"})],f=>lookupGuest(value(f,"code").toLowerCase()),"Check status"),result);
-    statusPanel.querySelector('input[name="code"]')?.setAttribute("aria-describedby",referenceHelp.id);
+    const lookupForm=statusPanel.querySelector("form"),codeField=lookupForm?.elements.namedItem("code");
+    if(codeField){codeField.setAttribute("aria-describedby",referenceHelp.id);const paste=button("Paste",async()=>{try{if(!navigator.clipboard?.readText)throw Error("Clipboard unavailable");codeField.value=(await navigator.clipboard.readText()).trim().slice(0,64);codeField.focus();}catch{codeField.focus();report("Paste your private AMORA code into the field.");}},"section-link");codeField.parentElement.append(paste);codeField.parentElement.classList.add("am-guest-code-field");}
     statusPanel.append(e("p","Lost your code? Contact AMORA leadership for help. Do not pay again to get a new reference.","muted"));
-    content.append(statusPanel);
-    if(!intake){content.append(href("Explore AMORA gallery","/gallery","portal-link"));return content;}
+    panels.append(statusPanel);
+    if(!intake){const closed=section("Want to become an AMORA member?",e("p","Membership request submissions are currently closed.","notice"));closed.id="guest-apply";panels.append(closed);content.append(href("Explore AMORA gallery","/gallery","portal-link"));return content;}
     const membership=section("Want to become an AMORA member?",e("p","Your answers go directly to the membership administrator, not the treasurer. If approved, the administrator will privately give you a membership ID and temporary password."));
     membership.id="guest-apply";if(!intake)membership.append(e("p","Membership request submissions are currently closed.","notice"));
     membership.append(form("Request membership",[field("name","What is your full name?","text",{maxLength:150}),field("reason","Why do you want to join AMORA?","textarea",{maxLength:2000}),field("skills","What can you contribute apart from money?","textarea",{maxLength:2000}),field("code","Earlier AMORA ticket code (optional)","password",{required:false,maxLength:64})],async(f,n)=>{
       const data=new FormData();for(const k of ["name","reason","skills","code"])data.append(k,value(f,k));data.append("action","application");const result=await api.guestRequest(data);if(result?.submitted!==true)throw Error("Application not confirmed");n.reset();report("Membership request sent to the administrator. Contact AMORA leadership directly for the decision.");
-    },"Send membership request",!intake));content.append(membership,href("Explore AMORA gallery","/gallery","portal-link"));return content;
+    },"Send membership request",!intake));const hints=["Use your full name.","Tell us why you want to join.","Share a skill, idea or way to volunteer.","Only if you already have an AMORA ticket code."];membership.querySelectorAll("label").forEach((label,i)=>{if(hints[i])label.append(e("small",hints[i],"am-public-help"));});panels.append(membership);content.append(href("Explore AMORA gallery","/gallery","portal-link"));return content;
   }
   const eventColumns="id,name,description,venue,starts_at,price_tzs,guests_allowed,status";
   const getUpcoming = async () => (await all("events", {
@@ -555,46 +571,18 @@ export function mountPortal(host, api, adapters = {}) {
     },"Send suggestion"),"Suggest an event");
   }
 
-  function memberEventSection(events) {
-    const builtIn=nativeEvents(events), mount=e("div"), suggestion=eventSuggestion();
-    const region=e("section");
-    region.append(builtIn,mount,suggestion);
-    if (adapters.events && !reducedMotion()) requestAnimationFrame(()=>{
-      if(!mount.isConnected)return;
-      const observer=new MutationObserver(()=>{
-        if(mount.querySelector(".coverflow")){builtIn.hidden=true;observer.disconnect();}
-      });
-      observer.observe(mount,{childList:true,subtree:true});
-      const stop=adapters.events(mount,events.map(event=>({
-        id:event.id,name:event.name,theme:"AMORA event",date:date(event.starts_at),venue:event.venue||"To be announced",
-        price:event.price_tzs===0?"Free":money(event.price_tzs),
-        registration:{action:"register:"+event.id,label:
-          (event.price_tzs===0?intake:memberPayments)?(event.price_tzs===0?"Register":"Pay for this event"):""},
-      })),async act=>{
-        if(act==="suggest"){suggestion.open=true;suggestion.querySelector("input")?.focus();return;}
-        const event=events.find(x=>x.id===act.split(":")[1]);
-        if(!event)return;
-        if(act.startsWith("register:")&&event.price_tzs===0&&intake){
-          await action("register_free_event",{p_event:event.id},"Ticket issued. Open Tickets to save it.");
-        }else if(act.startsWith("register:")&&memberPayments&&event.price_tzs>0){
-          paymentDestination="event:"+event.id;await go("Giving");
-        }else eventDetails(event);
-      },error=>report(error.message,true));
-      cleanups.push(()=>{observer.disconnect();stop?.();});
-    });
-    return region;
-  }
+  function memberEventSection(events) { return nativeEvents(events); }
 
   function memberEventsView() {
     return getUpcoming().then(events=>box(
-      workspaceHeading("Events","Find your next AMORA gathering."),
+      ui.pageHeader({eyebrow:"EVENTS",title:"Events",sub:"Find your next AMORA gathering."}),
       memberEventSection(events),
       button("Open my tickets",()=>go("Tickets"),"section-link"),
     ));
   }
 
   function creditView() {
-    return box(workspaceHeading("Design & motion credits"),
+    return box(ui.pageHeader({title:"Design & motion credits"}),
       section("Homepage photograph",e("p","Dar es Salaam Botanical Gardens Ilala 6, by Abu Shawka. Used as a location photograph, not an AMORA event. Converted to WebP and cropped on screen."),
         href("Wikimedia Commons photo source","https://commons.wikimedia.org/wiki/File:Dar_es_Salaam_Botanical_Gardens_Ilala_6.jpg"),href("Creative Commons Attribution-ShareAlike 4.0","https://creativecommons.org/licenses/by-sa/4.0/")),
       section("Source pack",
@@ -644,12 +632,7 @@ export function mountPortal(host, api, adapters = {}) {
     const mission=e("section","","amora-home-container amora-home-mission");mission.id="our-purpose";
     const missionHeading=e("div");missionHeading.append(e("p","OUR MISSION","amora-home-kicker"),e("h2","Small acts make a difference."));
     const missionCopy=e("div");missionCopy.append(e("p","AMORA is built around a simple idea: young people can make a difference when they show up for each other. Come to a gathering, share an idea or offer your time in whatever way feels right for you."),href("See ways to take part","/#home-ways","amora-home-inline"));
-    const watermark=e("img");watermark.src="/assets/amora-emblem.svg";watermark.alt="";watermark.width=102;watermark.height=102;watermark.loading="lazy";watermark.setAttribute("aria-hidden","true");
-    mission.append(missionHeading,missionCopy,watermark);
-
-    const band=e("nav","","amora-home-container amora-home-band");band.setAttribute("aria-label","Quick links");
-    const fastLinks=[["Events","Find an event","/events"],["Tickets","My tickets","/member#Tickets"],["Gallery","Explore the gallery","/gallery"],["Membership","Member sign-in","/member"]];
-    for(const [icon,label,to] of fastLinks){const item=href("",to);item.append(navIcon(icon),e("span",label));band.append(item);}
+    mission.append(missionHeading,missionCopy);
 
     const ways=e("section","","amora-home-container amora-home-ways");ways.id="home-ways";
     const heading=e("div","","amora-home-section-title");heading.append(e("p","TAKE PART","amora-home-kicker"),e("h2","How to get involved"));ways.append(heading);
@@ -673,7 +656,7 @@ export function mountPortal(host, api, adapters = {}) {
       if(!event){eventCopy.replaceChildren(e("p","EVENTS","amora-home-kicker"),e("h2","Find your next gathering"),e("p","No upcoming events have been published yet."),href("Browse events","/events","amora-home-button amora-home-red"));return;}
       const data=e("p","","amora-home-event-facts");
       for(const value of [(event.starts_at?date(event.starts_at)+" EAT":"Date to be announced"),(event.venue||"Venue to be announced"),event.price_tzs===0?"Free":money(event.price_tzs)])data.append(e("span",value));
-      eventCopy.replaceChildren(e("p","UPCOMING EVENT","amora-home-kicker"),e("h2",event.name),e("p",event.description||"See the event details for more information."),data,button("Event details",()=>eventDetails(event),"amora-home-button amora-home-red"));
+      eventCopy.replaceChildren(e("p","UPCOMING EVENT","amora-home-kicker"),e("h2",event.name),e("p",event.description||"See the event details for more information.","am-home-event-description"),data,button("Event details",()=>eventDetails(event),"amora-home-button amora-home-red"));
     }).catch(()=>eventCopy.replaceChildren(e("p","EVENTS","amora-home-kicker"),e("h2","Find your next gathering"),e("p","Event details are temporarily unavailable."),href("Go to Events","/events","amora-home-button amora-home-red")));
 
     const news=e("section","","amora-home-container amora-home-news amora-home-announcements");news.hidden=true;
@@ -682,9 +665,13 @@ export function mountPortal(host, api, adapters = {}) {
       if(items.length){const entries=e("ul","","public-announcement-list");entries.setAttribute("role","list");entries.setAttribute("aria-label","Updates from AMORA");for(const a of items){const line=e("li");line.append(e("h3",a.title),e("p",a.message));entries.append(line);}news.append(e("h2","Updates from AMORA"),entries);news.hidden=false;}
     }).catch(()=>{});
     void api.rows("campaigns",{select:"id,name,goal_tzs",published:"eq.true",limit:"6"},false).then(items=>{
-      if(items.length){campaigns.append(e("h2","Fundraising campaigns"),...items.map(c=>row(c.name,"Goal "+money(c.goal_tzs))));campaigns.hidden=false;}
+      if(items.length){campaigns.append(e("h2","Fundraising campaigns"),...items.map(c=>{const entry=e("div","","am-public-campaign");entry.append(e("strong",c.name),e("span","Goal "+money(c.goal_tzs)));return entry;}));campaigns.hidden=false;}
     }).catch(()=>{});
 
+    home.append(hero,mission,ways,feature,news,campaigns);
+    return home;
+  }
+  function publicFooter(){
     const footer=e("footer","","amora-home-footer");
     const footerGrid=e("div","","amora-home-container amora-home-footer-grid");
     const brandLink=href("","/","amora-home-footer-brand");brandLink.setAttribute("aria-label","AMORA Foundation home");
@@ -698,8 +685,7 @@ export function mountPortal(host, api, adapters = {}) {
     footerGrid.append(brandLink,quick,access);
     const attribution=e("div","","amora-home-container amora-home-attribution");
     attribution.append(e("span","© "+new Date().getFullYear()+" AMORA Foundation"),href("Photo & design credits","/credits"));
-    footer.append(footerGrid,attribution);home.append(hero,mission,band,ways,feature,news,campaigns,footer);
-    return home;
+    footer.append(footerGrid,attribution);return footer;
   }
   function receiptHints(upload) {
     const details=e("details","","receipt-hints");
@@ -2035,11 +2021,11 @@ export function mountPortal(host, api, adapters = {}) {
   async function galleryView(){
     const [albums,photos]=await Promise.all([all("gallery_albums",{select:"id,title,description,photo_date,category",published:"eq.true"},false),all("gallery_photos",{select:"id,album_id,caption,preview_path,position,is_cover,allow_download",approved:"eq.true",order:"position.asc"},false)]);
     const content=box();const hero=e("section","","gallery-hero");hero.append(e("span","THE AMORA ARCHIVE","eyebrow"),e("h1","Moments that matter."),e("p","A collection of our gatherings, service and shared memories. Only approved foundation photographs appear here."));content.append(hero);
-    const filter=e("div","","gallery-filters"),grid=e("div","","album-grid");
+    const filter=e("div","","gallery-filters"),grid=e("div","","album-grid am-public-album-grid");content.classList.add("am-public-gallery");
     const search=e("input");search.type="search";search.placeholder="Search album titles or descriptions";
     const searchLabel=e("label","Search the archive");searchLabel.append(search);
     const resultCount=e("p","","muted");resultCount.setAttribute("aria-live","polite");
-    content.append(searchLabel,filter,resultCount,grid);
+    const yearLabel=e("label","Year"),yearSelect=e("select");yearSelect.setAttribute("aria-label","Filter albums by year");yearLabel.append(yearSelect);const allYears=e("option","All years");allYears.value="all";yearSelect.append(allYears);for(const year of [...new Set(albums.map(a=>String(a.photo_date||"").match(/^\d{4}/)?.[0]).filter(Boolean))].sort().reverse()){const o=e("option",year);o.value=year;yearSelect.append(o);}yearSelect.value="all";content.append(searchLabel,yearLabel,filter,resultCount,grid);
     // Sign only a bounded number of album covers per page, at most four at once.
     let offset=0;const pageSize=12;
     let category="all";
@@ -2047,21 +2033,21 @@ export function mountPortal(host, api, adapters = {}) {
     const available=albums.filter(a=>photos.some(p=>p.album_id===a.id)).sort((a,b)=>String(b.photo_date).localeCompare(String(a.photo_date)));
     async function showAlbum(album,initial=0){
       const pictures=photos.filter(p=>p.album_id===album.id);
-      const block=e("dialog","","gallery-dialog");block.setAttribute("aria-label",album.title);const caption=e("p"),img=e("img");img.alt="";img.decoding="async";let index=initial,version=0;
+      const opener=document.activeElement,block=e("dialog","","gallery-dialog");block.setAttribute("aria-label",album.title);const caption=e("p"),img=e("img");img.alt="";img.decoding="async";let index=initial,version=0;
       const title=e("h2",album.title),count=e("span","","muted");count.setAttribute("aria-live","polite");
       async function update(){const request=++version,photo=pictures[index];caption.textContent=photo.caption;count.textContent=(index+1)+" / "+pictures.length;img.removeAttribute("src");img.alt=photo.caption;try{const url=await api.signedUrl("amora-gallery",photo.preview_path,false);if(request===version&&block.open)img.src=url;}catch{if(request===version)caption.textContent="Photo unavailable. Try the next photograph.";}}
       const move=n=>{index=(index+n+pictures.length)%pictures.length;void update();};
       const controls=e("div","","gallery-view-controls");controls.append(button("Previous",()=>move(-1)),count,button("Next",()=>move(1)),button("Close",()=>block.close(),"primary"));
       img.addEventListener("error",()=>{caption.textContent="Photo unavailable. Try the next photograph.";});
-      let touchStart=null;img.addEventListener("touchstart",ev=>{touchStart=ev.changedTouches[0]?.clientX??null;},{passive:true});img.addEventListener("touchend",ev=>{if(touchStart===null)return;const delta=ev.changedTouches[0].clientX-touchStart;touchStart=null;if(Math.abs(delta)>45)void move(delta<0?1:-1);},{passive:true});block.append(title,img,caption,controls);block.addEventListener("keydown",ev=>{if(ev.key==="ArrowLeft")void move(-1);if(ev.key==="ArrowRight")void move(1);});block.addEventListener("close",()=>block.remove(),{once:true});document.body.append(block);block.showModal();void update();
+      let touchStart=null;img.addEventListener("touchstart",ev=>{touchStart=ev.changedTouches[0]?.clientX??null;},{passive:true});img.addEventListener("touchend",ev=>{if(touchStart===null)return;const delta=ev.changedTouches[0].clientX-touchStart;touchStart=null;if(Math.abs(delta)>45)void move(delta<0?1:-1);},{passive:true});block.append(title,img,caption,controls);block.addEventListener("keydown",ev=>{if(ev.key==="ArrowLeft")void move(-1);if(ev.key==="ArrowRight")void move(1);});block.addEventListener("close",()=>{block.remove();if(opener?.isConnected)opener.focus();},{once:true});document.body.append(block);block.showModal();void update();
     }
     const extras=[];
     async function paint(){
-      for(const extra of extras)extra.hidden=category!=="all"||!!search.value.trim();
+      for(const extra of extras)extra.hidden=category!=="all"||yearSelect.value!=="all"||!!search.value.trim();
       filter.hidden=!available.length;filter.replaceChildren(...categories.filter(([id])=>available.length>0&&(id==="all"||available.some(a=>a.category===id))).map(([id,label])=>{const b=button(label,async()=>{category=id;offset=0;await paint();},"gallery-filter");b.setAttribute("aria-pressed",String(id===category));return b;}));
-      grid.replaceChildren();const query=search.value.trim().toLowerCase();const chosen=available.filter(a=>(category==="all"||a.category===category)&&(!query||[a.title,a.description].some(value=>String(value||"").toLowerCase().includes(query)))).sort((a,b)=>String(b.photo_date||"").localeCompare(String(a.photo_date||"")));
+      grid.replaceChildren();const query=search.value.trim().toLowerCase();const chosen=available.filter(a=>(category==="all"||a.category===category)&&(yearSelect.value==="all"||String(a.photo_date||"").startsWith(yearSelect.value))&&(!query||[a.title,a.description].some(value=>String(value||"").toLowerCase().includes(query)))).sort((a,b)=>String(b.photo_date||"").localeCompare(String(a.photo_date||"")));
       resultCount.textContent=chosen.length+" "+(chosen.length===1?"album":"albums");
-      if(!chosen.length){const empty=e("div","","gallery-empty");empty.append(navIcon("Gallery"),e("h2",available.length?"No matching albums":"No published albums"),e("p",available.length?"Try another search or category.":"Approved photographs will appear here once the foundation publishes them."));grid.append(empty);return;}
+      if(!chosen.length){const empty=e("div","","gallery-empty");empty.append(navIcon("Gallery"),e("h2",available.length?"No matching albums":"No photo albums yet"),e("p",available.length?"Try another search or category.":"Approved photographs will appear here once the foundation publishes them."));grid.append(empty);return;}
       const jobs=[];
       for(const album of chosen.slice(offset,offset+pageSize)){
         const pictures=photos.filter(p=>p.album_id===album.id),cover=pictures.find(p=>p.is_cover)||pictures[0];
@@ -2074,6 +2060,7 @@ export function mountPortal(host, api, adapters = {}) {
       // Covers appear progressively, without blocking navigation on slow networks.
       void (async()=>{for(let i=0;i<jobs.length;i+=4){if(i>0&&!grid.contains(jobs[i].image))break;await Promise.allSettled(jobs.slice(i,i+4).map(run=>run()));}})();
     }
+    yearSelect.addEventListener("change",()=>{offset=0;void paint();});
     let searchTimer=0;search.addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{if(content.isConnected){offset=0;void paint();}},250);});
     cleanups.push(()=>clearTimeout(searchTimer));
     await paint();
@@ -2131,18 +2118,19 @@ export function mountPortal(host, api, adapters = {}) {
       else result=section("Unavailable",e("p","You are not authorized for this page."));
     }catch(error){result=section("Unable to load",e("p",error?.message||"The request failed."),button("Try again",render,"primary"),button("Back to overview",()=>user?go(inScope()?workspaceHome:"Account"):go("Home"),"section-link"));}
     if(version===sequence){
+      if(!user)result.classList.add("am-public-page");
       status.hidden=!status.textContent&&!status.children.length;
       if(user&&page==="Account"&&!person.must_change_password){
         for(const node of [...result.children].filter(n=>n.tagName==="FORM"&&["Profile","Change your password","Change your membership login ID"].includes(n.querySelector("h2")?.textContent))){const fold=formDisclosure(node);result.append(fold);}
       }
       if((user&&inScope()&&["Admin","Treasurer","Event staff"].includes(page))||(!user&&page==="Guest")){const panel=tourPanel(currentTour());if(panel)result.insertBefore(panel,result.children[1]||null);}
       if(user&&!person?.must_change_password&&["Home","Giving","Updates","Membership","Tickets","Treasurer","Payment queue"].includes(page)){const refresh=button("Refresh",()=>render(),"section-link refresh-view");refresh.setAttribute("aria-label","Refresh "+labelFor(page));const controls=e("div","","view-utilities");controls.append(refresh,button("Help",()=>openPageHelp(),"section-link"));result.append(controls);}
-      main.replaceChildren(status,result);
+      main.replaceChildren(status,result,...(!user?[publicFooter()]:[]));
       if ((user && (inScope() || person?.must_change_password) || page === "Guest") && typeof mountPageGuide === "function") {
         const disposeGuide = mountPageGuide(result, person?.must_change_password ? "Account" : page, person?.id);
         if (disposeGuide) cleanups.push(disposeGuide);
       }
-      if(!reducedMotion()){
+      if(!reducedMotion()&&!(!user&&page==="Home")){
         result.classList.add("pack-enter");
         for(const node of result.querySelectorAll("button")){
           const label=node.textContent.trim();node.classList.add("amora-interactive");
