@@ -626,10 +626,10 @@ export function mountPortal(host, api, adapters = {}) {
       eventCopy.replaceChildren(e("p","UPCOMING EVENT","amora-home-kicker"),e("h2",event.name),e("p",event.description||"See the event details for more information."),data,button("Event details",()=>eventDetails(event),"amora-home-button amora-home-red"));
     }).catch(()=>eventCopy.replaceChildren(e("p","EVENTS","amora-home-kicker"),e("h2","Find your next gathering"),e("p","Event details are temporarily unavailable."),href("Go to Events","/events","amora-home-button amora-home-red")));
 
-    const news=e("section","","amora-home-container amora-home-news");news.hidden=true;
+    const news=e("section","","amora-home-container amora-home-news amora-home-announcements");news.hidden=true;
     const campaigns=e("section","","amora-home-container amora-home-news");campaigns.hidden=true;
-    void api.rows("announcements",{select:"id,title,message",published:"eq.true",order:"created_at.desc",limit:"4"},false).then(items=>{
-      if(items.length){news.append(e("h2","Updates from AMORA"),...items.map(a=>row(a.title,a.message)));news.hidden=false;}
+    void api.rows("announcements",{select:"id,title,message",published:"eq.true",order:announcementOrder+",id",limit:"4"},false).then(items=>{
+      if(items.length){const entries=e("ul","","public-announcement-list");entries.setAttribute("role","list");entries.setAttribute("aria-label","Updates from AMORA");for(const a of items){const line=e("li");line.append(e("h3",a.title),e("p",a.message));entries.append(line);}news.append(e("h2","Updates from AMORA"),entries);news.hidden=false;}
     }).catch(()=>{});
     void api.rows("campaigns",{select:"id,name,goal_tzs",published:"eq.true",limit:"6"},false).then(items=>{
       if(items.length){campaigns.append(e("h2","Fundraising campaigns"),...items.map(c=>row(c.name,"Goal "+money(c.goal_tzs))));campaigns.hidden=false;}
@@ -831,7 +831,7 @@ export function mountPortal(host, api, adapters = {}) {
     content.insertBefore(guide,pendingPanel);
     const submissions=section("Payment submissions",...list(proofs.filter(p=>p.status!=="verified"),"Your submitted proofs will appear here.",p=>{
       const item=row(p.purpose,proofLabel(p)+" · "+date(p.created_at));if(p.review_reason)item.append(e("p",p.review_reason,"notice"));if(p.status==="clarification")item.append(formDisclosure(form("Reply to treasurer",[field("message","Your reply","textarea",{maxLength:1000})],f=>action("reply_payment_proof",{p_id:p.id,p_message:value(f,"message")},"Reply sent to treasury."),"Send reply"),"Reply"));if(p.member_reply)item.append(e("p","Your reply: "+p.member_reply,"muted"));if(p.status==="uploading")item.append(e("p","Retry the same file using the upload form.","muted"));else item.append(button("View submitted receipt",()=>openPaymentEvidence(p.id,"Your submitted receipt"),"section-link"));return item;
-    }));content.append(submissions);
+    }));styleRecordPanel(submissions);content.append(submissions);
     const breakdown=section("Your giving by purpose");
     const groups=new Map();for(const p of verified){const key=p.event_id?"event:"+p.event_id:p.campaign_id?"campaign:"+p.campaign_id:"general";const label=p.event_id?"Event: "+(events.find(x=>x.id===p.event_id)?.name||p.purpose):p.campaign_id?"Campaign: "+(campaigns.find(x=>x.id===p.campaign_id)?.name||p.purpose):"General giving";const item=groups.get(key)||{label,total:0,count:0};item.total+=Number(p.amount_tzs);item.count++;groups.set(key,item);}
     for(const g of groups.values())breakdown.append(row(g.label,money(g.total)+" · "+g.count+" verified transfer"+(g.count===1?"":"s")));
@@ -934,7 +934,7 @@ export function mountPortal(host, api, adapters = {}) {
         kind:"certificate",title:certificate.title,name:certificate.recipient_name,serial:certificate.id,token:certificate.id,
         date:date(certificate.issued_at),detail:"Authorized by "+certificate.signer,
       },format))):[]))));
-    compactRows(listView);return listView;
+    compactRows(listView);styleRecordPanel(listView);return listView;
   }
   function certificateView(certificates) {
     return box(workspaceHeading("Certificates","Download recognition issued by AMORA."),certificateList(certificates));
@@ -946,23 +946,59 @@ export function mountPortal(host, api, adapters = {}) {
     )));
   }
   async function updatesView(){
-    const [notifications,support]=await Promise.all([own("notifications"),own("support_requests")]);
-    const pollPanel=e("div");if(person.kind==="member"){
-      const [polls,ballots]=await Promise.all([all("polls"),own("ballots")]);
-      pollPanel.append(section("Voting",...list(polls,"No polls.",p=>{
-        const voted=ballots.some(b=>b.poll_id===p.id),closed=Date.parse(p.closes_at)<=Date.now();
-        if(voted||closed)return row(p.question,voted?"Vote recorded":"Closed");
-        return form(p.question,[field("choice","Your choice","text",{options:p.choices.map((choice,i)=>opt(String(i+1),choice))})],f=>action("cast_ballot",{p_poll:p.id,p_choice:Number(value(f,"choice"))},"Vote recorded."),"Vote");
-      })));
+    const [notifications,support,announcements]=await Promise.all([
+      own("notifications"),own("support_requests"),
+      api.rows("announcements",{select:"id,title,message,created_at",published:"eq.true",archived_at:"is.null",
+        order:announcementOrder+",id.asc",limit:"30"}).catch(()=>null)
+    ]);
+    const newest=(a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0);
+    const today=Date.now();
+    const time=value=>{
+      if(!Number.isFinite(Date.parse(value)))return null;
+      const stamp=e("time",date(value));stamp.dateTime=value;return stamp;
+    };
+    function line(title,description,stamp,state,control){
+      const item=e("li","","member-update-row"),copy=e("div","","member-update-copy"),meta=e("div","","member-update-meta");
+      copy.append(e("h3",title));if(description)copy.append(e("p",description));
+      if(state)meta.append(e("span",state,"member-update-state"));if(stamp)meta.append(stamp);
+      item.append(copy);if(meta.children.length)item.append(meta);if(control)item.append(control);return item;
     }
-    const notices=section("Notifications",...list(notifications,"No notifications yet.",n=>row(n.title,n.message)));
-    notices.prepend(statusArt(notifications.length?"notification-bell":"empty-notifications"));
-    return box(workspaceHeading("Updates","Messages from the foundation."),notices,pollPanel,
-      section("Support requests",...list(support,"No support requests.",s=>row(s.subject,s.response||"Awaiting response"))),
-      form("Contact support",[field("subject","Subject","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{
-        await api.insert("support_requests",{person_id:person.id,subject:value(f,"subject"),message:value(f,"message")});
-        report("Support request submitted.");await render();
-      },"Send request"));
+    function group(title,items,empty,extra){
+      const panel=e("section","","member-update-group");panel.append(e("h2",title));
+      if(items.length){const records=e("ol","","member-update-list");records.setAttribute("role","list");records.setAttribute("aria-label",title);records.append(...items);panel.append(records);}
+      else panel.append(e("p",empty,"member-updates-empty"));
+      if(extra)panel.append(extra);return panel;
+    }
+    const publicNotices=group("Announcements",(announcements||[]).map(n=>{
+      const length=n.message.length;
+      return line(n.title,length>220?n.message.slice(0,220).trimEnd()+"…":n.message,time(n.created_at),null,
+        length>220?button("Read announcement",()=>showAnnouncement(n),"section-link"):null);
+    }),announcements===null?"Announcements couldn’t be loaded. Use Refresh to try again.":"No announcements yet.");
+    const notices=group("Notifications",notifications.slice().sort(newest).map(n=>line(n.title,n.message,time(n.created_at))),
+      "No notifications yet. Account and payment updates will appear here.");
+    let voting;
+    if(person.kind==="member"){
+      const [polls,ballots]=await Promise.all([all("polls"),own("ballots")]);
+      const completed=new Set(ballots.map(b=>b.poll_id));
+      const state=p=>completed.has(p.id)?"Vote recorded":Date.parse(p.closes_at)<=today?"Closed":"Open";
+      const ordered=polls.slice().sort((a,b)=>Number(state(a)!=="Open")-Number(state(b)!=="Open")||
+        (state(a)==="Open"?(Date.parse(a.closes_at)||Infinity)-(Date.parse(b.closes_at)||Infinity):
+          (Date.parse(b.closes_at)||0)-(Date.parse(a.closes_at)||0))||newest(a,b));
+      voting=group("Voting",ordered.map(p=>{
+        const current=state(p);
+        const vote=current==="Open"?formDisclosure(form(p.question,[field("choice","Your choice","text",{options:p.choices.map((choice,i)=>opt(String(i+1),choice))})],
+          f=>action("cast_ballot",{p_poll:p.id,p_choice:Number(value(f,"choice"))},"Vote recorded."),"Vote"),"Open ballot"):null;
+        return line(p.question,"",time(p.closes_at),current,vote);
+      }),"No polls right now.");
+    }
+    const contact=formDisclosure(form("Contact support",[field("subject","Subject","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{
+      await api.insert("support_requests",{person_id:person.id,subject:value(f,"subject"),message:value(f,"message")});
+      report("Support request submitted.");await render();
+    },"Send request"),"Contact support");
+    const requests=group("Support requests",support.slice().sort(newest).map(s=>line(s.subject,s.response||s.message||"",time(s.created_at),s.response?"Reply received":"Awaiting response")),
+      "No support requests. You can send one below.",contact);
+    const stream=e("div","","member-update-stream");stream.append(publicNotices,notices,...(voting?[voting]:[]),requests);
+    return box(workspaceHeading("Updates","Read announcements and your notifications, vote on open polls, or contact AMORA support."),stream);
   }
   function showCredentials(issued){
     if(!issued?.id||!issued?.password)throw Error("The account service returned no credentials.");
@@ -1056,6 +1092,96 @@ export function mountPortal(host, api, adapters = {}) {
     await paint();return content;
   }
 
+  // Row actions and divider-led lists follow Primer DataTable and GOV.UK Task list.
+  const announcementOrder="display_order.desc.nullslast,created_at.desc";
+  function showAnnouncement(record){
+    const opener=document.activeElement,dialog=e("dialog","","guide-dialog dashboard-read-dialog");
+    dialog.setAttribute("aria-label",record.title);
+    const close=e("button","Close","quiet-button");close.type="button";close.addEventListener("click",()=>dialog.close());
+    dialog.append(e("h2",record.title),e("p",date(record.created_at),"muted"),e("p",record.message,"dashboard-message"),close);
+    dialog.addEventListener("close",()=>{dialog.remove();if(opener?.isConnected)opener.focus();},{once:true});
+    document.body.append(dialog);dialog.showModal();
+  }
+  let announcementFilter="current";
+  function manageAnnouncements(records){
+    const panel=section("Announcements");
+    panel.classList.add("announcement-admin");
+    const live=records.filter(a=>!a.archived_at&&a.published);
+    const drafts=records.filter(a=>!a.archived_at&&!a.published);
+    const archived=records.filter(a=>a.archived_at).sort((a,b)=>String(b.archived_at).localeCompare(String(a.archived_at)));
+    const toolbar=e("div","","dashboard-table-toolbar");
+    toolbar.append(e("p","The published order is the order members see. Removed posts can be restored as drafts.","muted"));
+    const fields=e("div","","dashboard-filter-fields"),label=e("label","Show");
+    const select=e("select");select.setAttribute("aria-label","Announcement status");
+    for(const [value,name] of [["current","Active"],["published","Published"],["draft","Drafts"],["removed","Removed"]]){const option=e("option",name);option.value=value;select.append(option);}
+    select.value=announcementFilter;label.append(select);
+    const searchLabel=e("label","Find an announcement"),search=e("input");search.type="search";search.placeholder="Search title or message";searchLabel.append(search);fields.append(searchLabel,label);toolbar.append(fields);
+    const feedback=e("p","","dashboard-result-count");feedback.setAttribute("role","status");
+    const headings=e("div","","dashboard-table-head");headings.setAttribute("aria-hidden","true");headings.append(e("span","Announcement"),e("span","Status"),e("span","Actions"));
+    const listing=e("ul","","dashboard-record-list");listing.setAttribute("aria-label","Announcements");listing.setAttribute("role","list");
+    const none=e("p","","dashboard-empty");
+    async function change(id,name,args,message){
+      if(await api.rpc(name,args)!==true){report("Nothing changed. Refresh the list and try again.");await render();return;}
+      await render();report(message);
+      const target=[...main.querySelectorAll(".dashboard-record-list li")].find(li=>li.dataset.record===id);
+      (target?.querySelector(".dashboard-row-menu summary")||main.querySelector(".announcement-admin select"))?.focus();
+    }
+    function paint(){
+      const type=select.value,term=search.value.trim().toLocaleLowerCase();
+      const source=type==="removed"?archived:type==="draft"?drafts:type==="published"?live:[...live,...drafts];
+      const visible=source.filter(a=>!term||(a.title+" "+a.message).toLocaleLowerCase().includes(term));
+      feedback.textContent=visible.length+" of "+source.length+" shown";
+      none.textContent=term?"No announcements match your search.":type==="removed"?"No removed announcements.":type==="draft"?"No drafts.":type==="published"?"No published announcements.":"No active announcements yet.";
+      none.hidden=visible.length>0;headings.hidden=!visible.length;listing.hidden=!visible.length;listing.replaceChildren();
+      for(const record of visible){
+        const position=live.findIndex(a=>a.id===record.id),removed=!!record.archived_at;
+        const item=e("li","","dashboard-record");item.dataset.record=record.id;
+        const body=e("div","","dashboard-record-copy");
+        const name=button(record.title,()=>showAnnouncement(record),"dashboard-record-title");name.title="Read "+record.title;
+        const meta=position>=0?"Position "+(position+1)+" · "+date(record.created_at):date(removed?record.archived_at:record.created_at);
+        body.append(name,e("p",meta,"dashboard-record-meta"));
+        const state=e("span",removed?"Removed":record.published?"Published":"Draft","dashboard-state");state.dataset.state=removed?"removed":record.published?"published":"draft";
+        const actions=e("div","","dashboard-row-actions");
+        if(removed)actions.append(button("Restore draft",()=>change(record.id,"set_announcement_archived",{p_id:record.id,p_archived:false},"Restored as a draft."),"quiet-button"));
+        else {
+          if(record.published){
+            for(const [label,direction,available] of [["Move up","up",position>0],["Move down","down",position>=0&&position<live.length-1]]){
+              const move=button(label,()=>change(record.id,"move_announcement",{p_id:record.id,p_direction:direction},"Published order updated."),"quiet-button");if(!available){move.disabled=true;move.title=direction==="up"?"Already first":"Already last";}actions.append(move);
+            }
+          }
+          actions.append(button(record.published?"Unpublish":"Publish",async()=>{
+            await api.patch("announcements",record.id,{published:!record.published});await render();report(record.published?"Announcement unpublished.":"Announcement published.");
+          },"quiet-button"),button("Remove",async()=>{
+            if(window.confirm("Remove this announcement from member and public views? You can restore it as a draft."))await change(record.id,"set_announcement_archived",{p_id:record.id,p_archived:true},"Announcement removed.");
+          },"quiet-button danger-action"));
+        }
+        const menu=disclosure("Actions",actions,"dashboard-row-menu");
+        menu.firstElementChild.setAttribute("aria-label","Actions for "+record.title);
+        item.append(body,state,menu);listing.append(item);
+      }
+    }
+    select.addEventListener("change",()=>{announcementFilter=select.value;paint();});search.addEventListener("input",paint);
+    panel.append(toolbar,feedback,headings,listing,none);paint();return panel;
+  }
+  function styleRecordPanel(panel){
+    panel.classList.add("dashboard-record-panel");
+    const records=[...panel.children].filter(node=>node.classList.contains("live-line"));
+    if(!records.length)return;
+    const list=e("div","","dashboard-record-group");list.setAttribute("role","list");
+    for(const node of records){node.setAttribute("role","listitem");list.append(node);}
+    const title=panel.querySelector("h2")?.textContent||"Records";
+    list.setAttribute("aria-label",title);panel.append(list);
+    if(records.length<=3)return;
+    const search=e("input");search.type="search";search.placeholder="Find in "+title.toLowerCase();
+    const label=e("label","Search "+title.toLowerCase(),"dashboard-list-search");label.append(search);
+    const count=e("p",records.length+" shown","dashboard-result-count");count.setAttribute("role","status");
+    search.addEventListener("input",()=>{
+      const query=search.value.trim().toLocaleLowerCase();let shown=0;
+      for(const row of records){row.hidden=!row.textContent.toLocaleLowerCase().includes(query);if(!row.hidden)shown++;}
+      count.textContent=shown?shown+" of "+records.length+" shown":"No matching records.";
+    });
+    panel.insertBefore(label,list);panel.insertBefore(count,list);
+  }
   async function adminView(){
     if(!admin())throw Error("Membership administrator privileges required.");
     const area=page;
@@ -1063,7 +1189,7 @@ export function mountPortal(host, api, adapters = {}) {
     const [people,apps,events,campaigns,announcements,suggestions,expenses,support,polls,certificates,gifts,tasks]=await Promise.all([
       load(["People","Events","Communications","Recognition"],"people",{select:area==="Events"?"id,auth_id,login_id,full_name,kind,status":"id,login_id,full_name,kind,status"}),
       load(["Admin","People"],"membership_applications",area==="Admin"?{select:"id,status",status:"eq.pending"}:{}),load(["Events"],"events"),
-      load(["Admin giving"],"campaigns"),load(["Communications"],"announcements"),
+      load(["Admin giving"],"campaigns"),load(["Communications"],"announcements",{order:announcementOrder}),
       load(["Events"],"event_suggestions"),load(["Admin","Admin giving"],"expenses",area==="Admin"?{select:"id,status",status:"eq.pending"}:{}),
       load(["Admin","Communications"],"support_requests",area==="Admin"?{select:"id,closed_at",closed_at:"is.null"}:{}),load(["Communications"],"polls"),
       load(["Recognition"],"issued_certificates"),load(["Recognition"],"member_gifts"),load(["Communications"],"assigned_tasks")
@@ -1169,7 +1295,7 @@ export function mountPortal(host, api, adapters = {}) {
     }
     content.append(section("Plan and manage events"));
     content.append(form("Create fundraising campaign",[field("name","Campaign name","text",{maxLength:120}),field("amount","Goal in TZS","number",{min:"1",max:"1000000000",step:"1"})],async f=>{await api.insert("campaigns",{name:value(f,"name"),goal_tzs:amount(f),published:false});report("Campaign draft created.");await render();},"Create campaign"),section("Campaigns",...list(campaigns,"No campaigns.",c=>row(c.name,money(c.goal_tzs),confirmAction(c.published?"Unpublish campaign":"Publish campaign",async()=>{await api.patch("campaigns",c.id,{published:!c.published});report("Campaign updated.");await render();})))));
-    content.append(form("Publish announcement",[field("title","Title","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{await api.insert("announcements",{title:value(f,"title"),message:value(f,"message"),published:true});report("Announcement published.");await render();},"Publish"),section("Announcements",...list(announcements,"No announcements.",a=>row(a.title,a.message,confirmAction(a.published?"Unpublish":"Publish",async()=>{await api.patch("announcements",a.id,{published:!a.published});report("Announcement updated.");await render();})))));
+    if(area==="Communications")content.append(form("Publish announcement",[field("title","Title","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{await api.insert("announcements",{title:value(f,"title"),message:value(f,"message"),published:true});await render();report("Announcement published.");},"Publish"),manageAnnouncements(announcements));
     content.append(section("Event suggestions",...list(suggestions,"No suggestions.",s=>row(s.title,s.description))));
     const staffOptions=people.filter(p=>p.status==="active"&&roleMap.get(p.id)?.includes("staff"));
     if(staffOptions.length&&events.length)content.append(form("Assign event staff",[field("person","Staff member","text",{options:staffOptions.map(p=>opt(p.id,p.full_name))}),field("event","Event","text",{options:events.map(ev=>opt(ev.id,ev.name))}),field("assign","Assign","text",{options:yesNo})],f=>action("assign_event_staff",{p_event:value(f,"event"),p_person:value(f,"person"),p_assign:value(f,"assign")==="true"},"Event staff assignment updated."),"Apply assignment"));
@@ -1198,6 +1324,8 @@ export function mountPortal(host, api, adapters = {}) {
     };
     const layout=layouts[area];if(!layout)throw Error("Unknown administrative section");
     const result=arrangeSections(content,...layout);
+    result.classList.add("dashboard-workspace");
+    for(const panel of [...result.children].slice(1))if(!panel.classList.contains("announcement-admin"))styleRecordPanel(panel);
     if(area==="Events"){
       const planner=result.children[1];
       if(events.length){
@@ -1367,7 +1495,7 @@ export function mountPortal(host, api, adapters = {}) {
     const partyByProof=new Map(parties.map(p=>[p.proof_id,p]));
     const awaitingMember=waiting.filter(p=>p.status==="clarification").length;
     const awaitingReview=waiting.length-awaitingMember+payments.filter(p=>p.status==="pending").length;
-    const proofQueue=section("New payment proofs");
+    const proofQueue=section("New payment proofs");proofQueue.classList.add("dashboard-payment-list");
     const normalizeReference=ref=>String(ref||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
     const matches=new Map();
     if(page==="Payment queue"){
@@ -1482,7 +1610,7 @@ export function mountPortal(host, api, adapters = {}) {
       if(p.status==="clarification"||p.review_started_at)item.append(formDisclosure(reply("clarification","Ask for clarification"),"Clarification"));
       proofQueue.append(item);
     }
-    const readyToSend=section("Tickets ready to send");
+    const readyToSend=section("Tickets ready to send");readyToSend.classList.add("dashboard-payment-list");
     if(page==="Payment queue")for(const group of readyParties){
       const card=e("article","","proof-review-card");
       card.append(e("h3",personName(group.sponsor_id)+" · "+group.event_name),e("p",group.seats+" ticket(s) · Verified: "+money(group.expected_total),"notice"),
@@ -1516,6 +1644,7 @@ export function mountPortal(host, api, adapters = {}) {
     const expenseList=section("Expenses",row("Approved expense total",money(sum(approvedExpenses))),row("Awaiting approval",money(sum(pendingExpenses))),e("p","Only approved expenses count toward spending.","muted"),expenseForm,...list(expenses,"No expenses recorded.",x=>row(x.title,money(x.amount_tzs)+" · "+x.status)));
     const selected={"Payment queue":review,"Ledger":balance,"Finance history":history,"Expenses":expenseList}[page];
     if(!selected)throw Error("Unknown treasury section");if(page==="Payment queue"){selected.prepend(e("p","Review private evidence and independently confirm the actual transfer before verifying. Never approve from a screenshot alone.","notice"));return box(workspaceHeading("Payment review","Confirm actual transfers before approving."),proofQueue,readyToSend,selected);}else compactRows(selected);
+    styleRecordPanel(selected);
     return box(workspaceHeading(labelFor(page),"Authorized treasury workspace."),selected);
   }
   function scanLabel(result) {
@@ -1933,10 +2062,6 @@ export function mountPortal(host, api, adapters = {}) {
       status.hidden=!status.textContent&&!status.children.length;
       if(user&&page==="Account"&&!person.must_change_password){
         for(const node of [...result.children].filter(n=>n.tagName==="FORM"&&["Profile","Change your password","Change your membership login ID"].includes(n.querySelector("h2")?.textContent))){const fold=formDisclosure(node);result.append(fold);}
-      }
-      if(user&&page==="Updates"){
-        for(const node of [...result.querySelectorAll("form")]){const parent=node.parentNode,next=node.nextSibling;const fold=formDisclosure(node);parent.insertBefore(fold,next);}
-        compactRows(result);
       }
       if((user&&inScope()&&["Admin","Treasurer","Event staff"].includes(page))||(!user&&page==="Guest")){const panel=tourPanel(currentTour());if(panel)result.insertBefore(panel,result.children[1]||null);}
       if(user&&!person?.must_change_password&&["Home","Giving","Updates","Membership","Tickets","Treasurer","Payment queue"].includes(page)){const refresh=button("Refresh",()=>render(),"section-link refresh-view");refresh.setAttribute("aria-label","Refresh "+labelFor(page));const controls=e("div","","view-utilities");controls.append(refresh,button("Help",()=>openPageHelp(),"section-link"));result.append(controls);}

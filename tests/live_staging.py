@@ -297,6 +297,64 @@ def check_guest_evidence_cleanup():
     assert storage_status(abandoned) in (400,404)
 
  
+def check_announcement_controls(browser, administrator, member):
+    records=[("Update A","2026-12-01",True),("Update B","2026-12-02",True),("Update C","2026-12-03",True),("Draft D","2026-12-04",False)]
+    ids={}
+    for title,stamp,is_published in records:
+        uid=str(uuid.uuid4());ids[title]=uid
+        run_sql(f"insert into public.announcements(id,title,message,published,created_at) values('{uid}','{title}','Synthetic announcement {title}',{'true' if is_published else 'false'},'{stamp}');")
+    administrator.goto(ORIGIN+"/admin#Communications")
+    administrator.reload()
+    panel=administrator.locator(".announcement-admin")
+    filter_by=administrator.get_by_label("Announcement status")
+    names=panel.locator(".dashboard-record-title")
+    expect(names).to_have_text(["Update C","Update B","Update A","Draft D"])
+    for width in (320,390,1440):
+        administrator.set_viewport_size({"width":width,"height":850})
+        administrator.get_by_label("Find an announcement").fill("Update B")
+        expect(names).to_have_text(["Update B"])
+        administrator.get_by_label("Find an announcement").fill("")
+        assert administrator.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+    def choose(title,command):
+        item=panel.get_by_role("listitem").filter(has=administrator.get_by_role("button",name=title,exact=True))
+        item.locator("summary").click()
+        item.get_by_role("button",name=command,exact=True).click()
+    panel.get_by_role("button",name="Update B",exact=True).click()
+    dialog=administrator.get_by_role("dialog",name="Update B")
+    expect(dialog).to_contain_text("Synthetic announcement Update B")
+    dialog.get_by_role("button",name="Close",exact=True).click()
+    choose("Update A","Move up")
+    expect(names).to_have_text(["Update C","Update A","Update B","Draft D"])
+    member.reload()
+    updates=member.get_by_role("list",name="Announcements",exact=True).get_by_role("heading")
+    expect(updates).to_have_text(["Update C","Update A","Update B"])
+    expect(member.get_by_role("button",name="Move up",exact=True)).to_have_count(0)
+    choose("Update A","Move down")
+    expect(names).to_have_text(["Update C","Update B","Update A","Draft D"])
+    choose("Update C","Remove")
+    expect(names).to_have_text(["Update B","Update A","Draft D"])
+    member.reload()
+    expect(updates).to_have_text(["Update B","Update A"])
+    guest_page=browser.new_page()
+    guest_page.goto(ORIGIN+"/")
+    expect(guest_page.locator(".amora-home-announcements")).to_contain_text("Update A")
+    expect(guest_page.locator(".amora-home-announcements")).not_to_contain_text("Update C")
+    filter_by.select_option("removed")
+    expect(names).to_have_text(["Update C"])
+    choose("Update C","Restore draft")
+    expect(names).to_have_count(0)
+    filter_by.select_option("draft")
+    expect(names).to_have_text(["Draft D","Update C"])
+    choose("Update C","Publish")
+    expect(names).to_have_text(["Draft D"])
+    member.reload()
+    expect(updates).to_have_text(["Update B","Update A","Update C"])
+    guest_page.reload()
+    expect(guest_page.locator(".amora-home-announcements")).to_contain_text("Update C")
+    guest_page.close()
+    print("Verified the admin announcement list, adjacent reorder, archive and restore, and public/member ordering.")
+
+
 def run():
     owner = create_identity("AMR-OWNERTEST", "Fixture Owner", ["owner"])
     assert owner
@@ -710,6 +768,7 @@ def run():
                 }), "Administrator replies while intake is closed")
                 payer.reload()
                 expect(payer.get_by_text("Synthetic administrator reply.",exact=True)).to_be_visible()
+                check_announcement_controls(browser, administrator, payer)
                 payer.get_by_role("button",name="Sign out",exact=True).click()
                 expect(payer.get_by_role("button",name="Sign in",exact=True)).to_be_visible()
                 assert browser_request(payer, "/api/auth/v1/user").status == 401
