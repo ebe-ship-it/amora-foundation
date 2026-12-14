@@ -23,7 +23,7 @@ test("own proof never exposes approval, denial or ticket send",async()=>{
  const x=await exercise(source,"/treasurer",{mockTreasury:true});await x.go("Payment queue");const panel=await select(x,"To review");assert(panel.textContent.includes("You can’t approve your own payment."));assert(!panel.querySelector(".am-mpesa-check"));assert.equal(x.writes.length,0);
 });
 test("finance reports open with preview before PDF",async()=>{
- const x=await exercise(source,"/treasurer");await x.go("Finance reports");assert(x.main().querySelector(".am-report-preview"));assert(x.main().querySelectorAll("button").find(b=>b.textContent==="Download PDF").disabled);
+ const x=await exercise(source,"/treasurer");await x.go("Finance reports");assert(x.main().querySelector(".am-report-preview"));const download=x.main().querySelectorAll("button").find(b=>b.textContent==="Download PDF");assert(download.disabled);const form=x.main().querySelector("form");await form.fire("submit");assert(!download.disabled);assert(x.main().querySelector(".am-report-preview").textContent.includes("Verified total"));await form.fire("input");assert(download.disabled);
 });
 test("approval gate rejects incomplete and invalid input",()=>{
  const base={checked:true,time:"14:32",date:"2026-12-14",amount:"50000",reference:"TEST-1"};
