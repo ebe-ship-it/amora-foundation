@@ -1747,6 +1747,7 @@ export function mountPortal(host, api, adapters = {}) {
     const scanner=form("Verify event ticket",[field("event","Event","text",{options:assigned.map(ev=>opt(ev.id,ev.name))}),field("token","QR ticket identifier","text",{maxLength:36})],async f=>{stop();resumeAfterAdmission=false;await verify(value(f,"event"),value(f,"token"));},"Verify ticket");
     scanner.classList.add("am-staff-form");const eventSelect=scanner.elements.namedItem("event"),tokenInput=scanner.elements.namedItem("token");
     const eventLabel=eventSelect.parentElement,tokenLabel=tokenInput.parentElement,submit=scanner.querySelector('button[type="submit"]'),feedback=scanner.querySelector(".form-feedback");
+    eventSelect.setAttribute("aria-label","Event");
     if(assigned.length===1)eventLabel.hidden=true;
     const manual=disclosure("Enter a code by hand",box(tokenLabel,feedback,submit),"am-staff-manual");
     scanner.append(manual);
