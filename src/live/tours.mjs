@@ -62,9 +62,9 @@ const guides = {
     ['input[type=file]', "Review before publishing", "Images upload as drafts. Preview each one, then explicitly approve photos you have consent to publish."],
   ],
   "Event staff": [
-    ['select[name=event]', "Choose the event", "Check the event name before verifying a ticket."],
+    [".am-staff-event-title", "Choose the event", "Check the displayed event. If you have multiple assignments, select the correct event before scanning."],
     [".scanner-frame", "Capture the QR", "Start the camera or choose a saved QR image. Keep the code inside the frame."],
-    ['input[name=token]', "Verify identity", "Check the ticket and match the displayed attendee name. Confirm admission only after a valid result."],
+    [".am-staff-manual", "Verify identity", "Scan a QR or open manual entry. Check the attendee’s name, then press Admit only for a valid ticket."],
   ],
   Guest: [
     [".guest-hero", "You are welcome here", "You do not need an account to ask the AMORA team for help."],
@@ -78,7 +78,7 @@ const guides = {
   "Payment queue": [
     ["h1", "Review a payment", "Compare the receipt with the actual incoming transfer before approving."],
     ['.treasury-receipt-row', "Read the receipt row", "See who submitted it, what it is for, and whether you can review it."],
-    ['.treasury-review-fold > summary', "Open payment review", "Match the receipt to the M-Pesa transfer. Approve it or deny it with a reason. You cannot review your own payment."],
+    [".am-treasury-list", "Open payment review", "Select a receipt and match it to the real M-Pesa transfer. Approve it or deny it with a reason. You cannot review your own payment."],
   ],
 };
 
