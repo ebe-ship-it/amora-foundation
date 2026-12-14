@@ -1515,189 +1515,118 @@ export function mountPortal(host, api, adapters = {}) {
     }
   }
 
+  let treasuryTab="review";
   async function treasurerView(){
     if(!can("treasurer"))throw Error("Treasurer privileges required.");
-    const load=(areas,table,query={})=>areas.includes(page)?all(table,query):Promise.resolve([]);
-    const [proofs,payments,ledger,expenses,people,parties]=await Promise.all([load(["Treasurer","Payment queue"],"payment_proofs",{select:proofColumns}),load(["Treasurer","Payment queue","Finance history","Ledger"],"payments"),load(["Treasurer","Ledger"],"ledger"),load(["Treasurer","Expenses"],"expenses"),load(["Payment queue","Finance history","Ledger"],"people",{select:"id,full_name,kind,status"}),["Treasurer","Payment queue"].includes(page)?api.rpc("treasurer_event_parties"):Promise.resolve([])]);
-    const namesById=new Map(people.map(p=>[p.id,p.full_name]));
-    const personName=id=>namesById.get(id)||"Former or unavailable member";
-    const pendingTransfers=payments.filter(p=>p.status==="pending");
-    const review=section("Earlier submissions",...list(pendingTransfers,"No earlier submissions.",p=>row(personName(p.person_id),money(p.amount_tzs)+" · "+p.reference+" · "+p.purpose,button("View payment proof",()=>openPaymentEvidence(p.id,"Payment proof",personName(p.person_id)+" · "+money(p.amount_tzs)+" · "+p.reference)),button("Verify transfer",async()=>{if(window.confirm("Have you independently confirmed the actual transfer in the treasurer account?"))await action("verify_payment",{p_id:p.id},"Payment verified.");},"primary"),button("Reject",()=>{const reason=window.prompt("Rejection reason");if(reason?.trim())return action("reject_payment",{p_id:p.id,p_reason:reason.trim()},"Payment rejected.");}))));
-    const waiting=proofs.filter(p=>["submitted","clarification"].includes(p.status));
-    const readyParties=parties.filter(p=>p.stage==="ready");
-    const partyByProof=new Map(parties.map(p=>[p.proof_id,p]));
-    const awaitingMember=waiting.filter(p=>p.status==="clarification").length;
-    const awaitingReview=waiting.length-awaitingMember+payments.filter(p=>p.status==="pending").length;
-    const proofQueue=section("Receipts");proofQueue.classList.add("dashboard-payment-list");
+    const area=page,version=sequence,owner=person.id;
+    const load=(areas,table,query={})=>areas.includes(area)?all(table,query):Promise.resolve([]);
+    const loadTreasury=()=>Promise.all([load(["Treasurer","Payment queue"],"payment_proofs",{select:proofColumns}),load(["Treasurer","Payment queue","Finance history","Ledger"],"payments"),load(["Treasurer","Ledger"],"ledger"),load(["Treasurer","Expenses"],"expenses"),load(["Payment queue","Finance history","Ledger"],"people",{select:"id,full_name,kind,status"}),["Treasurer","Payment queue"].includes(area)?api.rpc("treasurer_event_parties"):Promise.resolve([])]);
+    let [proofs,payments,ledger,expenses,people,parties]=await loadTreasury();
+    const current=()=>sequence===version&&person?.id===owner&&can("treasurer");
+    const personName=id=>people.find(p=>p.id===id)?.full_name||(id===owner?person.full_name:area==="Treasurer"?"Payer not loaded":"Former or unavailable member");
+    const pending=()=>payments.filter(p=>p.status==="pending");
+    const submitted=()=>proofs.filter(p=>p.status==="submitted");
+    const clarification=()=>proofs.filter(p=>p.status==="clarification");
+    const ready=()=>parties.filter(p=>p.stage==="ready");
+    const partyFor=p=>parties.find(x=>x.proof_id===p.id);
     const normalizeReference=ref=>String(ref||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
-    const matches=new Map();
-    if(page==="Payment queue"){
-      for(const transfer of [...payments,...waiting]){
-        const reference=normalizeReference(transfer.reference||transfer.suggested_reference);
-        if(!reference)continue;
-        if(!matches.has(reference))matches.set(reference,[]);
-        matches.get(reference).push(transfer);
-      }
-    }
-    const duplicateMatches=p=>(matches.get(normalizeReference(p.reference||p.suggested_reference))||[]).filter(other=>other.id!==p.id);
-    const entries=[];
-    function filtersFor(records,queue){
-      const controls=e("form","","live-form");
-      controls.addEventListener("submit",event=>event.preventDefault());
-      controls.style.setProperty("grid-template-columns","repeat(auto-fit,minmax(min(100%,190px),1fr))");
-      const search=e("input");search.type="search";
-      const status=e("select"),event=e("select"),day=e("input");day.type="date";
-      const addOption=(select,id,title)=>{const option=e("option",title);option.value=id;select.append(option);};
-      addOption(status,"","All statuses");
-      for(const state of (queue?["Possible duplicate","Missing reference","Submitted","Under review","More information needed","Pending"]:["Verified","Pending","Rejected","Reversed"])){
-        addOption(status,state,state);
-      }
-      addOption(event,"","All events and purposes");
-      const events=new Map(records.filter(({record})=>record.event_id).map(({record})=>[record.event_id,record.purpose]));
-      for(const [id,title] of events)addOption(event,id,title);
-      const count=e("p","","muted");count.setAttribute("role","status");
-      const eatDate=timestamp=>new Date(Date.parse(timestamp)+10800000).toISOString().slice(0,10);
-      function update(){
-        let visible=0;
-        const query=search.value.trim().toLowerCase();
-        for(const {record,node,duplicate} of records){
-          const ref=record.reference||record.suggested_reference;
-          const state=record.reference?record.status[0].toUpperCase()+record.status.slice(1):proofLabel(record);
-          const match=status.value==="Missing reference"?!ref:status.value==="Possible duplicate"?duplicate:!status.value||state===status.value;
-          const text=[personName(record.person_id),record.purpose,ref].join(" ").toLowerCase();
-          const timestamp=queue?record.created_at:record.paid_at;
-          node.hidden=!match||(event.value&&event.value!==record.event_id)||
-            (day.value&&day.value!==eatDate(timestamp))||!text.includes(query);
-          if(node.hidden)node.style.setProperty("display","none","important");
-          else {node.style.setProperty("display","");visible++;}
-        }
-        count.textContent=visible?visible+" of "+records.length+" shown":"No matches. Try clearing the filters.";
-      }
-      for(const [title,control] of [["Search name, purpose or reference",search],["Status",status],["Event",event],[queue?"Submitted on (EAT)":"Paid on (EAT)",day]]){
-        if(control===event&&!events.size)continue;
-        control.setAttribute("aria-label",title);
-        const label=e("label",title);label.append(control);controls.append(label);
-        control.addEventListener("input",update);
-      }
-      controls.append(button("Clear filters",()=>{
-        for(const field of [search,status,event,day])field.value="";
-        update();
-      },"section-link"),count);
-      update();
-      return controls;
-    }
-    function showMatches(item,record,details=item){
-      const duplicates=duplicateMatches(record);
-      entries.push({record,node:item,duplicate:duplicates.length>0});
-      if(!details)return;
-      if(!record.reference&&!record.suggested_reference)details.append(e("p","Check the original receipt for the M-Pesa reference.","muted"));
-      if(!duplicates.length)return;
-      const related=e("div");
-      for(const match of duplicates){
-        const details=[personName(match.person_id),match.purpose,match.status,match.reference||match.suggested_reference,date(match.paid_at||match.created_at)];
-        related.append(e("p",details.join(" · ")));
-      }
-      details.append(disclosure("Possible duplicate · "+duplicates.length+" matching references",related));
-    }
-    if(page==="Payment queue"){
-      const pending=payments.filter(p=>p.status==="pending");
-      review.querySelectorAll(".live-line").forEach((node,index)=>showMatches(node,pending[index]));
-    }
-    if(page==="Payment queue")for(const p of waiting){
-      const mine=p.person_id===person.id,party=partyByProof.get(p.id);
-      const item=e("article","","proof-review-card treasury-receipt-row");
-      const identity=e("div","","treasury-receipt-identity");
-      identity.append(e("h3",personName(p.person_id)),e("p",p.purpose,"treasury-receipt-purpose"));
-      const submitted=e("time",date(p.created_at));submitted.dateTime=p.created_at;identity.append(submitted);
-      const summary=e("div","","treasury-receipt-summary");
-      const state=e("span",mine?"Needs another treasurer":p.status==="clarification"?"Needs member reply":"Ready to review","dashboard-state");
-      summary.append(state);
-      if(party)summary.append(e("strong",money(party.expected_total)),e("small","Expected for "+party.seats+(Number(party.seats)===1?" ticket":" tickets")));
-      if(!party&&p.suggested_amount_tzs)summary.append(e("strong",money(p.suggested_amount_tzs)),e("small","Amount on receipt, not verified"));
-      const buttons=e("div","","treasury-receipt-actions");
-      buttons.append(button("View receipt",()=>openPaymentEvidence(p.id,"Payment receipt",p.purpose),"quiet-button"));
-      item.append(identity,summary,buttons);
-      if(mine){
-        showMatches(item,p,null);
-        buttons.append(e("p","You can’t approve your own payment.","treasury-own-note"));
-        proofQueue.append(item);continue;
-      }
-      const controls=e("div","","treasury-review-controls");
-      controls.append(e("p","Match the receipt to the payment received in M-Pesa before you approve.","muted"));
-      showMatches(item,p,controls);
-      if(p.review_reason)controls.append(e("p","Previous message: "+p.review_reason,"muted"));
-      if(p.member_reply)controls.append(e("p","Member reply: "+p.member_reply,"muted"));
-      if(party?.guest_names?.length)controls.append(e("p","Guests: "+party.guest_names.join(", "),"treasury-receipt-purpose"));
-      const verification=form("Payment decision",[
-        field("amount","Amount received (TZS)","number",{min:"1",max:"1000000000",step:"1"}),
-        field("reference","M-Pesa reference","text",{value:p.suggested_reference||"",maxLength:100}),
-        field("paid_date","Transfer date (EAT)","date",{value:p.suggested_date||""}),
-        field("paid_time","Transfer time (EAT)","time"),
-      ],async f=>{
-        const paid=new Date(value(f,"paid_date")+"T"+value(f,"paid_time")+"+03:00"),received=amount(f);
-        if(Number.isNaN(paid.getTime()))throw Error("Use the time from the actual M-Pesa transfer.");
-        if(party&&received!==Number(party.expected_total))throw Error("The amount must match the event booking total. Do not credit it to a different event.");
-        if(!window.confirm("Approve "+money(received)+" for "+p.purpose+"? Confirm you matched this transfer in the recipient’s M-Pesa records."))return;
-        await action("review_payment_proof",{p_id:p.id,p_amount:received,p_reference:value(f,"reference"),p_paid_at:paid.toISOString()},party?"Payment approved. Use Send ticket to issue the passes.":"Payment approved.");
-      },"Approve");
-      const transferFields=e("details","","form-disclosure treasury-transfer-details");
-      transferFields.append(e("summary","M-Pesa details"),e("p","Confirm these details against the real transfer. Fill only what is missing.","muted"));
-      for(const name of ["reference","paid_date","paid_time"]){
-        const input=verification.elements.namedItem(name);
-        input.addEventListener("invalid",()=>{transferFields.open=true;});
-        transferFields.append(input.closest("label"));
-      }
-      verification.insertBefore(transferFields,verification.querySelector(".form-feedback"));
-      const reply=(status,label)=>form(label,[field("reason","Reason for the member","textarea",{maxLength:1000})],async f=>{
-        const reason=value(f,"reason");if(!reason)throw Error("Enter a short reason.");
-        await action("respond_payment_proof",{p_id:p.id,p_status:status,p_reason:reason},status==="rejected"?"Payment denied. Member notified.":"Member notified.");
-      },status==="rejected"?"Send denial":"Send question");
-      controls.append(verification,formDisclosure(reply("rejected","Deny payment"),"Deny"));
-      if(p.status==="clarification"||p.review_started_at)controls.append(formDisclosure(reply("clarification","Ask for clarification"),"Clarification"));
-      item.append(disclosure("Review payment",controls,"treasury-review-fold"));
-      proofQueue.append(item);
-    }
-    const readyToSend=section("Tickets ready to send");readyToSend.classList.add("dashboard-payment-list");
-    if(page==="Payment queue")for(const group of readyParties){
-      const card=e("article","","proof-review-card");
-      card.append(e("h3",personName(group.sponsor_id)+" · "+group.event_name),e("p",group.seats+" ticket(s) · Verified: "+money(group.expected_total),"notice"),
-        e("p",[group.includes_member?"Member: "+personName(group.sponsor_id):"Member already has a ticket",...(group.guest_names||[]).map(n=>"Guest: "+n)].join(" · ")),
-        button("Send ticket",async()=>{
-          if(!window.confirm("Send "+group.seats+" individual tickets to "+personName(group.sponsor_id)+"?"))return;
-          const done=await api.rpc("send_member_event_tickets",{p_id:group.proof_id});
-          await render();report(done.already_sent?"Tickets were already sent.":done.count+" ticket(s) sent to the member’s My tickets.");
-        },"primary"));
-      readyToSend.append(card);
-    }
-    if(!readyParties.length)readyToSend.append(e("p","No verified ticket bookings are waiting to be sent.","empty"));
-    if(!waiting.length)proofQueue.append(e("p","No receipts to review.","dashboard-empty"));
-    const history=section("Financial history",...list(page==="Finance history"?payments:[],"No payments.",p=>row(personName(p.person_id),[money(p.amount_tzs),p.status,p.reference,p.purpose,date(p.paid_at),p.review_reason].filter(Boolean).join(" · "),...(p.status==="verified"?[button("Reverse",()=>{const reason=window.prompt("Reason for the audited reversal");if(reason?.trim()&&window.confirm("Record a financial reversal?"))return action("reverse_verified_payment",{p_id:p.id,p_reason:reason.trim()},"Reversal recorded.");})]:[]))));
-    if(page==="Finance history"&&payments.length){
-      const records=Array.from(history.querySelectorAll(".live-line"),(node,index)=>({node,record:payments[index]}));
-      history.insertBefore(filtersFor(records,false),history.children[1]);
-    }
-    const proofEntries=entries.filter(entry=>!entry.record.reference);
-    if(proofEntries.length>1)proofQueue.insertBefore(disclosure("Filter receipts",filtersFor(proofEntries,true)),proofQueue.children[1]);
-    const balance=section("Recorded ledger",e("div",money(sum(ledger)),"money big"),e("p","Ledger total, not a live bank balance.","muted"),...list(ledger,"No ledger entries.",l=>row(l.kind,money(l.amount_tzs)+" · "+date(l.created_at))));
+    const duplicateMatches=(p,reference=p.reference||p.suggested_reference)=>{const normalized=normalizeReference(reference);return normalized?[...payments,...submitted(),...clarification()].filter(x=>x.id!==p.id&&normalizeReference(x.reference||x.suggested_reference)===normalized):[];};
+    const stats=e("div","","stat-row");
+    const jump=tab=>{treasuryTab=tab;return go("Payment queue");};
+    function paintStats(overview=false){stats.replaceChildren(ui.statCard({label:"To review",value:submitted().length+(overview?pending().length:0),hint:"awaiting verification",kind:"wait",onClick:overview?()=>jump("review"):undefined}),ui.statCard({label:"Ready to send",value:ready().length,kind:"info",onClick:overview?()=>jump("ready"):undefined}),ui.statCard({label:"Waiting for member",value:clarification().length,kind:"wait",onClick:overview?()=>jump("waiting"):undefined}),...(overview?[ui.statCard({label:"Recorded ledger total",value:sum(ledger),isMoney:true,hint:"Ledger total, not a live bank balance."})]:[]));}
+    const paymentColumns=[{key:"date",label:"Date paid",type:"date",sort:true,value:p=>p.paid_at},{key:"payer",label:"Payer",primary:true,value:p=>personName(p.person_id)},{key:"purpose",label:"What for",value:p=>p.purpose},{key:"reference",label:"Reference",value:p=>p.reference||"—"},{key:"amount",label:"Amount",type:"money",sort:true,value:p=>p.amount_tzs},{key:"status",label:"Status",type:"status",value:p=>p.status}];
+    const newest=rows=>rows.slice().sort((a,b)=>String(b.paid_at||b.created_at).localeCompare(String(a.paid_at||a.created_at)));
     const exportReport=async(title,columns,records)=>{const {reportDownload}=await import("./documents.mjs");await reportDownload(title,columns,records);};
     const paymentReport=()=>exportReport("Payment register",[["Member / guest",2.5],["Purpose",2],["Amount (TZS)",1.3],["Status",1.2],["Reference",1.6],["Date",1.4]],payments.map(p=>[personName(p.person_id),p.purpose,money(p.amount_tzs),p.status,p.reference,date(p.paid_at)]));
     const memberReport=()=>exportReport("Member contribution summary",[["Member",3],["General giving",1.6],["Events",1.5],["Campaigns",1.5],["Verified total",1.6],["Pending",1.5]],people.filter(p=>p.kind==="member").sort((a,b)=>a.full_name.localeCompare(b.full_name)).map(member=>{const ownPayments=payments.filter(p=>p.person_id===member.id),verified=ownPayments.filter(p=>p.status==="verified");return [member.full_name,money(sum(verified.filter(p=>!p.event_id&&!p.campaign_id))),money(sum(verified.filter(p=>p.event_id))),money(sum(verified.filter(p=>p.campaign_id&&!p.event_id))),money(sum(verified)),money(sum(ownPayments.filter(p=>p.status==="pending")))];}));
-    history.append(button("Download full payment register PDF",paymentReport,"section-link"),button("Download member contribution PDF",memberReport,"section-link"));
-    if(page==="Ledger"){const contributions=await all("contributions",{select:"id,payment_id,person_id"});const names=new Map(contributions.map(c=>[c.id,personName(c.person_id)]));
-      balance.append(button("Download ledger PDF",()=>exportReport("Ledger report",[["Member / guest",2.5],["Entry type",1.4],["Amount (TZS)",1.4],["Date",1.6],["Entry reference",2]],ledger.map(l=>[l.contribution_id?names.get(l.contribution_id)||"Unavailable member":"Foundation expense",l.kind,money(l.amount_tzs),date(l.created_at),l.id])),"section-link"),button("Download payment register PDF",paymentReport,"section-link"),button("Download member contribution PDF",memberReport,"section-link"));}
-    const metrics=e("div","","metrics-grid");for(const [label,value] of [["Recorded balance",money(sum(ledger))],["Proofs awaiting review",awaitingReview],["Waiting for member reply",awaitingMember],["Verified transfers",payments.filter(p=>p.status==="verified").length],["Pending expenses",expenses.filter(x=>x.status==="pending").length]]){const tile=e("div","","metric-tile");tile.append(e("p",label),e("strong",value));metrics.append(tile);}
-    if(page==="Treasurer")return box(workspaceHeading("Treasurer","Review contributions and keep accurate financial records."),section("Payment review",row("Ready for review",awaitingReview+" awaiting verification"),row("Ready to send",readyParties.length+" verified ticket bookings"),row("Waiting for member reply",awaitingMember+" need a reply"),button("Review payment proofs",()=>go("Payment queue"),"primary"),button("Open reports",()=>go("Finance reports"),"section-link")),metrics,e("h2","Workspaces"),groupGrid([shortcut("Payment queue","Payment verification","Review transfer evidence"),shortcut("Ledger","Recorded ledger","Balance and PDF reports"),shortcut("Finance history","Payment history","Audited transfers and reversals"),shortcut("Expenses","Expenses","Propose and track expenses")]));
+
+    if(area==="Treasurer"){
+      paintStats(true);const reviewButton=button("Review payments",()=>jump("review"),"primary"),latest=ui.dataTable({caption:"Latest payments",columns:paymentColumns.filter(c=>c.key!=="reference"),rows:newest(payments).slice(0,10),empty:{title:"No payments yet",text:"Recorded payments will appear here."}});
+      reviewButton.hidden=!submitted().length&&!pending().length&&!ready().length;
+      observeMemberData(async guard=>{const rows=await loadTreasury();if(!guard())return;[proofs,payments,ledger,expenses,people,parties]=rows;paintStats(true);latest.updateRows(newest(payments).slice(0,10));reviewButton.hidden=!submitted().length&&!pending().length&&!ready().length;});
+      return box(ui.pageHeader({eyebrow:"TREASURY",title:"Overview"}),stats,reviewButton,section("Latest payments",latest));
+    }
+    const dateKey=v=>Number.isFinite(Date.parse(v))?new Date(Date.parse(v)+10800000).toISOString().slice(0,10):"";
+    function dateFilter(table,rows,key){const controls=e("div","","am-treasury-filters"),from=e("input"),to=e("input");from.type=to.type="date";for(const [label,input] of [["From date (EAT)",from],["To date (EAT)",to]]){const wrap=e("label",label);wrap.append(input);controls.append(wrap);input.addEventListener("change",()=>table.updateRows(rows.filter(x=>{const day=dateKey(x[key]);return (!from.value||day>=from.value)&&(!to.value||day&&day<=to.value);})));}return controls;}
+    if(area==="Finance history"){
+      const history=ui.dataTable({id:"treasury-history",caption:"Payment history",columns:paymentColumns,rows:newest(payments),search:{placeholder:"Search name, purpose or reference",fields:["payer","purpose","reference"]},filters:[{key:"status",label:"Status",options:[["all","All statuses"],...["verified","pending","rejected","reversed"].map(v=>[v,v[0].toUpperCase()+v.slice(1)])]},{key:"purpose",label:"What for",options:[["all","All events and purposes"],...[...new Set(payments.map(p=>p.purpose))].filter(Boolean).map(x=>[x,x])]}],totals:{label:"Verified total",column:"amount",where:p=>p.status==="verified"},rowActions:p=>p.status==="verified"?[{label:"Reverse",variant:"danger",run:async()=>{const answer=await ui.confirmDialog({title:"Record a reversal?",danger:true,reasonLabel:"Reason for the audited reversal",confirmLabel:"Record reversal"});if(answer.confirmed)await action("reverse_verified_payment",{p_id:p.id,p_reason:answer.reason},"Reversal recorded.");}}]:[]});
+      return box(ui.pageHeader({title:"Payment history"}),dateFilter(history,newest(payments),"paid_at"),history,button("Download full payment register PDF",paymentReport,"section-link"),button("Download member contribution PDF",memberReport,"section-link"));
+    }
+    if(area==="Ledger"){
+      const contributions=await all("contributions",{select:"id,payment_id,person_id"});const names=new Map(contributions.map(c=>[c.id,personName(c.person_id)]));
+      const table=ui.dataTable({caption:"Ledger",rows:ledger,columns:[{key:"date",label:"Date",type:"date",sort:true,value:l=>l.created_at},{key:"kind",label:"Entry",primary:true,value:l=>l.kind},{key:"amount",label:"Amount",type:"money",sort:true,value:l=>l.amount_tzs},{key:"id",label:"ID",value:l=>{const n=e("span",String(l.id).slice(-8));n.title=l.id;return n;}}],search:{placeholder:"Search ledger",fields:["kind","id"]},filters:[{key:"kind",label:"Entry type",options:[["all","All entries"],...[...new Set(ledger.map(l=>l.kind))].map(x=>[x,x])]}],totals:{label:"Net movement",column:"amount"}});
+      return box(ui.pageHeader({title:"Ledger"}),ui.statCard({label:"Recorded ledger total",value:sum(ledger),isMoney:true,hint:"Ledger total, not a live bank balance."}),dateFilter(table,ledger,"created_at"),table,button("Download ledger PDF",()=>exportReport("Ledger report",[["Member / guest",2.5],["Entry type",1.4],["Amount (TZS)",1.4],["Date",1.6],["Entry reference",2]],ledger.map(l=>[l.contribution_id?names.get(l.contribution_id)||"Unavailable member":"Foundation expense",l.kind,money(l.amount_tzs),date(l.created_at),l.id])),"section-link"),button("Download payment register PDF",paymentReport,"section-link"),button("Download member contribution PDF",memberReport,"section-link"));
+    }
+    if(area==="Expenses"){
     const expenseForm=form("Record an expense",[field("amount","Expense amount (TZS)","number",{min:"1",max:"1000000000",step:"1"}),field("title","Description (optional)","text",{maxLength:180,required:false})],f=>action("propose_expense",{p_title:value(f,"title")||"Foundation expense",p_amount:amount(f)},"Expense sent for approval."),"Send for approval");
-    const approvedExpenses=expenses.filter(x=>x.status==="approved"),pendingExpenses=expenses.filter(x=>x.status==="pending");
-    const expenseList=section("Expenses",row("Approved expense total",money(sum(approvedExpenses))),row("Awaiting approval",money(sum(pendingExpenses))),e("p","Only approved expenses count toward spending.","muted"),expenseForm,...list(expenses,"No expenses recorded.",x=>row(x.title,money(x.amount_tzs)+" · "+x.status)));
-    const selected={"Payment queue":review,"Ledger":balance,"Finance history":history,"Expenses":expenseList}[page];
-    if(!selected)throw Error("Unknown treasury section");if(page==="Payment queue"){
-      styleRecordPanel(selected);
-      return box(workspaceHeading("Payment review","Check receipts and send tickets after approval."),proofQueue,
-        ...(readyParties.length?[readyToSend]:[]),...(pendingTransfers.length?[selected]:[]));
-    }else compactRows(selected);
-    styleRecordPanel(selected);
-    return box(workspaceHeading(labelFor(page),"Authorized treasury workspace."),selected);
+      const propose=button("Propose an expense",()=>openMemberSheet("Propose an expense",expenseForm),"primary");
+      return box(ui.pageHeader({title:"Expenses",actions:[propose]}),ui.statCard({label:"Approved expense total",value:sum(expenses.filter(x=>x.status==="approved")),isMoney:true,hint:"Only approved expenses count toward spending."}),ui.dataTable({caption:"Expenses",rows:expenses,columns:[{key:"date",label:"Date",type:"date",sort:true,value:x=>x.created_at},{key:"title",label:"Title",primary:true,value:x=>x.title},{key:"amount",label:"Amount",type:"money",sort:true,value:x=>x.amount_tzs},{key:"status",label:"Status",type:"status",value:x=>x.status,map:{approved:["ok","Approved"],pending:["wait","Pending"],rejected:["bad","Rejected"]}}]}));
+    }
+    if(area!=="Payment queue")throw Error("Unknown treasury section");
+    paintStats();
+    const tabsHost=e("div"),listHost=e("div","","am-treasury-list"),detail=e("div","","am-treasury-detail"),panes=e("div","","am-treasury-panes");panes.append(listHost,detail);
+    const content=box(ui.pageHeader({eyebrow:"TREASURY",title:"Payment verification",sub:"Check receipts and send tickets after approval."}),stats,tabsHost,panes);
+    const groups=()=>[{key:"review",label:"To review",rows:submitted()},{key:"ready",label:"Ready to send",rows:ready()},{key:"waiting",label:"Waiting for member",rows:clarification()},...(pending().length?[{key:"earlier",label:"Earlier submissions",rows:pending()}]:[])];
+    if(!groups().some(g=>g.key===treasuryTab))treasuryTab="review";
+    if(treasuryTab==="review"&&!submitted().length&&ready().length)treasuryTab="ready";
+    let selected=null,activePanel=detail,previewStop=()=>{},queueSheet=null,operationVersion=0;
+    cleanups.push(()=>{previewStop();operationVersion++;});
+    function queueEmpty(){return ui.emptyState({title:treasuryTab==="ready"?"No tickets waiting":treasuryTab==="waiting"?"No member replies waiting":treasuryTab==="earlier"?"No earlier submissions":"Nothing to review",text:treasuryTab==="ready"?"Approved event payments appear here until you send the tickets.":"New payment receipts will appear here."});}
+    const rowsFor=()=>groups().find(g=>g.key===treasuryTab)?.rows||[];
+    const keyOf=x=>treasuryTab==="ready"?x.proof_id:x.id;
+    const labelOf=x=>personName(treasuryTab==="ready"?x.sponsor_id:x.person_id);
+    function drawList(){
+      tabsHost.replaceChildren(ui.tabs(groups().map(g=>({key:g.key,label:g.label,count:g.rows.length})),treasuryTab,key=>{treasuryTab=key;selected=null;previewStop();drawList();detail.replaceChildren(queueEmpty());}));
+      listHost.replaceChildren();const rows=rowsFor();if(!rows.length){listHost.append(queueEmpty());return;}
+      listHost.append(e("h2",treasuryTab==="ready"?"Tickets ready to send":"Receipts"));
+      const buttons=rows.map(x=>{const id=keyOf(x),mine=(treasuryTab==="ready"?x.sponsor_id:x.person_id)===owner,party=treasuryTab==="ready"?x:partyFor(x);const item=button("",()=>select(x,true),"treasury-receipt-row proof-review-card am-queue-item");item.setAttribute("aria-pressed",String(selected===id));item.append(e("strong",labelOf(x)),e("span",x.purpose||x.event_name||"Payment"),...(party?[ui.moneyNode(party.expected_total),ui.statusBadge("info","Event booking")]:x.amount_tzs!=null?[ui.moneyNode(x.amount_tzs)]:x.suggested_amount_tzs?[ui.moneyNode(x.suggested_amount_tzs),e("small","Unverified")]:[]),e("small",date(x.created_at||x.paid_at)),...(mine?[ui.statusBadge("neutral","Yours"),e("small","Needs another treasurer")]:[]),...(duplicateMatches(x).length?[ui.statusBadge("bad","Possible duplicate")]:[]));return item;});
+      buttons.forEach((b,i)=>b.addEventListener("keydown",ev=>{if(ev.key!=="ArrowDown"&&ev.key!=="ArrowUp")return;ev.preventDefault();buttons[(i+(ev.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length].focus();}));listHost.append(...buttons);
+    }
+    function booking(group){const n=section("Booking",e("p",group.seats+" ticket(s)"),ui.moneyNode(group.expected_total,{big:true}));if(group.includes_member)n.append(e("p","Member: "+personName(group.sponsor_id)));else n.append(e("p","Member already has a ticket"));for(const name of group.guest_names||[])n.append(e("p","Guest: "+name));return n;}
+    const ownNotice=()=>e("p","You can’t approve your own payment. Another treasurer must review it.","am-treasury-own");
+    async function reload(){try{const data=await loadTreasury();if(!current())return;[proofs,payments,ledger,expenses,people,parties]=data;paintStats();drawList();}catch(err){report("Could not refresh payment records. "+(err?.message||""),true);}}
+    function nextPayment(){if(queueSheet?.open)queueSheet.close();treasuryTab="review";selected=null;drawList();detail.replaceChildren(ui.emptyState({title:submitted().length?"Select a receipt":"All caught up",text:submitted().length?"Choose the next payment to review.":"No payments are waiting for you."}));}
+    function showApproved(panel,p,group){previewStop();panel.replaceChildren();const payer=personName(group?.sponsor_id||p.person_id);if(group)panel.append(booking(group));panel.append(statusArt("completion-check"),e("h2","Approved"),e("p",group?payer+"’s payment is verified. Send the "+group.seats+" ticket(s) now.":"A receipt was issued to "+payer+"."));
+      if((group?.sponsor_id||p.person_id)===owner){panel.append(ownNotice());return;}
+      if(!group){panel.append(button("Next payment",nextPayment,"primary"));return;}
+      const progress=ui.stepper(["Payment sent","Approved","Tickets sent"],2),error=e("p","","form-feedback");error.setAttribute("role","alert");error.hidden=true;
+      const send=button("Send ticket",async()=>{error.hidden=true;send.textContent="Sending…";try{const done=await api.rpc("send_member_event_tickets",{p_id:group.proof_id});if(!current())return;progress.replaceWith(ui.stepper(["Payment sent","Approved","Tickets sent"],3));const message=done.already_sent?"Tickets were already sent.":done.count+" ticket(s) sent to the member’s My tickets.";send.remove();panel.append(e("p",done.already_sent?message:"Sent. "+done.count+" ticket(s) delivered to "+payer+"."),button("Next payment",nextPayment,"primary"));report(message);ui.toast(message);await reload();}catch(err){error.textContent=err?.message||"The operation failed.";error.hidden=false;send.textContent="Try again";}},"primary");
+      send.setAttribute("aria-label","Send "+group.seats+" ticket(s) to "+payer);panel.append(progress,error,send);send.focus();
+    }
+    function receipt(panel,p){previewStop();const region=section("Receipt"),message=e("p","Loading private evidence…","muted"),preview=e("div","","am-inline-receipt");message.setAttribute("role","status");region.append(message,preview,button("View receipt",()=>openPaymentEvidence(p.id,"Payment receipt",p.purpose),"section-link"));panel.append(region);
+      const controller=new AbortController();let url;previewStop=()=>{controller.abort();if(url)URL.revokeObjectURL(url);};if(typeof document.visibilityState!=="string"){message.textContent="Private receipt preview available in browser.";return;}
+      void loadEvidence(p.id,controller.signal).then(({link,file,signature})=>{if(controller.signal.aborted||!current())return;url=URL.createObjectURL(file);const download=href("Download receipt",url,"section-link");download.download="amora-payment-receipt."+({"image/png":"png","image/jpeg":"jpg","image/webp":"webp","application/pdf":"pdf"}[file.type]||(signature==="%PDF-"?"pdf":"bin"));region.append(download);if(file.type==="application/pdf"||signature==="%PDF-"){const original=href("Open PDF in a new tab",link,"section-link");original.target="_blank";original.rel="noopener noreferrer";original.referrerPolicy="no-referrer";preview.append(original);message.textContent="This proof is a PDF. Open the original file to view every page.";}else if(["image/png","image/jpeg","image/webp"].includes(file.type)){const image=e("img");image.alt="Submitted payment evidence";image.src=url;const open=button("",()=>openPaymentEvidence(p.id,"Payment receipt",p.purpose),"am-receipt-image-button");open.setAttribute("aria-label","View receipt full size");open.append(image);preview.append(open);message.textContent="";image.addEventListener("error",()=>{open.remove();message.textContent="The image could not be previewed. Try opening the original file.";});}else message.textContent="This file cannot be previewed here. Open the original file to inspect it.";}).catch(()=>{if(!controller.signal.aborted)message.textContent="Could not load the evidence. Close this window and try again. Do not verify a transfer you have not independently confirmed.";});
+    }
+    function confirmation(){const label=e("label","","am-transfer-check"),input=e("input");input.type="checkbox";label.append(input,e("span","I checked this payment in the M-Pesa records."));return {label,input};}
+    function responseForm(p,status,legacy=false){const denial=status==="rejected",label=denial?"Why are you denying this?":"What do you need to know?";return form(denial?"Deny payment":"Ask a question",[field("reason",label,"textarea",{maxLength:1000})],async f=>{const reason=value(f,"reason");if(!reason)throw Error("Enter a short reason.");if(legacy){await action("reject_payment",{p_id:p.id,p_reason:reason},"Payment rejected.");return;}await api.rpc("respond_payment_proof",{p_id:p.id,p_status:status,p_reason:reason});if(!current())return;const message=denial?"Payment denied. Member notified.":"Member notified.";report(message);ui.toast(message);await reload();nextPayment();},denial?"Send denial":"Send question");}
+    function select(p,openMobile=false){
+      previewStop();selected=keyOf(p);drawList();let panel=detail;const mobile=openMobile&&!window.matchMedia?.("(min-width:1024px)").matches;
+      if(mobile){panel=e("div","","am-treasury-detail");queueSheet=openMemberSheet("Payment review",panel);queueSheet.classList.add("am-treasury-sheet");const sheet=queueSheet;sheet.addEventListener("close",()=>{if(queueSheet===sheet){queueSheet=null;previewStop();}},{once:true});}activePanel=panel;panel.replaceChildren();panel.append(e("h2",labelOf(p)),e("p",p.purpose||p.event_name),e("p","Sent "+date(p.created_at||p.paid_at),"muted"));
+      if(treasuryTab==="ready"){showApproved(panel,p,p);return;}
+      const mine=p.person_id===owner,legacy=treasuryTab==="earlier",party=partyFor(p);
+      if(party)panel.append(booking(party));if(legacy){panel.append(e("p",money(p.amount_tzs)+" · "+p.reference),button("View payment proof",()=>openPaymentEvidence(p.id,"Payment proof",p.purpose),"section-link"));}else receipt(panel,p);
+      if(mine){panel.append(ownNotice());return;}
+      const {label,input}=confirmation();
+      if(legacy){const verify=button("Verify transfer",async()=>{if(input.checked)await action("verify_payment",{p_id:p.id},"Payment verified.");},"primary");verify.disabled=true;input.addEventListener("change",()=>verify.disabled=!input.checked);panel.append(label,verify,disclosure("Reject",responseForm(p,"rejected",true)));return;}
+      if(p.review_reason)panel.append(e("p","Your earlier question: "+p.review_reason,"notice"));if(p.member_reply)panel.append(e("p","Member reply: "+p.member_reply,"notice"));
+      const verification=form("Check in M-Pesa",[field("amount","Amount received (TZS)","number",{min:"1",max:"1000000000",step:"1",value:party?.expected_total??p.suggested_amount_tzs??""}),field("reference","M-Pesa reference","text",{value:p.suggested_reference||"",maxLength:100}),field("paid_date","Date (EAT)","date",{value:p.suggested_date||""}),field("paid_time","Time (EAT)","time")],async f=>{
+        if(!input.checked)throw Error("Tick the box to continue.");if(p.status==="clarification"&&!p.member_reply)throw Error("Wait for the member’s reply before approving.");
+        const paid=new Date(value(f,"paid_date")+"T"+value(f,"paid_time")+"+03:00"),received=amount(f);if(Number.isNaN(paid.getTime()))throw Error("Use the time from the actual M-Pesa transfer.");if(!value(f,"reference")||value(f,"reference").length>100)throw Error("Enter the reference.");
+        if(party&&received!==Number(party.expected_total))throw Error("The amount must match the event booking total. Do not credit it to a different event.");
+        await api.rpc("review_payment_proof",{p_id:p.id,p_amount:received,p_reference:value(f,"reference"),p_paid_at:paid.toISOString()});if(!current())return;report(party?"Payment approved. Use Send ticket to issue the passes.":"Payment approved.");showApproved(panel,p,party);await reload();
+      },"Approve");
+      verification.classList.add("am-mpesa-check");const approve=verification.querySelector('button[type="submit"]'),feedback=verification.querySelector(".form-feedback"),amountField=verification.elements.namedItem("amount"),reference=verification.elements.namedItem("reference"),day=verification.elements.namedItem("paid_date"),time=verification.elements.namedItem("paid_time");
+      if(party){amountField.readOnly=true;amountField.parentElement.append(e("small","Must match the booking total."));}time.parentElement.append(e("small","The time on the M-Pesa message."));
+      const duplicates=e("div","","am-duplicate-warning");function paintDuplicates(){const matches=duplicateMatches(p,reference.value);duplicates.replaceChildren();duplicates.hidden=!matches.length;if(matches.length){duplicates.append(e("strong","This reference matches "+matches.length+" other submission(s)."),disclosure("Possible duplicate",box(...matches.map(x=>e("p",[personName(x.person_id),x.purpose,x.status,x.reference||x.suggested_reference,date(x.paid_at||x.created_at)].join(" · "))))));}}
+      verification.insertBefore(e("p","Find this payment in the AMORA M-Pesa records. Then check the details below."),verification.children[1]);verification.insertBefore(duplicates,verification.children[2]);if(!p.reference&&!p.suggested_reference)verification.insertBefore(e("p","Check the original receipt for the M-Pesa reference.","muted"),feedback);
+      const hint=e("p","","muted");verification.insertBefore(label,feedback);verification.insertBefore(hint,approve);
+      const gate=()=>{const message=p.status==="clarification"&&!p.member_reply?"Wait for the member’s reply.":!input.checked?"Tick the box to continue.":!time.value?"Add the time from the M-Pesa message.":!/^\d{1,10}$/.test(amountField.value)||Number(amountField.value)<1||Number(amountField.value)>1e9?"Enter the amount.":!reference.value.trim()?"Enter the reference.":!day.value?"Enter the transfer date.":"";approve.disabled=!!message;hint.textContent=message;};
+      for(const field of [input,amountField,reference,day,time])field.addEventListener("input",()=>{gate();paintDuplicates();});input.addEventListener("change",gate);gate();paintDuplicates();panel.append(verification,disclosure(p.status==="clarification"?"Ask another question":"Ask a question",responseForm(p,"clarification")),disclosure("Deny",responseForm(p,"rejected")));
+    }
+    drawList();detail.append(queueEmpty());
+    if(window.matchMedia?.("(min-width:1024px)").matches&&rowsFor().length)select(rowsFor()[0]);
+    observeMemberData(async guard=>{const data=await loadTreasury();if(!guard())return;const before=JSON.stringify([proofs,payments,ledger,expenses,people,parties]);if(before===JSON.stringify(data))return;[proofs,payments,ledger,expenses,people,parties]=data;paintStats();drawList();});
+    return content;
   }
   function scanLabel(result) {
     return ({eligible:"Valid ticket",admitted:"Admission confirmed",checked_in:"Admission confirmed",
