@@ -1410,6 +1410,7 @@ export function mountPortal(host, api, adapters = {}) {
       expenses:{label:"Expense report",table:"expenses"},
       ledger:{label:"Foundation ledger",table:"ledger"},
     };
+    const preview=e("div","","am-report-preview");let prepared=null;const download=button("Download PDF",async()=>{if(!prepared)return;const {reportDownload}=await import("./documents.mjs");await reportDownload(prepared.title,prepared.columns,prepared.data);},"primary");download.disabled=true;
     const reportForm=form("Prepare a report",[
       field("kind","Report type","text",{options:Object.entries(choices).map(([value,data])=>opt(value,data.label))}),
       field("record","Record","text",{options:[opt("","Choose a record")],required:false}),
@@ -1439,30 +1440,31 @@ export function mountPortal(host, api, adapters = {}) {
       const data=rows.map(item=>table==="ledger"?[item.kind,money(item.amount_tzs),date(item.created_at),item.id]:
         table==="expenses"?[item.title,money(item.amount_tzs),item.status,date(item.created_at)]:
         [peopleNames.get(item.person_id)||"Unavailable",item.purpose,money(item.amount_tzs),item.status,item.reference,date(item.paid_at)]);
-      const {reportDownload}=await import("./documents.mjs");
+      const previewColumns=table==="ledger"?[{key:"kind",label:"Entry",primary:true,value:x=>x.kind},{key:"amount",label:"Amount",type:"money",value:x=>x.amount_tzs},{key:"date",label:"Recorded",type:"date",value:x=>x.created_at},{key:"id",label:"Ledger ID",value:x=>x.id}]:table==="expenses"?[{key:"title",label:"Expense",primary:true,value:x=>x.title},{key:"amount",label:"Amount",type:"money",value:x=>x.amount_tzs},{key:"status",label:"Status",type:"status",value:x=>x.status,map:{approved:["ok","Approved"],pending:["wait","Pending"],rejected:["bad","Rejected"]}},{key:"date",label:"Requested",type:"date",value:x=>x.created_at}]:[{key:"payer",label:"Payer",primary:true,value:x=>peopleNames.get(x.person_id)||"Unavailable"},{key:"purpose",label:"Purpose",value:x=>x.purpose},{key:"amount",label:"Amount",type:"money",value:x=>x.amount_tzs},{key:"status",label:"Status",type:"status",value:x=>x.status},{key:"reference",label:"Reference",value:x=>x.reference},{key:"date",label:"Paid",type:"date",value:x=>x.paid_at}];
+      preview.replaceChildren(e("h2",title),ui.dataTable({caption:title,rows,columns:previewColumns,totals:table==="payments"?{label:"Verified total",column:"amount",where:x=>x.status==="verified"}:table==="ledger"?{label:"Net movement",column:"amount"}:{label:"Total expenses",column:"amount"},empty:{title:"No records match these filters.",text:"Choose another date range or record."}}));
       if(rows.length&&table==="payments"){
         const verified=rows.filter(item=>item.status==="verified");
         data.push(["Verified total",verified.length+" transfers",money(sum(verified)),"","",""]);
       }else if(rows.length&&table==="ledger"){
         data.push(["Net movement",money(sum(rows)),"",""]);
       }
-      await reportDownload(title,columns,data);
-    },"Download PDF");
+      prepared={title,columns,data};download.disabled=false;
+    },"Preview");
     const kind=reportForm.querySelector('[name="kind"]'),record=reportForm.querySelector('[name="record"]');
     function updateRecords(){
       const selected=choices[kind.value];
       const options=selected?.options||[];
       const label=selected?.recordLabel||"Record";
       record.setAttribute("aria-label",label);
-      record.parentElement.firstChild.textContent=label;
+      const wrapper=record.parentElement;wrapper.textContent=label;wrapper.append(record);
       record.disabled=!selected?.key;
       record.parentElement.hidden=record.disabled;
       record.required=!record.disabled;
       const placeholder=e("option","Choose "+({Event:"an event",Campaign:"a campaign",Member:"a member"}[label]||"a record"));placeholder.value="";
       record.replaceChildren(placeholder,...options.map(item=>{const option=e("option",item.label);option.value=item.value;return option;}));
     }
-    kind.addEventListener("change",updateRecords);updateRecords();
-    return box(workspaceHeading("Reports","Dates use Tanzania time. Contribution reports include only verified transfers. The payment register shows all statuses."),reportForm);
+    kind.addEventListener("change",updateRecords);updateRecords();reportForm.addEventListener("input",()=>{prepared=null;download.disabled=true;preview.replaceChildren(e("p","Choose Preview to refresh the report.","muted"));});
+    return box(ui.pageHeader({title:"Reports",sub:"Dates use Tanzania time. Contribution reports include only verified transfers. The payment register shows all statuses."}),reportForm,preview,download);
   }
 
   async function loadEvidence(id,signal){
@@ -1621,11 +1623,11 @@ export function mountPortal(host, api, adapters = {}) {
       verification.insertBefore(e("p","Find this payment in the AMORA M-Pesa records. Then check the details below."),verification.children[1]);verification.insertBefore(duplicates,verification.children[2]);if(!p.reference&&!p.suggested_reference)verification.insertBefore(e("p","Check the original receipt for the M-Pesa reference.","muted"),feedback);
       const hint=e("p","","muted");verification.insertBefore(label,feedback);verification.insertBefore(hint,approve);
       const gate=()=>{const message=p.status==="clarification"&&!p.member_reply?"Wait for the member’s reply.":!input.checked?"Tick the box to continue.":!time.value?"Add the time from the M-Pesa message.":!/^\d{1,10}$/.test(amountField.value)||Number(amountField.value)<1||Number(amountField.value)>1e9?"Enter the amount.":!reference.value.trim()?"Enter the reference.":!day.value?"Enter the transfer date.":"";approve.disabled=!!message;hint.textContent=message;};
-      for(const field of [input,amountField,reference,day,time])field.addEventListener("input",()=>{gate();paintDuplicates();});input.addEventListener("change",gate);gate();paintDuplicates();panel.append(verification,disclosure(p.status==="clarification"?"Ask another question":"Ask a question",responseForm(p,"clarification")),disclosure("Deny",responseForm(p,"rejected")));
+      for(const field of [input,amountField,reference,day,time])field.addEventListener("input",()=>{gate();paintDuplicates();});input.addEventListener("change",gate);gate();paintDuplicates();verification.addEventListener("submit",()=>{queueMicrotask(()=>{if(!busy)gate();});});panel.append(verification,disclosure(p.status==="clarification"?"Ask another question":"Ask a question",responseForm(p,"clarification")),disclosure("Deny",responseForm(p,"rejected")));
     }
     drawList();detail.append(queueEmpty());
     if(window.matchMedia?.("(min-width:1024px)").matches&&rowsFor().length)select(rowsFor()[0]);
-    observeMemberData(async guard=>{const data=await loadTreasury();if(!guard())return;const before=JSON.stringify([proofs,payments,ledger,expenses,people,parties]);if(before===JSON.stringify(data))return;[proofs,payments,ledger,expenses,people,parties]=data;paintStats();drawList();});
+    observeMemberData(async guard=>{const data=await loadTreasury();if(!guard())return;const before=JSON.stringify([proofs,payments,ledger,expenses,people,parties]);if(before===JSON.stringify(data))return;[proofs,payments,ledger,expenses,people,parties]=data;paintStats();drawList();if(selected&&!rowsFor().some(x=>keyOf(x)===selected)&&!queueSheet?.open){selected=null;previewStop();detail.replaceChildren(ui.emptyState({title:"Payment status changed",text:"Select a current receipt to continue."}));}});
     return content;
   }
   function scanLabel(result) {
@@ -2116,7 +2118,7 @@ export function mountPortal(host, api, adapters = {}) {
   document.addEventListener?.("keydown",event=>{if(menuOpen&&event.key==="Escape"){event.preventDefault?.();menuOpen=false;menuSync?.();menuButton?.focus();}});
   window.addEventListener?.("resize",()=>{menuSync?.();});
   window.addEventListener?.("scroll",()=>{if(menuOpen)menuSync?.();},{passive:true});
-  window.addEventListener?.("focus",()=>{void (async()=>{await syncAssignedRoles();if(user&&!busy&&["Membership","Certificates","Tasks","Payment queue"].includes(page)&&!document.querySelector("dialog[open]")&&!document.activeElement?.closest("form"))await render();})();});
+  window.addEventListener?.("focus",()=>{void (async()=>{await syncAssignedRoles();if(user&&!busy&&["Membership","Certificates","Tasks"].includes(page)&&!document.querySelector("dialog[open]")&&!document.activeElement?.closest("form"))await render();})();});
   document.addEventListener?.("visibilitychange",()=>void syncAssignedRoles());
   void start();
 }
