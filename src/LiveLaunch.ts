@@ -10,6 +10,7 @@ import './live/ui/tokens.css';
 import './live/ui/components.css';
 import './live/ui/shell.css';
 import './live/ui/public.css';
+import './live/ui/member.css';
 
 export function mountLiveLaunch(host: HTMLElement) {
   try {
