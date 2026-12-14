@@ -35,3 +35,11 @@
 - `tests/live_staging.py`: adapted event selector and manual details, automatic check of image/camera QR, explicit Admit tap, repeat verification, treasury Back button and the gallery/announcement native-dialog replacements. Retained existing real-camera fixture, download, wrong-event, revoked, authorization, admission race and duplicate delivery assertions; this staging suite was NOT run.
 - `qa/specs/redesign-admission.spec.js`: repeatable browser coverage of exact admission gate. Independently ran the same 25 checks in local Chromium with synthetic buttons, using hash-matched Git blob ddb0a7d5998f035031348ff92c222ac93aa07843. No real QR decoding or backend was involved.
 - Existing synthetic regression suite: 126 PASS; navigation 17 PASS; treasury 36 PASS; staff 35 PASS. Total 214 synthetic assertions. No existing assertion was removed to obtain these results.
+
+## Phase 7 — administration and prior completion work
+
+- `tests/workspace_fixture.mjs`: added opt-in synthetic suspended-account, album, support, expense and archived-conversation records, and isolated deletion RPC argument recording. No real account operations.
+- `tests/redesign-admin.test.mjs`: 52 assertions passed, covering overview and directory filters, owner/admin duty differences, original deletion payload with exact typed confirmation, event and settings form fields, gallery editor and read-only archive.
+- `tests/live_staging.py`: adapted album creation/editing, upload/approval reopening, settings sheet, archived conversation table, and event row Attendance menu. The approval, draft visibility, publish, attendance, authorization, and other original workflow assertions are retained. Staging suite not executed.
+- `qa/specs/redesign-confirmation.spec.js`: repeatable browser checks for exact typed ID and ordinary nonblank reason. Actual Chromium independently executed the hash-matched confirmation-gate.mjs (Git blob 5344dd6efb1c36d18f48af9d34aa5ce96f824287) with synthetic inputs/buttons: 16 checks, only one exact-ID action. This is a module-level test, not built-app account deletion.
+- Final fetched-source regression: 126 general fixture + 17 shell + 36 treasury + 35 staff + 52 admin + 7 UI unit assertions = 273 passed. No complete app browser/staging run.
