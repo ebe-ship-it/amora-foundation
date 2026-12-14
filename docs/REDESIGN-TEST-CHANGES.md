@@ -51,3 +51,9 @@
 - Existing `documents.mjs` blob 2b6c433317ef98dcce92a06399b6699012265649: extracted unchanged fit/wrapCell/reportDownload source (5715 characters, rolling 31 checksum 4080551234). Chromium produced actual downloads with 0/1/45 synthetic rows (1/1/4 PDF pages; 42,737/48,891/577,056 bytes); PyMuPDF parsed all without repair, rendered first pages, and visual inspection confirmed the 45-row sample's layout. Emblem asset absent; no actual backend or other document types were tested.
 - Existing `portal.mjs` evidenceFile source (blob 6b3935f7effa8057fa8d6efb66bc232b90b35181; 1019 chars, checksum 108059268): 12 real browser cases passed for accepted PNG/JPEG/WebP/PDF signatures, generic/empty MIME normalization, mismatch, unsupported, too small, over 4 MB and missing file. This is header/content-type validation only, not storage/upload/payment verification.
 - Existing staging and public browser suites were not run. Retried git/npm; both failed DNS resolution. No assertions removed, no dependencies guessed.
+
+## Codex continuation
+
+- `qa/specs/redesign-components.spec.js` now checks that Clear returns focus to search without removing any filter, total or pagination assertions.
+- `qa/specs/redesign-public.spec.ts` exercises the built GSAP hero on fine and coarse pointers and checks that gallery category and year filters compose while retaining keyboard focus. The year interaction explicitly focuses the select before `selectOption`, which changes the value without focusing the control.
+- `qa/specs/redesign-treasury-browser.spec.ts` exercises the compiled desktop sidebar and page header clearance, mobile Treasury Back focus, actual synthetic receipt image and download bytes, and the separate transfer checkbox and time requirement before approval. The network fixture records the request payload without contacting Supabase.

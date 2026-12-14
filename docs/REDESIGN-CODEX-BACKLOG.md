@@ -2,11 +2,16 @@
 
 This is the persistent handoff checklist. Read REDESIGN-RULES.md, REDESIGN-DESIGN-SYSTEM.md, REDESIGN-SCREENS.md and the phase reports before working. Continue on redesign/ui-v2. Check off an item only after implementing and independently verifying it; record the exact revision, commands and evidence. Do not deploy or modify production, payment rules, permissions, migrations, or prohibited directories.
 
+See [the current verification report](REDESIGN-CODEX-VERIFICATION.md) for results on the continuation of `30e07bfa95809e169a60232bfdc1c8293556d528`. Earlier phase notes about DNS and missing dependencies are historical. The release gate remains open for isolated database, Auth, Storage and Edge Function workflows and physical Android testing.
+
+- [x] Candidate `db347dacb11f111cbbfaf34333e373fb5f526a29` clean-installed from the lockfile and passed the live build, packaged Worker smoke, source regressions and all 54 Playwright cases.
+- [x] The compiled public matrix passed 216 cases. The authenticated presentation matrix passed 624 cases with synthetic sessions. Both matrices reported zero axe violations in the 390 px scans after fixing the guest archive landmark. Representative screenshots are saved by phase. The detailed report records the remaining functional and device gaps.
+
 ## Phase 0 — documentation
 - [ ] Obtain the missing Block P (exact phases 0–8 and acceptance checks) from the owner if available. Current phase boundaries are the owner's accepted proposed sequence, not recovered instructions.
 
 ## Phase 1 — design system
-- [ ] Phase 4 retry failed with npm EAI_AGAIN (registry DNS unavailable). Install Fraunces following R2.13: run npm view @fontsource-variable/fraunces time --json, select an eligible version, install exact, inspect exports and import only Latin. Check lockfile, typecheck and build. Fallback serif is currently used.
+- [x] Installed exact Fraunces `5.3.0` after verifying its July 19, 2026 publication date through npm metadata. The bundled font requests only the Latin subset. Chromium loaded it from the local build. Table amounts use Plus Jakarta Sans and tabular figures per D3.
 - [x] Phase 8 verified complete hash-matched shared UI + tokens/components CSS in real Chromium at seven widths and both themes: 378 checks passed, including measured 44px buttons, search/sort/filter/pagination, exact BigInt totals, focus, dialogs, and file selection recovery. This closes isolated component coverage only.
 - [ ] Verify built-app/legacy CSS contrast, accessibility, actual Fraunces font and tabular digits with full browser matrix and axe; isolated component fixture uses fallback fonts.
 - [ ] Integrate the reusable components into actual pages as specified in subsequent phases. Do not describe scaffolds as completed page redesigns.
@@ -36,7 +41,8 @@ Implemented in source: shared public header/footer and menu sheet; full-first-sc
 - [ ] Test guest contact configured/unconfigured, clipboard permission denied/manual paste, private 64-character lookup, valid/invalid/expired result behavior, receipt/ticket PDF/PNG and membership intake open/closed in isolated staging. Preserve existing contact rules, form fields and messages.
 - [ ] Test each login route, password show/hide, forced password reset, sign-out, role rejection, inline errors and keyboard accessibility. Finish any remaining exact S2.6 single-card/160px header details and S2.7 single-card layout polish after visual review.
 - [ ] Review legacy CSS overrides and compact footer tests. Check tabular digit widths after Fraunces is installed. Public Menu remains available on desktop to expose portal links and preserve existing navigation checks.
-- [ ] Run the added qa/specs/redesign-public.spec.ts and updated tests/live_public_audit.py; fix genuine failures, not assertions. See REDESIGN-TEST-CHANGES.md.
+- [x] Ran `qa/specs/redesign-public.spec.ts` in the full 54-case Chromium suite and `tests/live_public_audit.py` against the loopback Worker with a synthetic event. The audit passed 216 cases and reported zero axe violations in its scan. See REDESIGN-TEST-CHANGES.md.
+- [x] Compiled homepage motion ran in Chromium, retained image coverage during desktop parallax and stayed out of the reduced-motion and data-saving requests. Public menu Escape and focus return passed. Gallery category and year filters now retain keyboard focus and compose in the browser fixture.
 
 ## Phase 4 — member workspace (S3)
 
@@ -48,6 +54,7 @@ Implemented: dashboard stats and next event, contribution sheet (radio choices, 
 - [ ] Verify live refresh on all four member pages. Giving currently refreshes proof/payment/contribution/receipt rows, not the open sheet's original event choices or destination. Updates refreshes notifications, announcements and support; phase 5 aggregates simultaneous payment status notices into one message. Verify these changes, page changes, sign-out, table focus/scroll and stale result guards. Browser module scheduler passed independently; no integrated backend tests ran.
 - [ ] Task Due column UNKNOWN: baseline assigned_tasks schema has id, person_id, title, done_at, created_at (baseline migration lines 535–538). No due date is loaded; do not invent one or add a migration.
 - [ ] Complete any remaining exact layout requirements (phase 8 added narrow-screen payment number/copy row, member card save buttons/typography, single-card account details), verify legacy CSS conflicts and form errors/toasts, complete missing gallery event linkage and motion checks from phase 3.
+- [x] Compiled Giving verified whole-shilling table alignment, invalid file rejection, synthetic PNG selection, exact named-guest multipart data, retry after a synthetic transport error and the contribution report PDF at mobile and desktop widths. This does not close Supabase storage or payment verification.
 
 ## Phase 5 — treasury (S4)
 
@@ -60,6 +67,7 @@ Implemented: overview and latest payments; tabbed queue with responsive detail s
 - [ ] Overview payer names: existing Treasury overview query does not load people (only Payment queue/history/ledger do). Displays own name where known and "Payer not loaded" otherwise. Need owner authorization to change the data-query constraint if names must be displayed there. No query was added.
 - [ ] Check report preview, date filters, actual PDF bytes, 1000-record limit and stale-filter invalidation; verify expenses dates/status/approval and table accessibility. Phase 8 independently exercised the unchanged report generator in real Chromium with 0/1/45 synthetic rows; 3 valid PDFs (1/1/4 pages) parsed. Verify exact-candidate report filters, actual assets and isolated authorized data download.
 - [ ] Previous phases: verify updated announcement/support refresh, combined status notices, validation-gate restoration, and full-ID table searching in browser. Font still blocked. Preserve remaining prior-phase tasks above.
+- [x] The compiled Treasury review sheet returns keyboard focus to its receipt row. Chromium fetched and downloaded the original synthetic receipt bytes, checked the transfer checkbox and time gate, then observed the expected approval request with EAT converted to UTC. Isolated backend approval remains open above.
 
 ## Phase 6 — event staff (S5)
 
@@ -71,6 +79,7 @@ Implemented: assigned-event title and conditional selector, two attendance count
 - [ ] Verify actual isolated staff_scan and event_attendance responses, one-time admission and concurrent admission races, revoked/unpaid/wrong-event/invalid tickets, no-assignment and permission removal. Synthetic tests only exercise fixture responses; database race safety is not proven by them.
 - [ ] Verify attendance dialog privacy, counter consistency and polling cleanup, admin attendance unchanged, search and real PDF export. Actual receipt/PDF and backend checks from earlier phases still pending.
 - [ ] Phase 6 prior-gap follow-up: treasury sticky action bar, Back control, reason counters, timed next-item transition and accessible replacements for all remaining native confirm/prompt calls implemented in source. Confirm actual behavior/position in built app, including destructive account confirmation and original staging checks. Exact Fraunces font remains blocked by DNS.
+- [x] First-visit check-in keeps Start camera within 360×640 in both themes. The bundled scanner rejected an oversized image and decoded a generated QR from saved PNG and emulated camera video. Separate verification and Admit, camera restart, Stop and permission-denied manual fallback passed with intercepted RPC responses.
 
 ## Phase 7 — administration (S6)
 
