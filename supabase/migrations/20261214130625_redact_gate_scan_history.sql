@@ -2,7 +2,7 @@ begin;
 -- Gate staff retain aggregate counts and an immediate verified ticket response.
 -- Only owners and administrators need identifying details from past scans.
 create or replace function public.event_attendance(p_event uuid) returns jsonb
-language plpgsql stable security definer set search_path='' as $
+language plpgsql stable security definer set search_path='' as $$
 declare may_view_private_history boolean := coalesce(public.has_role('owner') or public.has_role('admin'), false);
 begin
   if (may_view_private_history or
