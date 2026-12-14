@@ -44,3 +44,7 @@
  #app .am-treasury-panes>.am-treasury-detail{display:grid}
 }
 @media (prefers-reduced-motion:reduce){.am-treasury-detail *,.am-queue-item{animation:none!important;transition:none!important}}
+
+.am-treasury-action-bar{position:sticky;bottom:0;z-index:2;display:grid;gap:var(--s-1);background:var(--surface);border-top:1px solid var(--line);padding:var(--s-2) 0 calc(var(--s-2) + env(safe-area-inset-bottom));}
+.am-treasury-action-bar button{width:100%;min-height:48px}
+.am-reason-counter{font-size:var(--t-12);color:var(--ink-2);text-align:right}
