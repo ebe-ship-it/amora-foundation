@@ -248,17 +248,45 @@ export function mountPortal(host, api, adapters = {}) {
   function openPageHelp(){
     const texts={Home:"Use your next event and quick actions to access Giving, Membership or Gallery.",Membership:"Flip your member card. Rewards and approved certificates appear below it.",Giving:"Verified transfers and pending submissions are separate. Use the M-Pesa payment instructions, then upload your confirmation under Submit payment proof.",Tickets:"Choose an upcoming event or download your issued QR ticket. Keep the QR private.",Account:"Update your name, ID or password here. Contact an AMORA administrator for a password reset.",Admin:"Open a workspace tile. Use the People section to issue credentials.",People:"Review requests and open Issue AMORA credentials. Share the initial password privately.",Treasurer:"Open Payment verification and independently confirm each transfer before approval.",Guest:"No account is required. Use your private payment reference to retrieve a verified receipt or ticket.",Verify:"Scan the QR printed on a member card, receipt or certificate. Event tickets must be checked by assigned staff.",Gallery:"Open an approved album, swipe or use the previous and next controls."};
     const dialog=e("dialog","","guide-dialog");dialog.setAttribute("aria-label","Help for "+labelFor(page));
-    dialog.append(e("h2",labelFor(page)+" help"),e("p",texts[page]||"Use the navigation menu to open the appropriate workspace."),e("p","For account or payment assistance, contact AMORA leadership directly. No public contact address has been confirmed."),button("Close",()=>dialog.close(),"primary"));
+    dialog.append(e("h2",labelFor(page)+" help"),e("p",texts[page]||"Use the navigation menu to open the appropriate workspace."),e("p","For account or payment assistance, contact AMORA leadership directly. No public contact address has been confirmed."),button("Replay walkthrough",()=>{dialog.close();replayTour();},"section-link"),button("Close",()=>dialog.close(),"primary"));
     dialog.addEventListener("close",()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
   }
-  function firstSteps(){
-    const key="amora.firststeps.v2:"+person.id;try{if(localStorage.getItem(key)==="done")return null;}catch{}
-    const panel=e("section","","first-steps");panel.append(e("span","START HERE","eyebrow"),e("h2","Get started"),e("p","Choose an action below, or dismiss this introduction."));
-    for(const [label,detail,target] of [["Complete profile","Update your name and account settings","Account"],["Explore gallery","View approved albums","Gallery"],["View your giving","See contributions and payment proof","Giving"]]){
-      const b=button("",()=>go(target),"first-step");b.append(navIcon(target),box(e("strong",label),e("small",detail)),e("span","›"));panel.append(b);
-    }
-    panel.append(button("Got it",()=>{try{localStorage.setItem(key,"done");}catch{}panel.remove();},"section-link"));return panel;
+  const tourProgress=new Map();
+  const tourDismissed=new Set();
+  const tourCopy={
+    members:[["Your AMORA home","Use the menu to open Events, Giving, Tickets and Membership. Your Home page shows your next event and quick actions."],["Your member card","Open Membership to find your card. Keep your ID and password private."],["Make a contribution","Open Giving. When intake is open, follow the official M-Pesa instructions, upload your receipt and wait for verification."],["Your event ticket","Open Tickets after payment is verified. Save the QR and show it to assigned event staff at the entrance."],["Need help?","Open Updates for messages and support, or use Help to replay this tour."]],
+    admin:[["Manage AMORA","Start in Administration. Open the menu or choose a workspace tile."],["Add members and staff","Go to People. Issue credentials and assign appropriate duties. Give temporary passwords privately."],["Create an event","Go to Events, create a draft, review its venue and price, then publish it. Assign event staff before admission begins."],["Publish photographs","Open Gallery management, create an album linked to an event, upload photographs with permission, then publish."],["Manage payments","In Settings, the owner confirms the official M-Pesa destination with their password. Member and guest intake are separate switches. Leave them closed until ready."],["Get help anytime","Open Help from the menu to review instructions or replay this tour."]],
+    treasurer:[["Your treasury workspace","Open Payment verification to see submitted receipts."],["Check the real transaction","Compare receipt details against the actual M-Pesa records. Review duplicate-reference hints; a hint alone does not prove fraud."],["Confirm or ask a question","Verify only a confirmed transfer. If information is missing, request clarification or reject with a reason."],["Reports and ledger","Use Ledger and Reports for recorded balances and PDF exports. Expenses require separate approval."]],
+    staff:[["Choose your assigned event","Open Check-in and select the correct event."],["Scan a ticket","Tap Start camera and allow camera permission. Alternatively upload a QR image or enter the ticket code."],["Verify then admit","Tap Verify ticket, then Confirm admission only when the ticket is eligible. Already admitted tickets cannot be used twice."],["Check your activity","The scanner counter reflects this open view, not total event attendance. Keep ticket codes private."]],
+    guest:[["Welcome to AMORA","You do not need an account to use guest access."],["Find your event","View the invited events and official payment instructions. New submissions are available only when guest intake is open."],["Keep your reference private","After submitting evidence, save the private reference to check your receipt or ticket. Never share it."]],
+    it:[["Your IT workspace","Use the workspace selector to move between your assigned duties and member access."],["See assigned work","Open Tasks and Updates to review requests and track your responsibilities."],["Access is role-based","IT duties do not automatically grant financial or administrative permissions. Contact leadership for help."]],
+  };
+  const currentTour=()=>!user?page==="Guest"?"guest":"public":workspaceHome==="Admin"?"admin":workspaceHome==="Treasurer"?"treasurer":workspaceHome==="Event staff"?"staff":workspaceHome==="IT workspace"?"it":"members";
+  function tourPanel(kind,{replay=false,onFinish=()=>{}}={}){
+    const steps=tourCopy[kind]||guideSteps[kind]||guideSteps.public;
+    const key="amora.walkthrough.v3:"+(person?.id||"visitor")+":"+kind;
+    if(!replay){if(tourDismissed.has(key))return null;try{if(localStorage.getItem(key)==="done")return null;}catch{}}
+    let index=replay?0:Math.min(tourProgress.get(key)||0,steps.length-1);
+    const panel=e("section","","card section amora-tour");panel.setAttribute("aria-label","Getting started walkthrough");
+    const marker=e("p","","eyebrow"),title=e("h2"),description=e("p","","muted");
+    const progress=e("progress");progress.max=steps.length;progress.setAttribute("aria-label","Walkthrough progress");
+    const controls=e("div","","live-actions tour-actions");
+    const finish=()=>{tourProgress.delete(key);tourDismissed.add(key);try{localStorage.setItem(key,"done");}catch{}panel.remove();onFinish();};
+    const back=button("Back",()=>{if(index>0){index--;paint();}},"section-link");
+    const next=button("Next",()=>{if(index===steps.length-1){finish();return;}index++;paint();},"primary");
+    const skip=button("Skip tour",finish,"section-link");
+    function paint(){marker.textContent="GET STARTED · "+(index+1)+" OF "+steps.length;title.textContent=steps[index][0];description.textContent=steps[index][1];progress.value=index+1;back.disabled=index===0;next.textContent=index===steps.length-1?"Finish":"Next";if(!replay)tourProgress.set(key,index);}
+    const content=box(marker,title,description);content.setAttribute("aria-live","polite");
+    controls.append(back,skip,next);panel.append(content,progress,controls);paint();return panel;
   }
+  function replayTour(kind=currentTour()){
+    const dialog=e("dialog","","guide-dialog");dialog.setAttribute("aria-label","AMORA walkthrough");
+    const opener=document.activeElement;
+    const panel=tourPanel(kind,{replay:true,onFinish:()=>dialog.close()});
+    const close=e("button","Close walkthrough","section-link");close.type="button";close.addEventListener("click",()=>dialog.close());
+    dialog.append(panel,close);dialog.addEventListener("close",()=>{dialog.remove();if(opener?.isConnected)opener.focus();},{once:true});document.body.append(dialog);dialog.showModal();
+  }
+  function firstSteps(){return tourPanel("members");}
   function loginView(){
     const p=form("Welcome back",[field("id","AMORA membership ID","text",{autocomplete:"username",maxLength:24}),field("password","Password","password",{autocomplete:"current-password",maxLength:128})],async f=>{
       try{await signedIn(await api.login(value(f,"id"),String(f.get("password")||"")));}catch(error){api.clearSession();user=null;person=null;roles=[];permitted=[];throw Error("Sign-in failed. Check your AMORA ID and password or contact the administrator.");}
@@ -269,7 +297,7 @@ export function mountPortal(host, api, adapters = {}) {
     const intro=e("div","","login-intro");
     const mark=e("img");mark.src="/assets/amora-emblem.svg";mark.alt="AMORA emblem";mark.width=64;mark.height=64;
     intro.append(mark,e("span",portalName+" portal","eyebrow"),e("h1","Welcome to AMORA."),e("p","For the youth. For the future."));
-    const info=e("div","","login-panel");const help=e("div","","login-utility");help.append(button("Need help?",()=>openPageHelp(),"quiet-button"),href("Back to homepage","/","back-link"));info.append(p,e("p","Use your issued AMORA ID and password. No email required.","login-help"),help);
+    const info=e("div","","login-panel");const help=e("div","","login-utility");help.append(button("Need help?",()=>openPageHelp(),"quiet-button"),button("New here? Start guide",()=>replayTour(path==="staff"?"staff":path==="treasurer"?"treasurer":path==="it"?"it":route==="admin"?"admin":"members"),"section-link"),href("Back to homepage","/","back-link"));info.append(p,e("p","Use your issued AMORA ID and password. No email required.","login-help"),help);
     const layout=e("div","","login-layout");layout.append(intro,info);return layout;
   }
   function accountView(){
@@ -289,7 +317,7 @@ export function mountPortal(host, api, adapters = {}) {
       if(person?.kind==="member")content.prepend(href("Continue to your member workspace","/member","primary portal-link"));
     }
     if(roles.length)content.append(e("h3","Assigned workspaces"),e("p",roles.join(", ")));
-    if(active()&&!person.must_change_password)content.append(button("Replay introduction",()=>{try{localStorage.removeItem("amora.firststeps.v2:"+person.id);}catch{}if(route==="admin"){location.href="/member#Home";return;}return chooseWorkspace("Home");},"section-link"));
+    if(active()&&!person.must_change_password)content.append(button("Replay introduction",()=>replayTour(),"section-link"));
     return content;
   }
   function eventDetails(ev){
@@ -1228,7 +1256,7 @@ export function mountPortal(host, api, adapters = {}) {
         for(const node of [...result.querySelectorAll("form")]){const parent=node.parentNode,next=node.nextSibling;const fold=formDisclosure(node);parent.insertBefore(fold,next);}
         compactRows(result);
       }
-      if(user&&inScope()&&["Admin","Treasurer","Event staff"].includes(page)){const key="amora.firststeps.v2:"+person.id+":"+page;let seen=false;try{seen=localStorage.getItem(key)==="done";}catch{}if(!seen){const panel=e("div","","role-welcome");panel.append(e("strong","First time here?"),e("p",page==="Admin"?"Start with People to issue member credentials, or open Events to publish a gathering.":page==="Treasurer"?"Open Payment verification to review submitted transfers. Use Ledger for the recorded balance.":"Select your assigned event and scan an issued ticket."),button("Got it",()=>{try{localStorage.setItem(key,"done");}catch{}panel.remove();},"section-link"));result.insertBefore(panel,result.children[1]||null);}}
+      if((user&&inScope()&&["Admin","Treasurer","Event staff","IT workspace"].includes(page))||(!user&&page==="Guest")){const panel=tourPanel(currentTour());if(panel)result.insertBefore(panel,result.children[1]||null);}
       if(user&&!person?.must_change_password&&["Home","Giving","Updates","Membership","Tickets","Treasurer","Payment queue"].includes(page)){const refresh=button("Refresh",()=>render(),"section-link refresh-view");refresh.setAttribute("aria-label","Refresh "+labelFor(page));const controls=e("div","","view-utilities");controls.append(refresh,button("Help",()=>openPageHelp(),"section-link"));result.append(controls);}
       main.replaceChildren(status,result);
       if(!reducedMotion()){
