@@ -111,6 +111,79 @@ def stage_camera_capture(qr_png, path):
     path.write_bytes(header + (b"FRAME\n" + pixels) * 4)
 
 
+def upload_fixture(page, image):
+    return page.evaluate("""async ([event,png]) => {
+        const form = new FormData();
+        form.set('event', event);
+        form.set('evidence', new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))], {type:'image/png'}), 'proof.png');
+        const response = await fetch('/api/functions/v1/member-proof', {
+            method:'POST', headers:{'X-Amora-Request':'1'}, body:form
+        });
+        return response.status;
+    }""", [FIXTURE_EVENT, base64.b64encode(image).decode()])
+
+
+def attendance(page, event):
+    response = rpc(page, "event_attendance", {"p_event": event})
+    must_succeed(response, "Read event attendance")
+    return response.json()
+
+
+def check_admission_race(browser, scanner, administrator, staff, paid_ticket):
+    second = create_identity("AMR-GATETEST", "Fixture Gate Staff", ["staff"])
+    event = "00000000-0000-4000-8000-00000000a002"
+    token = "00000000-0000-4000-8000-00000000b001"
+    revoked = "00000000-0000-4000-8000-00000000b002"
+    run_sql(f"""
+      insert into public.events (id,name,starts_at,price_tzs,capacity,status)
+      values ('{event}','Free fixture',now()+interval '2 days',0,10,'published');
+      insert into public.event_staff_assignments (event_id,user_id)
+      values ('{event}','{staff}'),('{event}','{second}');
+      insert into public.event_tickets (person_id,event_id,token)
+      select id,'{event}','{token}' from public.people where login_id='AMR-PAYERTEST';
+      insert into public.event_tickets (person_id,event_id,token,revoked_at)
+      select id,'{event}','{revoked}',now() from public.people where login_id='AMR-OTHERTEST';
+    """)
+    gate_context, gate = authenticate(browser, "/staff", "AMR-GATETEST")
+    assert not rpc(gate, "event_attendance", {"p_event": FIXTURE_EVENT}).ok
+    assert not rpc(gate, "staff_scan", {"p_token": paid_ticket, "p_event": FIXTURE_EVENT, "p_admit": True}).ok
+    for code, expected in [(paid_ticket, "wrong_event"), (revoked, "revoked"), (event, "invalid")]:
+        check = rpc(gate, "staff_scan", {"p_token":code, "p_event":event, "p_admit":True})
+        must_succeed(check, "Classify a rejected ticket")
+        assert check.json()[0]["result"] == expected
+    before = attendance(gate, event)
+    assert before["admitted"] == 0 and before["revoked"] == 1 and before["valid"] == 1
+    # Launch both requests in independently authenticated browser contexts on the same clock tick.
+    start = int(time.time() * 1000) + 500
+    for page in (scanner, gate):
+        page.evaluate("""([start, event, token]) => {
+            window.admissionResult = new Promise(resolve => setTimeout(resolve, start - Date.now()))
+                .then(() => fetch('/api/rest/v1/rpc/staff_scan', {
+                    method:'POST',headers:{'Content-Type':'application/json','X-Amora-Request':'1'},
+                    body:JSON.stringify({p_event:event,p_token:token,p_admit:true})
+                })).then(response => response.json()).then(data => data[0].result);
+        }""", [start, event, token])
+    attempts = [page.evaluate("window.admissionResult") for page in (scanner, gate)]
+    assert sorted(attempts) == ["admitted", "already_used"], attempts
+    gate.reload()
+    expect(gate.get_by_role("button", name="Sign out")).to_be_visible()
+    for page in (scanner, gate, administrator):
+        totals = attendance(page, event)
+        assert totals["admitted"] == 1 and totals["duplicates"] == 1 and totals["valid"] == 0
+        assert totals["issued"] == 2 and totals["invalid"] == 3
+        results = [entry["result"] for entry in totals["recent"]]
+        assert sorted(results) == ["admitted", "already_used", "invalid", "revoked", "wrong_event"]
+    # An outstanding session must lose its operational permissions immediately on suspension.
+    person = rpc(gate, "my_person").json()
+    assert person
+    must_succeed(rpc(administrator, "set_portal_account_status", {
+        "p_person": person, "p_status": "suspended"
+    }), "Suspend fixture gate operator")
+    assert not rpc(gate, "event_attendance", {"p_event":event}).ok
+    assert not rpc(gate, "staff_scan", {"p_event":event,"p_token":token,"p_admit":True}).ok
+    gate_context.close()
+
+
 def run():
     owner = create_identity("AMR-OWNERTEST", "Fixture Owner", ["owner"])
     assert owner
@@ -211,6 +284,10 @@ def run():
                 denied = browser_request(other, "/api/rest/v1/payment_proofs?select=id&id=eq."+proof)
                 assert denied.ok and denied.json() == []
                 assert not browser_request(other, evidence_path, {"expiresIn":60}).ok
+                assert not rpc(other, "event_attendance", {"p_event":FIXTURE_EVENT}).ok
+                assert not rpc(other, "start_payment_proof_review", {"p_id":proof}).ok
+                assert upload_fixture(other, buffer.getvalue()) == 409
+                assert browser_request(other, proof_path).json() == []
                 other_context.close()
 
                 finance_context, finance = authenticate(browser, "/treasurer", "AMR-TREASTEST")
@@ -218,6 +295,10 @@ def run():
                 assert rpc(finance, "start_payment_proof_review", {"p_id":proof}).ok
                 args = {"p_id":proof,"p_amount":25000,"p_reference":"AMORA-TEST-01",
                         "p_paid_at":datetime.datetime.now(datetime.timezone.utc).isoformat()}
+                assert not rpc(payer, "review_payment_proof", args).ok
+                for amount in (0, -1, 1000000001):
+                    assert not rpc(finance, "review_payment_proof", {**args,"p_amount":amount}).ok
+                assert browser_request(payer, proof_path).json() == submitted_rows.json()
                 approvals = finance.evaluate("""args => Promise.all([1,2].map(() => fetch('/api/rest/v1/rpc/review_payment_proof', {
                   method:'POST',headers:{'Content-Type':'application/json','X-Amora-Request':'1'},body:JSON.stringify(args)
                 }).then(response => response.ok)))""", args)
@@ -277,16 +358,22 @@ def run():
                 scanner.get_by_role("button",name="Verify ticket",exact=True).click()
                 scanner.get_by_role("button",name="Confirm admission").click()
                 expect(scanner.get_by_text("Admission confirmed",exact=True)).to_be_visible()
-                expect(scanner.locator(".metric-tile").filter(has_text="Confirmed admissions in this view").locator("strong")).to_have_text("1")
+                expect(scanner.locator(".admitted-total")).to_have_text("1")
                 scanner.get_by_role("button",name="Verify ticket",exact=True).click()
                 expect(scanner.get_by_text("Already admitted",exact=True)).to_be_visible(timeout=10000)
-                expect(scanner.locator(".metric-tile").filter(has_text="Confirmed admissions in this view").locator("strong")).to_have_text("1")
+                expect(scanner.locator(".admitted-total")).to_have_text("1")
+                totals = attendance(administrator, FIXTURE_EVENT)
+                assert totals["admitted"] == 1 and totals["duplicates"] == 1
+                check_admission_race(browser, scanner, administrator, staff, ticket)
                 scanner.goto(ORIGIN + "/it")
                 expect(scanner.get_by_role("heading", name="IT workspace", exact=True)).to_be_visible()
 
                 must_succeed(settings(administrator, "member", open=False), "Close isolated member intake")
+                assert upload_fixture(payer, buffer.getvalue()) == 403
                 payer.get_by_role("button",name="Sign out",exact=True).click()
                 expect(payer.get_by_role("button",name="Sign in",exact=True)).to_be_visible()
+                assert browser_request(payer, "/api/auth/v1/user").status == 401
+                assert browser_request(payer, "/api/functions/v1/member-proof", {}).status == 401
                 payer.go_back()
                 expect(payer.get_by_role("button",name="Sign in",exact=True)).to_be_visible()
                 for context in (staff_context, finance_context, payer_context, owner_context):

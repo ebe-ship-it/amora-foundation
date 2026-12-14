@@ -1,4 +1,5 @@
 // Live application views. All financial and authorization decisions remain server-side.
+import { mountPageGuide } from "./tours.mjs";
 import { signOutKey } from "./api.mjs";
 export function mountPortal(host, api, adapters = {}) {
   const routes={members:{label:"Member",home:"Home"},admin:{label:"Administrator",home:"Admin",roles:["admin","owner"]},treasurer:{label:"Treasurer",home:"Treasurer",roles:["treasurer"]},staff:{label:"Event staff",home:"Event staff",roles:["staff"]},guest:{label:"Guest",home:"Home"}};
@@ -21,7 +22,7 @@ export function mountPortal(host, api, adapters = {}) {
   const workspaceLabel=()=>workspaceHome==="Admin"?"Administration":workspaces.find(x=>x[0]===workspaceHome)?.[1]||"Member";
   const adminIcons={"Public events":"Tickets","Member events":"Tickets",Certificates:"Membership",Tasks:"Updates",Settings:"Account",People:"Account",Events:"Tickets","Admin giving":"Giving",Communications:"Updates",Recognition:"Membership","Payment queue":"Giving",Ledger:"Treasurer","Finance history":"Treasurer",Expenses:"Treasurer",Guest:"Giving",Verify:"Admin"};
   function allowedTabs(){
-    if(!user)return scope?[]:["Home","Public events","Gallery","Guest","Verify"];
+    if(!user)return scope?[]:["Home","Public events","Gallery","Verify"];
     if(!inScope())return ["Account"];
     if(route==="admin")return [...adminPages,"Account"];
     return [...memberPages,...(can("staff")?["Event staff"]:[]),...(can("treasurer")?treasuryPages:[]),...(roles.includes("it")?["IT workspace"]:[]),"Account"];
@@ -258,7 +259,7 @@ export function mountPortal(host, api, adapters = {}) {
     members:[["Your AMORA home","Use the menu to open Events, Giving, Tickets and Membership. Your Home page shows your next event and quick actions."],["Your member card","Open Membership to find your card. Keep your ID and password private."],["Make a contribution","Open Giving. When intake is open, follow the official M-Pesa instructions, upload your receipt and wait for verification."],["Your event ticket","Open Tickets after payment is verified. Save the QR and show it to assigned event staff at the entrance."],["Need help?","Open Updates for messages and support, or use Help to replay this tour."]],
     admin:[["Manage AMORA","Start in Administration. Open the menu or choose a workspace tile."],["Add members and staff","Go to People. Issue credentials and assign appropriate duties. Give temporary passwords privately."],["Create an event","Go to Events, create a draft, review its venue and price, then publish it. Assign event staff before admission begins."],["Publish photographs","Open Gallery management, create an album linked to an event, upload photographs with permission, then publish."],["Manage payments","In Settings, the owner confirms the official M-Pesa destination with their password. Member and guest intake are separate switches. Leave them closed until ready."],["Get help anytime","Open Help from the menu to review instructions or replay this tour."]],
     treasurer:[["Your treasury workspace","Open Payment verification to see submitted receipts."],["Check the real transaction","Compare receipt details against the actual M-Pesa records. Review duplicate-reference hints; a hint alone does not prove fraud."],["Confirm or ask a question","Verify only a confirmed transfer. If information is missing, request clarification or reject with a reason."],["Reports and ledger","Use Ledger and Reports for recorded balances and PDF exports. Expenses require separate approval."]],
-    staff:[["Choose your assigned event","Open Check-in and select the correct event."],["Scan a ticket","Tap Start camera and allow camera permission. Alternatively upload a QR image or enter the ticket code."],["Verify then admit","Tap Verify ticket, then Confirm admission only when the ticket is eligible. Already admitted tickets cannot be used twice."],["Check your activity","The scanner counter reflects this open view, not total event attendance. Keep ticket codes private."]],
+    staff:[["Choose your assigned event","Open Check-in and select the correct event."],["Scan a ticket","Tap Start camera and allow camera permission. Alternatively upload a QR image or enter the ticket code."],["Verify then admit","Tap Verify ticket, then Confirm admission only when the ticket is eligible. Already admitted tickets cannot be used twice."],["Check your activity","Attendance includes all assigned scanners and refreshes every 20 seconds. Keep ticket codes private."]],
     guest:[["Welcome to AMORA","You do not need an account to use guest access."],["Find your event","View the invited events and official payment instructions. New submissions are available only when guest intake is open."],["Keep your reference private","After submitting evidence, save the private reference to check your receipt or ticket. Never share it."]],
     it:[["Your IT workspace","Use the workspace selector to move between your assigned duties and member access."],["See assigned work","Open Tasks and Updates to review requests and track your responsibilities."],["Access is role-based","IT duties do not automatically grant financial or administrative permissions. Contact leadership for help."]],
   };
@@ -340,7 +341,7 @@ export function mountPortal(host, api, adapters = {}) {
       const item=e("article","","event-slide");item.append(e("span","AMORA EVENT","eyebrow"),e("h3",ev.name),e("p",ev.description||"Details to be announced."),e("p",date(ev.starts_at)+" · "+(ev.venue||"Venue pending")),e("strong",ev.price_tzs===0?"Free":money(ev.price_tzs)));
       if(active()&&(ev.price_tzs===0?intake:memberPayments))item.append(button(ev.price_tzs===0?"Register":"Pay for this event",()=>ev.price_tzs===0?action("register_free_event",{p_event:ev.id},"Ticket created. Open Tickets to save it."):(paymentDestination="event:"+ev.id,go("Giving")),"primary"));else item.append(button("Event details",()=>eventDetails(ev),"portal-link"));return item;
     });
-    const suggest=e("article","","event-slide suggestion-slide");suggest.append(e("span","YOUR IDEAS MATTER","eyebrow"),e("h3",events.length?"Suggest the next event":"The next chapter starts with you."),e("p",events.length?"Help shape the foundation's next gathering.":"No events have been published yet. Check back for new gatherings."),user?button("Suggest an event",()=>{const form=[...document.querySelectorAll("form")].find(f=>f.querySelector("h2")?.textContent==="Suggest an event");if(form){form.closest("details").open=true;form.querySelector("input")?.focus();}},"primary"):href("Explore events","/events","portal-link"));items.push(suggest);
+    const suggest=e("article","","event-slide suggestion-slide");suggest.append(e("span","YOUR IDEAS MATTER","eyebrow"),e("h3",events.length?"Suggest the next event":"The next chapter starts with you."),e("p",events.length?"Help shape the foundation's next gathering.":"No events have been published yet. Check back for new gatherings."),user?button("Suggest an event",()=>{const form=[...document.querySelectorAll("form")].find(f=>f.querySelector("h2")?.textContent==="Suggest an event");if(form){form.closest("details").open=true;form.querySelector("input")?.focus();}},"primary"):href("Sign in to suggest an event","/member#Member%20events","portal-link"));items.push(suggest);
     rail.append(...items);rail.setAttribute("role","region");rail.setAttribute("aria-label","Upcoming event carousel");rail.tabIndex=0;const controls=e("div","","event-controls");const prev=button("←",()=>rail.scrollBy({left:-rail.clientWidth*.75,behavior:motionBehavior()})),next=button("→",()=>rail.scrollBy({left:rail.clientWidth*.75,behavior:motionBehavior()}));prev.setAttribute("aria-label","Previous event");next.setAttribute("aria-label","Next event");controls.append(prev,next);block.append(rail,controls);return block;
   }
   function paymentInstruction(destination, purpose, amount, proofLink) {
@@ -366,7 +367,7 @@ export function mountPortal(host, api, adapters = {}) {
     const available=events.filter(ev=>ev.price_tzs>0&&(!ev.starts_at||Date.parse(ev.starts_at)>Date.now()));
     const content=box(),hero=e("section","","guest-hero");hero.append(e("span","YOU ARE INVITED","eyebrow"),e("h1","Come as you are."),e("p",intake?"Join an AMORA event or request membership. No account needed.":"New submissions are closed. You can still check an existing payment or ticket without an account."));content.append(hero);
     const actions=e("div","","guest-actions");
-    for(const [label,target] of [["Check existing payment or ticket","guest-status"],...(intake?[["Pay for an event","guest-pay"],["Request membership","guest-apply"]]:[])])actions.append(button(label,()=>{const dest=content.querySelector("#"+target);if(dest){dest.tabIndex=-1;dest.focus({preventScroll:true});dest.scrollIntoView({behavior:motionBehavior()});}},"primary"));content.append(actions);
+    for(const [label,target] of [["Check existing payment or ticket","guest-status"],...(intake?[["Pay for an event","guest-pay"],["Request membership","guest-apply"]]:[])])actions.append(button(label,()=>{const dest=content.querySelector("#"+target);if(dest){dest.tabIndex=-1;(dest.querySelector("input")||dest).focus({preventScroll:true});dest.scrollIntoView({behavior:motionBehavior()});}},"primary"));content.append(actions);
     const pay=section("Event payment",e("p","Choose an event you have been invited to. Make a transfer only using verified payment instructions supplied by AMORA. This portal records completed transfers; it does not charge your bank or mobile-money account.","muted"));
     pay.id="guest-pay";
     if(!intake)pay.append(e("p","Payment submissions are currently closed. Do not send money until AMORA provides official payment details.","notice"));
@@ -386,9 +387,10 @@ export function mountPortal(host, api, adapters = {}) {
       const eventPicker=pf.querySelector('select[name="event"]');
       const paint=()=>{const ev=available.find(item=>item.id===eventPicker.value);if(ev)instructions.replaceChildren(paymentInstruction(destination,ev.name,money(ev.price_tzs),"#guest-proof"));};
       eventPicker.addEventListener("change",paint);paint();pay.append(pf);}
-    const statusPanel=section("Retrieve payment, receipt & ticket");statusPanel.id="guest-status";
+    const statusPanel=section("Retrieve payment, receipt & ticket");statusPanel.id="guest-status";statusPanel.append(e("p","Use the 64-character private code AMORA gave you after submission. Your mobile-money transaction number cannot retrieve a ticket.","muted"));
     const result=e("div","","guest-result");
     statusPanel.append(form("Check your submission",[field("code","Private payment reference","password",{maxLength:64,autocomplete:"off"})],async f=>{
+      if(!/^[a-f0-9]{64}$/.test(value(f,"code")))throw Error("Paste the complete private AMORA code.");
       const data=new FormData();data.append("action","status");data.append("code",value(f,"code"));const record=await api.guestRequest(data);
       result.replaceChildren(e("h3",record.status==="verified"?"Payment verified":record.status==="pending"?"Awaiting verification":"Payment "+record.status),e("p",record.name+" · "+record.event+" · "+money(record.amount)));
       if(record.receipt&&adapters.document)for(const format of ["pdf","png"])result.append(button("Receipt "+format.toUpperCase(),()=>adapters.document({kind:"receipt",title:record.event,name:record.name,serial:record.receipt,token:record.receipt,date:date(record.date),amount:record.amount},format)));
@@ -505,10 +507,10 @@ export function mountPortal(host, api, adapters = {}) {
       e("p","Compassion · Giving · Community · Service · Togetherness","foundation-values")));
     const values=e("div","","foundation-activities");
     for(const [icon,title,detail] of [
-      ["Giving","Give with purpose","Support foundation initiatives and contribute to a community that values accountability."],
+      ["Giving","Give with purpose","Members can check payment availability and submit receipts in Giving."],
       ["Events","Show up","Take part in gatherings, volunteer your time and build connections."],
       ["People","Grow together","Share skills and ideas and help shape the foundation’s future."],
-    ]){const item=e("article");item.append(navIcon(icon),e("h3",title),e("p",detail));values.append(item);}
+    ]){const item=e("article");item.append(navIcon(icon),e("h3",title),e("p",detail));if(icon==="Giving")item.append(href("Member giving","/member#Giving","section-link"));values.append(item);}
     purpose.append(values);
 
     const gallery=e("section","","public-gallery-feature foundation-gallery");
@@ -815,7 +817,7 @@ export function mountPortal(host, api, adapters = {}) {
     const area=page;
     const load=(areas,table,query={})=>areas.includes(area)?all(table,query):Promise.resolve([]);
     const [people,apps,events,campaigns,announcements,suggestions,expenses,support,polls,certificates,gifts,tasks]=await Promise.all([
-      load(["Admin","People","Events","Communications","Recognition"],"people",{select:"id,login_id,full_name,kind,status"}),
+      load(["Admin","People","Events","Communications","Recognition"],"people",{select:area==="Events"?"id,auth_id,login_id,full_name,kind,status":"id,login_id,full_name,kind,status"}),
       load(["Admin","People"],"membership_applications"),load(["Admin","Events"],"events"),
       load(["Admin giving"],"campaigns"),load(["Communications"],"announcements"),
       load(["Admin","Events"],"event_suggestions"),load(["Admin","Admin giving"],"expenses"),
@@ -866,13 +868,57 @@ export function mountPortal(host, api, adapters = {}) {
       }
       return n;
     })));
-    content.append(form("Create event",[field("name","Event name","text",{maxLength:120}),field("description","Description","textarea",{maxLength:2000}),field("venue","Venue","text",{maxLength:180}),field("starts","Date and time (Tanzania)","datetime-local"),field("price","Admission price (TZS)","number",{min:"0",max:"1000000000",step:"1"}),field("capacity","Capacity","number",{min:"1",max:"100000",step:"1"}),field("guest","Allow guests","text",{options:yesNo})],async f=>{
-      const starts=new Date(value(f,"starts")+"+03:00");if(Number.isNaN(starts.getTime()))throw Error("Invalid event date.");
-      await api.insert("events",{name:value(f,"name"),description:value(f,"description"),venue:value(f,"venue"),starts_at:starts.toISOString(),price_tzs:amount(f,"price",true),capacity:amount(f,"capacity"),guests_allowed:value(f,"guest")==="true",status:"draft"});report("Event created as draft.");await render();
-    },"Create draft"));
+    function eventEditor(ev){
+      const localTime=ev?.starts_at?new Date(Date.parse(ev.starts_at)+3*3600000).toISOString().slice(0,16):"";
+      return form(ev?"Edit event":"Create event",[
+        field("name","Event name","text",{maxLength:120,value:ev?.name}),
+        field("description","Description","textarea",{maxLength:2000,value:ev?.description}),
+        field("venue","Venue","text",{maxLength:180,value:ev?.venue??""}),
+        field("starts","Date and time (Tanzania)","datetime-local",{value:localTime}),
+        field("price","Admission price (TZS)","number",{min:"0",max:"1000000000",step:"1",value:ev?.price_tzs}),
+        field("capacity","Capacity","number",{min:"1",max:"100000",step:"1",value:ev?.capacity}),
+        field("guest","Allow guests","text",{options:yesNo,value:String(ev?.guests_allowed??false)})
+      ],async f=>{
+        const starts=new Date(value(f,"starts")+"+03:00");
+        if(Number.isNaN(starts.getTime()))throw Error("Enter an event date and time.");
+        const fields={
+          name:value(f,"name"),description:value(f,"description"),venue:value(f,"venue"),
+          starts_at:value(f,"starts")===localTime&&ev?.starts_at?ev.starts_at:starts.toISOString(),
+          price_tzs:amount(f,"price",true),capacity:amount(f,"capacity"),guests_allowed:value(f,"guest")==="true"
+        };
+        if(!fields.name||!fields.description||!fields.venue)throw Error("Enter a name, description and venue.");
+        if(ev){
+          if(ev.status==="published"&&!window.confirm("Save changes to "+ev.name+"? Visitors will see these changes immediately."))return;
+          await api.patch("events",ev.id,fields);
+        }else await api.insert("events",{...fields,status:"draft"});
+        await render();report(ev?"Event details saved.":"Event created as draft.");
+      },ev?"Save event":"Create draft");
+    }
+    content.append(eventEditor());
     const eventAssignments=area==="Events"?await all("event_staff_assignments",{select:"event_id,user_id"}):[];
-    const staffPeople=area==="Events"?await all("people",{select:"id,auth_id,full_name,status"}):[];
-    content.append(section("Events",...list(events,"No events.",ev=>row(ev.name,ev.status+" · "+date(ev.starts_at)+" · "+eventAssignments.filter(a=>a.event_id===ev.id).length+" assigned staff"+(eventAssignments.some(a=>a.event_id===ev.id)?" · "+eventAssignments.filter(a=>a.event_id===ev.id).map(a=>staffPeople.find(p=>p.auth_id===a.user_id)?.full_name||"Staff member").join(", "):""),...(ev.status!=="cancelled"?[confirmAction(ev.status==="published"?"Unpublish event":"Publish event",async()=>{await api.patch("events",ev.id,{status:ev.status==="published"?"draft":"published"});report("Event updated.");await render();}),confirmAction("Cancel event",async()=>{await api.patch("events",ev.id,{status:"cancelled"});report("Event cancelled.");await render();})]:[])))));
+    const staffNames=new Map(people.map(p=>[p.auth_id,p.full_name]));
+    const assignedStaff=new Map();
+    for(const assignment of eventAssignments){
+      const names=assignedStaff.get(assignment.event_id)||[];
+      names.push(staffNames.get(assignment.user_id)||"Staff member");
+      assignedStaff.set(assignment.event_id,names);
+    }
+    content.append(section("Events",...list(events,"Create a draft to plan your first event.",ev=>{
+      const names=assignedStaff.get(ev.id)||[];
+      const details=[ev.status,date(ev.starts_at),names.length+" assigned staff",names.join(", ")].filter(Boolean);
+      const actions=[button("Attendance",()=>showAttendance(ev.id,ev.name))];
+      if(ev.status!=="cancelled"){
+        const published=ev.status==="published";
+        actions.push(confirmAction(published?"Unpublish event":"Publish event",async()=>{
+          await api.patch("events",ev.id,{status:published?"draft":"published"});
+          await render();report(published?"Event unpublished.":"Event published.");
+        }),confirmAction("Cancel event",async()=>{
+          await api.patch("events",ev.id,{status:"cancelled"});
+          await render();report("Event cancelled.");
+        }));
+      }
+      return row(ev.name,details.join(" · "),...actions);
+    })));
     content.append(form("Create fundraising campaign",[field("name","Campaign name","text",{maxLength:120}),field("amount","Goal in TZS","number",{min:"1",max:"1000000000",step:"1"})],async f=>{await api.insert("campaigns",{name:value(f,"name"),goal_tzs:amount(f),published:false});report("Campaign draft created.");await render();},"Create campaign"),section("Campaigns",...list(campaigns,"No campaigns.",c=>row(c.name,money(c.goal_tzs),confirmAction(c.published?"Unpublish campaign":"Publish campaign",async()=>{await api.patch("campaigns",c.id,{published:!c.published});report("Campaign updated.");await render();})))));
     content.append(form("Publish announcement",[field("title","Title","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{await api.insert("announcements",{title:value(f,"title"),message:value(f,"message"),published:true});report("Announcement published.");await render();},"Publish"),section("Announcements",...list(announcements,"No announcements.",a=>row(a.title,a.message,confirmAction(a.published?"Unpublish":"Publish",async()=>{await api.patch("announcements",a.id,{published:!a.published});report("Announcement updated.");await render();})))));
     content.append(section("Event suggestions",...list(suggestions,"No suggestions.",s=>row(s.title,s.description))));
@@ -912,8 +958,19 @@ export function mountPortal(host, api, adapters = {}) {
         const details=e("div");details.setAttribute("aria-live","polite");
         const select=e("select"),label=e("label","Choose event");label.append(select);
         for(const ev of events.slice().sort((a,b)=>String(b.starts_at).localeCompare(String(a.starts_at)))){const option=e("option",ev.name);option.value=ev.id;select.append(option);}
-        const update=()=>{const ev=events.find(x=>x.id===select.value);if(!ev)return;details.replaceChildren(row("Event status",ev.status),row("Date and venue",date(ev.starts_at)+" · "+(ev.venue||"Venue pending")),row("Admission",money(ev.price_tzs)+" · Capacity "+ev.capacity),row("Staff assigned",String(eventAssignments.filter(a=>a.event_id===ev.id).length)));};
-        select.addEventListener("change",update);update();planner.append(label,details,button("Manage event photographs",()=>go("Manage gallery"),"section-link"));
+        const update=()=>{
+          const ev=events.find(x=>x.id===select.value);
+          if(!ev)return;
+          const actions=e("div","","live-actions");
+          actions.append(button("Attendance",()=>showAttendance(ev.id,ev.name),"primary"),
+            button("Manage event photographs",()=>openEventGallery(ev.id),"section-link"));
+          details.replaceChildren(row("Event status",ev.status),
+            row("Date and venue",date(ev.starts_at)+" · "+(ev.venue||"Venue pending")),
+            row("Admission",money(ev.price_tzs)+" · Capacity "+ev.capacity),
+            row("Staff assigned",String(assignedStaff.get(ev.id)?.length||0)),actions);
+          if(ev.status!=="cancelled")details.append(formDisclosure(eventEditor(ev)));
+        };
+        select.addEventListener("change",update);update();planner.append(label,details);
       }
       result.insertBefore(planner,result.children[1]||null);
       if(can("staff"))result.append(section("Assigned ticket check-in",button("Open check-in",()=>chooseWorkspace("Event staff"),"section-link")));
@@ -955,7 +1012,8 @@ export function mountPortal(host, api, adapters = {}) {
       const rows=await all(selection.table,query);
       if(rows.length>1000)throw Error("Choose a shorter date range to export 1,000 records or fewer.");
       const name=selection.options?.find(item=>item.value===id)?.label;
-      const title=selection.label+(name?" · "+name:"");
+      const period=from||through?" · "+(from||"Start")+" to "+(through||"Latest")+" EAT":"";
+      const title=selection.label+(name?" · "+name:"")+period;
       const table=selection.table;
       const peopleNames=new Map(people.map(p=>[p.id,p.full_name]));
       const columns=table==="ledger"?[["Entry",1.4],["Amount (TZS)",1.1],["Recorded",1.4],["Ledger ID",2.4]]:
@@ -965,6 +1023,12 @@ export function mountPortal(host, api, adapters = {}) {
         table==="expenses"?[item.title,money(item.amount_tzs),item.status,date(item.created_at)]:
         [peopleNames.get(item.person_id)||"Unavailable",item.purpose,money(item.amount_tzs),item.status,item.reference,date(item.paid_at)]);
       const {reportDownload}=await import("./documents.mjs");
+      if(rows.length&&table==="payments"){
+        const verified=rows.filter(item=>item.status==="verified");
+        data.push(["Verified total",verified.length+" transfers",money(sum(verified)),"","",""]);
+      }else if(rows.length&&table==="ledger"){
+        data.push(["Net movement",money(sum(rows)),"",""]);
+      }
       await reportDownload(title,columns,data);
     },"Download PDF");
     const kind=reportForm.querySelector('[name="kind"]'),record=reportForm.querySelector('[name="record"]');
@@ -981,28 +1045,95 @@ export function mountPortal(host, api, adapters = {}) {
       record.replaceChildren(placeholder,...options.map(item=>{const option=e("option",item.label);option.value=item.value;return option;}));
     }
     kind.addEventListener("change",updateRecords);updateRecords();
-    return box(workspaceHeading("Reports","Download readable PDF records for the selected period."),reportForm);
+    return box(workspaceHeading("Reports","Dates use Tanzania time. Contribution reports include only verified transfers. The payment register shows all statuses."),reportForm);
   }
 
   async function treasurerView(){
     if(!can("treasurer"))throw Error("Treasurer privileges required.");
     const load=(areas,table,query={})=>areas.includes(page)?all(table,query):Promise.resolve([]);
     const [proofs,payments,ledger,expenses,people]=await Promise.all([load(["Treasurer","Payment queue"],"payment_proofs",{select:proofColumns}),load(["Treasurer","Payment queue","Finance history","Ledger"],"payments"),load(["Treasurer","Ledger"],"ledger"),load(["Treasurer","Expenses"],"expenses"),load(["Payment queue","Finance history","Ledger"],"people",{select:"id,full_name,kind,status"})]);
-    const personName=id=>people.find(p=>p.id===id)?.full_name||"Former or unavailable member";
+    const namesById=new Map(people.map(p=>[p.id,p.full_name]));
+    const personName=id=>namesById.get(id)||"Former or unavailable member";
     const review=section("Payment verification",...list(payments.filter(p=>p.status==="pending"),"No pending payments.",p=>row(personName(p.person_id),money(p.amount_tzs)+" · "+p.reference+" · "+p.purpose,button("View payment proof",async()=>{const link=await api.signedUrl("payment-evidence",p.id+"/evidence");const dialog=e("dialog","","guide-dialog payment-evidence-dialog");const a=href("Open proof in a new tab",link,"section-link");a.target="_blank";a.rel="noopener noreferrer";const img=e("img");img.alt="Submitted payment evidence";img.src=link;img.addEventListener("error",()=>img.remove());dialog.append(e("h2","Payment proof"),e("p",personName(p.person_id)+" · "+money(p.amount_tzs)+" · "+p.reference),img,a,button("Close",()=>dialog.close(),"primary"));dialog.addEventListener("close",()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();}),button("Verify transfer",async()=>{if(window.confirm("Have you independently confirmed the actual transfer in the treasurer account?"))await action("verify_payment",{p_id:p.id},"Payment verified.");},"primary"),button("Reject",()=>{const reason=window.prompt("Rejection reason");if(reason?.trim())return action("reject_payment",{p_id:p.id,p_reason:reason.trim()},"Payment rejected.");}))));
     const waiting=proofs.filter(p=>["submitted","clarification"].includes(p.status));
     const proofQueue=section("New payment proofs");
     const normalizeReference=ref=>String(ref||"").trim().toUpperCase().replace(/\s+/g,"");
-    const suggestedCounts=new Map(),recordedReferences=new Set(payments.map(p=>normalizeReference(p.reference)).filter(Boolean));
-    for(const p of waiting){const ref=normalizeReference(p.suggested_reference);if(ref)suggestedCounts.set(ref,(suggestedCounts.get(ref)||0)+1);}
-    const reviewHints=p=>{const ref=normalizeReference(p.suggested_reference),hints=[];if(!ref)hints.push("No reference extracted from the receipt.");if(ref&&suggestedCounts.get(ref)>1)hints.push("Suggested reference also appears on another pending proof.");if(ref&&recordedReferences.has(ref))hints.push("Suggested reference matches an existing payment record.");return hints;};
+    const matches=new Map();
     if(page==="Payment queue"){
-      const flagged=waiting.filter(p=>reviewHints(p).length);
-      proofQueue.append(e("p",flagged.length+" of "+waiting.length+" new proofs have review hints. Hints use unverified receipt suggestions, not bank confirmation, and never automatically reject or approve a payment.","notice"));
+      for(const transfer of [...payments,...waiting]){
+        const reference=normalizeReference(transfer.reference||transfer.suggested_reference);
+        if(!reference)continue;
+        if(!matches.has(reference))matches.set(reference,[]);
+        matches.get(reference).push(transfer);
+      }
+      proofQueue.append(e("p","Match each receipt to the recipient’s M-Pesa records. A suggested reference can be incorrect.","notice"));
     }
-    for(const p of waiting){
+    const duplicateMatches=p=>(matches.get(normalizeReference(p.reference||p.suggested_reference))||[]).filter(other=>other.id!==p.id);
+    const entries=[];
+    function filtersFor(records,queue){
+      const controls=e("form","","live-form");
+      controls.addEventListener("submit",event=>event.preventDefault());
+      controls.style.setProperty("grid-template-columns","repeat(auto-fit,minmax(min(100%,190px),1fr))");
+      const search=e("input");search.type="search";
+      const status=e("select"),event=e("select"),day=e("input");day.type="date";
+      const addOption=(select,id,title)=>{const option=e("option",title);option.value=id;select.append(option);};
+      addOption(status,"","All statuses");
+      for(const state of (queue?["Possible duplicate","Missing reference","Submitted","Under review","More information needed","Pending"]:["Verified","Pending","Rejected","Reversed"])){
+        addOption(status,state,state);
+      }
+      addOption(event,"","All events and purposes");
+      const events=new Map(records.filter(({record})=>record.event_id).map(({record})=>[record.event_id,record.purpose]));
+      for(const [id,title] of events)addOption(event,id,title);
+      const count=e("p","","muted");count.setAttribute("role","status");
+      const eatDate=timestamp=>new Date(Date.parse(timestamp)+10800000).toISOString().slice(0,10);
+      function update(){
+        let visible=0;
+        const query=search.value.trim().toLowerCase();
+        for(const {record,node,duplicate} of records){
+          const ref=record.reference||record.suggested_reference;
+          const state=record.reference?record.status[0].toUpperCase()+record.status.slice(1):proofLabel(record);
+          const match=status.value==="Missing reference"?!ref:status.value==="Possible duplicate"?duplicate:!status.value||state===status.value;
+          const text=[personName(record.person_id),record.purpose,ref].join(" ").toLowerCase();
+          const timestamp=queue?record.created_at:record.paid_at;
+          node.hidden=!match||(event.value&&event.value!==record.event_id)||
+            (day.value&&day.value!==eatDate(timestamp))||!text.includes(query);
+          if(node.hidden)node.style.setProperty("display","none","important");
+          else {node.style.setProperty("display","");visible++;}
+        }
+        count.textContent=visible?visible+" of "+records.length+" shown":"No matches. Try clearing the filters.";
+      }
+      for(const [title,control] of [["Search name, purpose or reference",search],["Status",status],["Event",event],[queue?"Submitted on (EAT)":"Paid on (EAT)",day]]){
+        if(control===event&&!events.size)continue;
+        control.setAttribute("aria-label",title);
+        const label=e("label",title);label.append(control);controls.append(label);
+        control.addEventListener("input",update);
+      }
+      controls.append(button("Clear filters",()=>{
+        for(const field of [search,status,event,day])field.value="";
+        update();
+      },"section-link"),count);
+      update();
+      return controls;
+    }
+    function showMatches(item,record){
+      const duplicates=duplicateMatches(record);
+      entries.push({record,node:item,duplicate:duplicates.length>0});
+      if(!record.reference&&!record.suggested_reference)item.append(e("p","No suggested reference. Check the original receipt.","notice"));
+      if(!duplicates.length)return;
+      const related=e("div");
+      for(const match of duplicates){
+        const details=[personName(match.person_id),match.purpose,match.status,match.reference||match.suggested_reference,date(match.paid_at||match.created_at)];
+        related.append(e("p",details.join(" · ")));
+      }
+      item.append(disclosure("Possible duplicate · "+duplicates.length+" matching references",related));
+    }
+    if(page==="Payment queue"){
+      const pending=payments.filter(p=>p.status==="pending");
+      review.querySelectorAll(".live-line").forEach((node,index)=>showMatches(node,pending[index]));
+    }
+    if(page==="Payment queue")for(const p of waiting){
       const item=e("article","","proof-review-card");item.append(e("span",proofLabel(p),"eyebrow"),e("h3",personName(p.person_id)),e("p",p.purpose+" · "+date(p.created_at),"muted"));if(p.review_reason)item.append(e("p","Previous message: "+p.review_reason,"muted"));if(p.member_reply)item.append(e("p","Member reply: "+p.member_reply,"notice"));
-      for(const hint of reviewHints(p))item.append(e("p",hint,"notice"));
+      showMatches(item,p);
       const preview=button("View receipt",async()=>{const url=await api.signedUrl("payment-evidence",p.id+"/evidence");const dialog=e("dialog","","guide-dialog payment-evidence-dialog");const link=href("Open original file",url,"section-link");link.target="_blank";link.rel="noopener noreferrer";const img=e("img");img.alt="Payment receipt";img.src=url;img.addEventListener("error",()=>img.remove());dialog.append(e("h2","Payment evidence"),img,link,button("Close",()=>dialog.close(),"primary"));dialog.addEventListener("close",()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();},"primary");item.append(preview);
       if(p.status==="submitted"&&!p.review_started_at)item.append(button("Start review",
         ()=>action("start_payment_proof_review",{p_id:p.id},"Proof is under review."),"quiet-button"));
@@ -1022,12 +1153,17 @@ export function mountPortal(host, api, adapters = {}) {
       proofQueue.append(item);
     }
     if(!waiting.length)proofQueue.append(e("p","No new proofs awaiting review.","empty"));
-    const history=section("Financial history",...list(payments,"No payments.",p=>row(personName(p.person_id),money(p.amount_tzs)+" · "+p.status+" · "+p.reference,...(p.status==="verified"?[button("Reverse",()=>{const reason=window.prompt("Reason for the audited reversal");if(reason?.trim()&&window.confirm("Record a financial reversal?"))return action("reverse_verified_payment",{p_id:p.id,p_reason:reason.trim()},"Reversal recorded.");})]:[]))));
+    const history=section("Financial history",...list(page==="Finance history"?payments:[],"No payments.",p=>row(personName(p.person_id),[money(p.amount_tzs),p.status,p.reference,p.purpose,date(p.paid_at),p.review_reason].filter(Boolean).join(" · "),...(p.status==="verified"?[button("Reverse",()=>{const reason=window.prompt("Reason for the audited reversal");if(reason?.trim()&&window.confirm("Record a financial reversal?"))return action("reverse_verified_payment",{p_id:p.id,p_reason:reason.trim()},"Reversal recorded.");})]:[]))));
+    if(page==="Finance history"&&payments.length){
+      const records=Array.from(history.querySelectorAll(".live-line"),(node,index)=>({node,record:payments[index]}));
+      history.insertBefore(filtersFor(records,false),history.children[1]);
+    }
+    if(entries.length)proofQueue.insertBefore(filtersFor(entries,true),proofQueue.children[1]);
     const balance=section("Recorded ledger",e("div",money(sum(ledger)),"money big"),e("p","Ledger total, not a live bank balance.","muted"),...list(ledger,"No ledger entries.",l=>row(l.kind,money(l.amount_tzs)+" · "+date(l.created_at))));
     const exportReport=async(title,columns,records)=>{const {reportDownload}=await import("./documents.mjs");await reportDownload(title,columns,records);};
     const paymentReport=()=>exportReport("Payment register",[["Member / guest",2.5],["Purpose",2],["Amount (TZS)",1.3],["Status",1.2],["Reference",1.6],["Date",1.4]],payments.map(p=>[personName(p.person_id),p.purpose,money(p.amount_tzs),p.status,p.reference,date(p.paid_at)]));
     const memberReport=()=>exportReport("Member contribution summary",[["Member",3],["General giving",1.6],["Events",1.5],["Campaigns",1.5],["Verified total",1.6],["Pending",1.5]],people.filter(p=>p.kind==="member").sort((a,b)=>a.full_name.localeCompare(b.full_name)).map(member=>{const ownPayments=payments.filter(p=>p.person_id===member.id),verified=ownPayments.filter(p=>p.status==="verified");return [member.full_name,money(sum(verified.filter(p=>!p.event_id&&!p.campaign_id))),money(sum(verified.filter(p=>p.event_id))),money(sum(verified.filter(p=>p.campaign_id&&!p.event_id))),money(sum(verified)),money(sum(ownPayments.filter(p=>p.status==="pending")))];}));
-    history.append(button("Download payment register PDF",paymentReport,"section-link"),button("Download member contribution PDF",memberReport,"section-link"));
+    history.append(button("Download full payment register PDF",paymentReport,"section-link"),button("Download member contribution PDF",memberReport,"section-link"));
     if(page==="Ledger"){const contributions=await all("contributions",{select:"id,payment_id,person_id"});const names=new Map(contributions.map(c=>[c.id,personName(c.person_id)]));
       balance.append(button("Download ledger PDF",()=>exportReport("Ledger report",[["Member / guest",2.5],["Entry type",1.4],["Amount (TZS)",1.4],["Date",1.6],["Entry reference",2]],ledger.map(l=>[l.contribution_id?names.get(l.contribution_id)||"Unavailable member":"Foundation expense",l.kind,money(l.amount_tzs),date(l.created_at),l.id])),"section-link"),button("Download payment register PDF",paymentReport,"section-link"),button("Download member contribution PDF",memberReport,"section-link"));}
     const metrics=e("div","","metrics-grid");for(const [label,value] of [["Recorded balance",money(sum(ledger))],["Proofs awaiting review",waiting.length+payments.filter(p=>p.status==="pending").length],["Verified transfers",payments.filter(p=>p.status==="verified").length],["Pending expenses",expenses.filter(x=>x.status==="pending").length]]){const tile=e("div","","metric-tile");tile.append(e("p",label),e("strong",value));metrics.append(tile);}
@@ -1045,39 +1181,135 @@ export function mountPortal(host, api, adapters = {}) {
       ||"Ticket could not be checked";
   }
 
+  function attendancePanel(eventId, expanded=false){
+    const count=e("strong","…","admitted-total");
+    const status=e("p","Loading attendance…","muted");
+    const search=e("input");search.type="search";search.placeholder="Find attendee, ticket, staff or result";
+    search.setAttribute("aria-label","Search recent scans");
+    const history=e("div","","stack");
+    const stats=e("div","","metrics-grid");
+    const detail=disclosure("Attendance and recent scans",box(stats,search,history));
+    detail.open=expanded;
+    const panel=section("Confirmed admissions",count,status,detail);
+    let recent=[],generation=0;
+    function filtered(){
+      const query=search.value.trim().toLowerCase();
+      return recent.filter(item=>[item.attendee,item.staff,item.ticket_id,date(item.scanned_at),scanLabel(item.result)]
+        .join(" ").toLowerCase().includes(query));
+    }
+    function paint(){
+      history.replaceChildren(...list(filtered(),"No matching scans.",item=>row(
+        scanLabel(item.result)+" · "+(item.attendee||"Unknown ticket"),
+        [date(item.scanned_at)+" EAT",item.staff,item.ticket_id].filter(Boolean).join(" · ")
+      )));
+    }
+    search.addEventListener("input",paint);
+    const download=button("Download scan report PDF",async()=>{
+      const rows=filtered().map(item=>[date(item.scanned_at),item.attendee||"—",scanLabel(item.result),item.staff||"—"]);
+      if(!rows.length)throw Error("No scans match this search.");
+      const {reportDownload}=await import("./documents.mjs");
+      await reportDownload("Recent event scans · EAT",[["Time",2],["Attendee",2],["Result",2],["Staff",2]],rows);
+    },"section-link");
+    detail.append(download);
+    async function refresh(){
+      const request=++generation;
+      try{
+        const data=await api.rpc("event_attendance",{p_event:eventId});
+        if(request!==generation)return;
+        count.textContent=String(data.admitted);
+        recent=data.recent;
+        status.textContent=data.issued+" tickets issued · "+data.valid+" ready to enter · "+(data.issued?Math.round(100*data.admitted/data.issued):0)+"% admitted";
+        stats.replaceChildren(...[["Revoked",data.revoked],["Repeat attempts",data.duplicates],["Other declined scans",data.invalid]].map(([title,n])=>row(title,String(n))));
+        paint();
+      }catch{
+        if(request!==generation)return;
+        count.textContent="—";status.textContent="Attendance unavailable. Check your connection and refresh.";
+        stats.replaceChildren();recent=[];history.replaceChildren();
+      }
+    }
+    panel.append(button("Refresh attendance",refresh,"section-link"));
+    const timer=setInterval(()=>{if(panel.isConnected&&!document.hidden)void refresh();},20000);
+    const dispose=()=>{generation++;clearInterval(timer);};
+    void refresh();
+    return {panel,refresh,dispose};
+  }
+
+  function showAttendance(id,name){
+    const dialog=e("dialog","","guide-dialog");
+    dialog.setAttribute("aria-label","Attendance for "+name);
+    const dashboard=attendancePanel(id,true);
+    dialog.append(button("Close",()=>dialog.close()),e("h2",name),dashboard.panel);
+    dialog.addEventListener("close",()=>{dashboard.dispose();dialog.remove();},{once:true});
+    cleanups.push(()=>dialog.close());
+    document.body.append(dialog);dialog.showModal();
+  }
+
   async function staffView(){
     if(!can("staff"))throw Error("Event staff privileges required.");
     const [assignments,events]=await Promise.all([all("event_staff_assignments",{select:"event_id",user_id:"eq."+user.id}),all("events",{select:"id,name",status:"eq.published"})]);
     const assigned=events.filter(ev=>assignments.some(a=>a.event_id===ev.id));
     if(!assigned.length)return box(workspaceHeading("Event admission","Your assigned events"),section("No assigned events",e("p","Ask an administrator to assign you to a published event. Your scanner becomes available when an event is assigned.")));
     const result=e("div","","card section");result.setAttribute("role","status");
-    const sessionCounts=new Map(),sessionCount=e("strong","0"),sessionLabel=e("p","Confirmed admissions in this scanner view");
-    const sessionTile=e("div","","metric-tile");sessionTile.append(sessionLabel,sessionCount);
-    const sessionPanel=section("Scanner activity",sessionTile,e("p","This count only includes successful admissions from this open scanner view. It resets when you leave or refresh and is not total event attendance.","muted"));
+    let dashboard,attempt=0;
+    const sessionPanel=e("div");
+    function clearCheck(){
+      attempt++;result.replaceChildren();delete result.dataset.verdict;
+    }
+    function verdict(record){
+      result.dataset.verdict=["admitted","eligible"].includes(record?.result)?"valid":record?.result==="wrong_event"?"review":"declined";
+      result.replaceChildren(e("h2",scanLabel(record?.result)),e("p",record?.attendee||""),e("p",record?.event_name||""));
+    }
     const scanner=form("Verify event ticket",[field("event","Assigned event","text",{options:assigned.map(ev=>opt(ev.id,ev.name))}),field("token","QR ticket identifier","text",{maxLength:36})],async f=>{
-      const event=value(f,"event"),token=value(f,"token");
+      clearCheck();
+      const event=value(f,"event"),token=value(f,"token"),current=attempt;
       if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(token))throw Error("Invalid ticket identifier.");
-      const data=await api.rpc("staff_scan",{p_token:token,p_event:event,p_admit:false});const record=data?.[0];result.replaceChildren(e("h2",scanLabel(record?.result)),e("p",record?.attendee||""),e("p",record?.event_name||""));
-      if(record?.result==="eligible")result.append(confirmAction("Confirm admission",async()=>{const admission=await api.rpc("staff_scan",{p_token:token,p_event:event,p_admit:true});result.replaceChildren(e("h2",scanLabel(admission?.[0]?.result)));if(admission?.[0]?.result==="admitted"||admission?.[0]?.result==="checked_in"){sessionCounts.set(event,(sessionCounts.get(event)||0)+1);updateSessionCount();}}));
+      async function check(admit){
+        result.replaceChildren(e("p","Checking admission…"));
+        try{
+          const [record]=await api.rpc("staff_scan",{p_token:token,p_event:event,p_admit:admit});
+          if(current!==attempt)return;
+          verdict(record);
+          void dashboard.refresh();
+          return record;
+        }catch{
+          if(current===attempt){
+            result.dataset.verdict="review";
+            result.replaceChildren(e("h2","Admission unconfirmed"),e("p","Check your connection and verify the ticket again before allowing entry."));
+          }
+        }
+      }
+      const record=await check(false);
+      if(record?.result==="eligible")result.append(e("p","Check the attendee’s name before confirming entry."),confirmAction("Confirm admission",()=>check(true)));
     },"Verify ticket");
     const eventSelect=scanner.elements.namedItem("event");
-    const updateSessionCount=()=>{sessionCount.textContent=String(sessionCounts.get(eventSelect.value)||0);sessionLabel.textContent="Confirmed admissions in this view · "+(assigned.find(ev=>ev.id===eventSelect.value)?.name||"Assigned event");};
-    sessionCount.setAttribute("aria-live","polite");eventSelect.addEventListener("change",updateSessionCount);updateSessionCount();
+    function selectEvent(){
+      clearCheck();dashboard?.dispose();
+      dashboard=attendancePanel(eventSelect.value);
+      sessionPanel.replaceChildren(dashboard.panel);
+    }
+    eventSelect.addEventListener("change",selectEvent);
+    scanner.elements.namedItem("token").addEventListener("input",clearCheck);
+    selectEvent();cleanups.push(()=>dashboard.dispose());
     const camera=e("section","","scanner-stage"),cameraStatus=e("p","Choose an event, then scan its ticket.","muted");cameraStatus.setAttribute("role","status");
     const frame=e("div","","scanner-frame");frame.append(navIcon("Event staff"),e("span","Position the QR inside the frame"));camera.append(frame,cameraStatus);
     let stream=null,running=false,timer=0,video=null,cameraAttempt=0;
     const stop=()=>{cameraAttempt++;running=false;clearTimeout(timer);stream?.getTracks().forEach(t=>t.stop());stream=null;video?.remove();video=null;cameraStatus.textContent="Camera stopped. Enter a ticket code or start again.";};
     cleanups.push(stop);
     const loadDecoder=()=>new Promise((resolve,reject)=>{if(typeof window.jsQR==="function"){resolve(window.jsQR);return;}const script=e("script");script.src="/assets/jsqr.js";script.onload=()=>typeof window.jsQR==="function"?resolve(window.jsQR):reject(Error("QR decoder unavailable"));script.onerror=()=>reject(Error("QR decoder unavailable"));document.head.append(script);});
-    const accept=raw=>{const code=String(raw||"").trim();if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(code)){cameraStatus.textContent="Not an AMORA ticket. Try a different QR.";return false;}scanner.elements.namedItem("token").value=code;stop();cameraStatus.textContent="Ticket detected. Press Verify ticket to check admission.";return true;};
+    const accept=raw=>{clearCheck();const code=String(raw||"").trim();if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(code)){cameraStatus.textContent="Not an AMORA ticket. Try a different QR.";return false;}scanner.elements.namedItem("token").value=code;stop();cameraStatus.textContent="Ticket detected. Press Verify ticket to check admission.";return true;};
     const decode=async(source)=>{const w=source.videoWidth||source.naturalWidth,h=source.videoHeight||source.naturalHeight;if(!w||!h)return null;const c=e("canvas");const scale=Math.min(1,720/Math.max(w,h));c.width=Math.round(w*scale);c.height=Math.round(h*scale);const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(source,0,0,c.width,c.height);const decoder=await loadDecoder();return decoder(g.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:"attemptBoth"})?.data;};
     camera.append(button("Start camera",async()=>{if(running)return;if(!navigator.mediaDevices?.getUserMedia){cameraStatus.textContent="Camera is unavailable in this browser. Upload a QR image or enter its code.";return;}running=true;const attempt=++cameraAttempt;try{await loadDecoder();if(attempt!==cameraAttempt)return;const opened=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});if(attempt!==cameraAttempt){opened.getTracks().forEach(track=>track.stop());return;}stream=opened;if(!running||!camera.isConnected){stop();return;}video=e("video");video.autoplay=true;video.muted=true;video.playsInline=true;video.srcObject=stream;frame.prepend(video);await video.play();cameraStatus.textContent="Scanning…";const tick=async()=>{if(!running)return;try{const raw=await decode(video);if(running&&raw&&accept(raw))return;}catch{}if(running)timer=setTimeout(tick,250);};void tick();}catch{stop();cameraStatus.textContent="Camera could not start. Allow camera access, upload a QR image or enter the code.";}},"primary"),button("Stop camera",stop,"section-link"));
     const upload=e("input");upload.type="file";upload.accept="image/*";const label=e("label","Scan a saved QR image");label.append(upload);camera.append(label);
     upload.addEventListener("change",async()=>{const file=upload.files?.[0];if(!file)return;if(file.size>8*1024*1024){cameraStatus.textContent="Choose an image smaller than 8 MB.";return;}const url=URL.createObjectURL(file);try{const image=new Image();image.src=url;await image.decode();if(!accept(await decode(image)))cameraStatus.textContent="No valid ticket detected. Try a clearer image.";}catch{cameraStatus.textContent="Image could not be scanned. Enter the ticket code instead.";}finally{URL.revokeObjectURL(url);upload.value="";}});
-    return box(workspaceHeading("Event admission","Scan or enter an issued ticket, then confirm admission."),sessionPanel,camera,scanner,result);
+    return box(workspaceHeading("Event admission","Scan or enter an issued ticket, then confirm admission."),camera,scanner,result,sessionPanel);
+  }
+  let galleryEvent="";
+  function openEventGallery(eventId){
+    galleryEvent=eventId;
+    return go("Manage gallery");
   }
   async function galleryAdminView(){
-    if(!admin()||await api.rpc("can_manage_gallery")!==true)return box(workspaceHeading("Gallery management","Your session is not authorized to manage photographs."),section("Access restricted",e("p","Sign in with an authorized administrator account. If stronger verification is required, open account security."),button("Account security",()=>go("Account"),"section-link"),button("Return to overview",()=>go("Admin"),"section-link")));
+    if(!admin()||await api.rpc("can_manage_gallery")!==true)return box(workspaceHeading("Gallery management","Your session is not authorized to manage photographs."),section("Access restricted",e("p","Sign in with an authorized administrator account."),button("Account security",()=>go("Account"),"section-link"),button("Return to overview",()=>go("Admin"),"section-link")));
     const [albums,photos,events]=await Promise.all([all("gallery_albums"),all("gallery_photos"),all("events",{select:"id,name"})]);
     const content=box(workspaceHeading("Gallery management","Create event-linked albums, review approved photographs and manage publication."));
     const metrics=e("div","","metrics-grid");
@@ -1094,6 +1326,14 @@ export function mountPortal(host, api, adapters = {}) {
     const createAlbum=form("Create album",[field("title","Album title","text",{maxLength:100}),field("description","Description","textarea",{required:false,maxLength:1500}),field("category","Category","text",{options:[opt("event","Event"),opt("charity","Charity"),opt("memory","Foundation memories")]}),field("date","Photo date","date"),field("event","Linked event","text",{required:false,options:[opt("","None"),...events.map(ev=>opt(ev.id,ev.name))]})],async f=>{
       await api.insert("gallery_albums",{title:value(f,"title"),description:value(f,"description"),category:value(f,"category"),photo_date:value(f,"date"),event_id:value(f,"event")||null,published:false});report("Album draft created.");await render();
     },"Create album");
+    if(events.some(ev=>ev.id===galleryEvent)){
+      eventFilter.value=galleryEvent;
+      createAlbum.elements.namedItem("event").value=galleryEvent;
+    }
+    eventFilter.addEventListener("change",()=>{
+      galleryEvent=eventFilter.value;
+      createAlbum.elements.namedItem("event").value=galleryEvent==="unlinked"?"":galleryEvent;
+    });
     content.append(formDisclosure(createAlbum),filters,collection);
     if(!albums.length)collection.append(section("Albums",e("p","No albums yet. Create an album above to upload event photographs.","empty")));
     for(const album of albums){
@@ -1106,20 +1346,96 @@ export function mountPortal(host, api, adapters = {}) {
       controls.append(formDisclosure(form("Edit album details",[field("title","Album title","text",{maxLength:100,value:album.title}),field("description","Description","textarea",{required:false,maxLength:1500,value:album.description||""}),field("event","Linked event","text",{required:false,options:[opt("","None"),...events.map(ev=>opt(ev.id,ev.name))],value:album.event_id||""})],async f=>{
         await api.patch("gallery_albums",album.id,{title:value(f,"title"),description:value(f,"description"),event_id:value(f,"event")||null});report("Album details updated.");await render();
       },"Save album details")));
-      controls.append(formDisclosure(form("Upload approved photograph",[field("caption","Photo caption","text",{maxLength:240}),field("file","Photograph","file",{accept:"image/jpeg,image/png,image/webp"}),field("download","Permit original download","text",{options:yesNo,value:"false"})],async f=>{
-        if(!window.confirm("Confirm the foundation has permission to publish this photograph."))return;
-        const file=f.get("file");if(!(file instanceof File)||!file.size||file.size>4194304||!["image/jpeg","image/png","image/webp"].includes(file.type))throw Error("Select a valid image up to 4 MB.");
-        const bitmap=await createImageBitmap(file);const canvas=e("canvas");const ratio=Math.min(1,1200/Math.max(bitmap.width,bitmap.height));canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
-        const preview=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",.83));if(!preview||preview.type!=="image/webp"||preview.size>4194304)throw Error("The preview could not be created.");
-        const metadata=(await api.insert("gallery_photos",{album_id:album.id,caption:value(f,"caption"),position:items.length?Math.max(...items.map(p=>p.position))+1:0,approved:false,featured:false,is_cover:false,allow_download:value(f,"download")==="true"}))?.[0];
-        if(!metadata?.preview_path||!metadata?.original_path)throw Error("Photo metadata was not created.");
-        try{await api.upload("amora-gallery",metadata.original_path,file);await api.upload("amora-gallery",metadata.preview_path,preview);await api.patch("gallery_photos",metadata.id,{approved:true});report("Photo uploaded and approved.");}
-        catch{report("Upload was incomplete. The photo remains unapproved; remove the draft and retry.",true);}
+      const previews=e("div","","stack"),progress=e("p","","muted");
+      progress.setAttribute("role","status");
+      const upload=form("Upload photographs",[
+        field("file","Photographs • up to 4 MB each","file",{accept:"image/jpeg,image/png,image/webp"}),
+        field("download","Permit original download","text",{options:yesNo,value:"false"}),
+      ],async f=>{
+        const files=f.getAll("file");
+        if(!files.length||files.some(file=>!(file instanceof File)||!file.size||file.size>4194304||
+          !["image/jpeg","image/png","image/webp"].includes(file.type)))throw Error("Choose JPEG, PNG or WebP files up to 4 MB each.");
+        const captions=files.map((_,index)=>value(f,"caption"+index));
+        if(captions.some(caption=>!caption))throw Error("Write a descriptive caption for each photograph.");
+        if(!window.confirm("Confirm permission to publish all selected photos, including consent from guardians for children. Approved photos in published albums appear immediately."))return;
+        let completed=0;
+        const start=items.reduce((max,item)=>Math.max(max,item.position+1),0);
+        picker.disabled=true;
+        try{
+          for(const [index,file] of files.entries()){
+            progress.textContent="Uploading "+(index+1)+" of "+files.length;
+            const canvas=e("canvas");
+            const bitmap=await createImageBitmap(file);
+            try{
+              const ratio=Math.min(1,1200/Math.max(bitmap.width,bitmap.height));
+              canvas.width=Math.max(1,Math.round(bitmap.width*ratio));
+              canvas.height=Math.max(1,Math.round(bitmap.height*ratio));
+              canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);
+            }finally{bitmap.close();}
+            const preview=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",.83));
+            if(!preview||preview.type!=="image/webp"||preview.size>4194304)throw Error("Preview unavailable");
+            const metadata=(await api.insert("gallery_photos",{album_id:album.id,caption:captions[index],position:start+index,
+              approved:false,featured:false,is_cover:false,allow_download:value(f,"download")==="true"}))?.[0];
+            if(!metadata?.preview_path||!metadata.original_path)throw Error("Missing paths");
+            await api.upload("amora-gallery",metadata.original_path,file);
+            await api.upload("amora-gallery",metadata.preview_path,preview);
+            await api.patch("gallery_photos",metadata.id,{approved:true});
+            completed++;
+          }
+          report("Uploaded and approved "+completed+" of "+files.length+" photographs.");
+        }catch{
+          report("Confirmed "+completed+" of "+files.length+" uploads. Check the album for drafts before retrying the remaining files.",true);
+        }finally{picker.disabled=false;}
         await render();
-      },"Upload photo"),"Upload photograph"));
+      },"Upload photos");
+      const picker=upload.elements.namedItem("file");
+      picker.multiple=true;
+      const urls=[];
+      function clearPreviews(){
+        for(const url of urls)URL.revokeObjectURL(url);
+        urls.length=0;
+        previews.replaceChildren();
+      }
+      cleanups.push(clearPreviews);
+      picker.addEventListener("change",()=>{
+        clearPreviews();
+        for(const [index,file] of Array.from(picker.files).entries()){
+          const thumbnail=e("img");
+          thumbnail.width=110;thumbnail.height=90;thumbnail.style.objectFit="contain";
+          thumbnail.alt=file.name;thumbnail.loading="lazy";
+          if(file.size<=4194304&&["image/jpeg","image/png","image/webp"].includes(file.type)){
+            const url=URL.createObjectURL(file);urls.push(url);thumbnail.src=url;
+          }
+          const label=e("label","Photo caption "+(index+1));
+          const input=e("input");input.name="caption"+index;input.maxLength=240;input.required=true;
+          input.placeholder="Describe this image for visitors";
+          label.append(input);previews.append(thumbnail,label);
+        }
+      });
+      upload.insertBefore(previews,upload.querySelector(".form-feedback"));
+      upload.insertBefore(progress,upload.querySelector(".form-feedback"));
+      controls.append(formDisclosure(upload,"Upload photographs"));
       for(const p of items){
-        const line=row(p.caption,p.approved?"Approved":"Unapproved draft");
-        line.append(confirmAction("Unpublish photograph",async()=>{await api.patch("gallery_photos",p.id,{approved:false});report("Photo unpublished.");await render();}));
+        const line=row(p.caption,(p.approved?"Approved":"Unapproved draft")+(p.is_cover?" · Album cover":""));
+        line.append(form("Photo details",[
+          field("caption","Edit caption","text",{maxLength:240,value:p.caption}),
+          field("position","Display order","number",{min:0,max:32767,step:1,value:p.position}),
+        ],async f=>{
+          const caption=value(f,"caption");
+          if(!caption)throw Error("Enter a descriptive caption.");
+          await api.patch("gallery_photos",p.id,{caption,position:Number(f.get("position"))});
+          report("Photograph details saved.");await render();
+        },"Save photo details"));
+        if(p.approved)line.append(confirmAction("Unpublish photograph",async()=>{
+          await api.patch("gallery_photos",p.id,{approved:false,is_cover:false,featured:false});
+          report("Photo unpublished.");await render();
+        }));
+        else line.append(button("Approve photograph",async()=>{
+          if(!window.confirm("Do you have permission to publish this photograph, including any required guardian consent?"))return;
+          await Promise.all([p.original_path,p.preview_path].map(path=>api.signedUrl("amora-gallery",path)));
+          await api.patch("gallery_photos",p.id,{approved:true});
+          report("Photograph approved.");await render();
+        }));
         if(p.approved)line.append(confirmAction("Set as album cover",async()=>{for(const previous of items.filter(x=>x.is_cover&&x.id!==p.id))await api.patch("gallery_photos",previous.id,{is_cover:false});await api.patch("gallery_photos",p.id,{is_cover:true});report("Cover updated.");await render();}));
         line.append(confirmAction("Remove photograph",async()=>{await api.patch("gallery_photos",p.id,{approved:false});await api.removeObjects("amora-gallery",[p.preview_path,p.original_path]);await api.remove("gallery_photos",p.id);report("Photograph removed.");await render();}));
         controls.append(line);
@@ -1166,17 +1482,20 @@ export function mountPortal(host, api, adapters = {}) {
     let offset=0;const pageSize=12;
     let category="all";
     const categories=[["all","All albums"],["event","Events"],["charity","Community impact"],["memory","Memories"]];
-    const available=albums.filter(a=>photos.some(p=>p.album_id===a.id));
-    async function showAlbum(album){
+    const available=albums.filter(a=>photos.some(p=>p.album_id===a.id)).sort((a,b)=>String(b.photo_date).localeCompare(String(a.photo_date)));
+    async function showAlbum(album,initial=0){
       const pictures=photos.filter(p=>p.album_id===album.id);
-      const block=e("dialog","","gallery-dialog");block.setAttribute("aria-label",album.title);const caption=e("p"),img=e("img");img.alt="";img.decoding="async";let index=0,version=0;
-      const title=e("h2",album.title),count=e("span","","muted");
+      const block=e("dialog","","gallery-dialog");block.setAttribute("aria-label",album.title);const caption=e("p"),img=e("img");img.alt="";img.decoding="async";let index=initial,version=0;
+      const title=e("h2",album.title),count=e("span","","muted");count.setAttribute("aria-live","polite");
       async function update(){const request=++version,photo=pictures[index];caption.textContent=photo.caption;count.textContent=(index+1)+" / "+pictures.length;img.removeAttribute("src");img.alt=photo.caption;try{const url=await api.signedUrl("amora-gallery",photo.preview_path,false);if(request===version&&block.open)img.src=url;}catch{if(request===version)caption.textContent="Photo unavailable. Try the next photograph.";}}
-      const move=n=>{index=(index+n+pictures.length)%pictures.length;return update();};
+      const move=n=>{index=(index+n+pictures.length)%pictures.length;void update();};
       const controls=e("div","","gallery-view-controls");controls.append(button("Previous",()=>move(-1)),count,button("Next",()=>move(1)),button("Close",()=>block.close(),"primary"));
-      let touchStart=null;img.addEventListener("touchstart",ev=>{touchStart=ev.changedTouches[0]?.clientX??null;},{passive:true});img.addEventListener("touchend",ev=>{if(touchStart===null)return;const delta=ev.changedTouches[0].clientX-touchStart;touchStart=null;if(Math.abs(delta)>45)void move(delta<0?1:-1);},{passive:true});block.append(title,img,caption,controls);block.addEventListener("keydown",ev=>{if(ev.key==="ArrowLeft")void move(-1);if(ev.key==="ArrowRight")void move(1);});block.addEventListener("close",()=>block.remove(),{once:true});document.body.append(block);block.showModal();await update();
+      img.addEventListener("error",()=>{caption.textContent="Photo unavailable. Try the next photograph.";});
+      let touchStart=null;img.addEventListener("touchstart",ev=>{touchStart=ev.changedTouches[0]?.clientX??null;},{passive:true});img.addEventListener("touchend",ev=>{if(touchStart===null)return;const delta=ev.changedTouches[0].clientX-touchStart;touchStart=null;if(Math.abs(delta)>45)void move(delta<0?1:-1);},{passive:true});block.append(title,img,caption,controls);block.addEventListener("keydown",ev=>{if(ev.key==="ArrowLeft")void move(-1);if(ev.key==="ArrowRight")void move(1);});block.addEventListener("close",()=>block.remove(),{once:true});document.body.append(block);block.showModal();void update();
     }
+    const extras=[];
     async function paint(){
+      for(const extra of extras)extra.hidden=category!=="all"||!!search.value.trim();
       filter.hidden=!available.length;filter.replaceChildren(...categories.filter(([id])=>available.length>0&&(id==="all"||available.some(a=>a.category===id))).map(([id,label])=>{const b=button(label,async()=>{category=id;offset=0;await paint();},"gallery-filter");b.setAttribute("aria-pressed",String(id===category));return b;}));
       grid.replaceChildren();const query=search.value.trim().toLowerCase();const chosen=available.filter(a=>(category==="all"||a.category===category)&&(!query||[a.title,a.description].some(value=>String(value||"").toLowerCase().includes(query)))).sort((a,b)=>String(b.photo_date||"").localeCompare(String(a.photo_date||"")));
       resultCount.textContent=chosen.length+" "+(chosen.length===1?"album":"albums");
@@ -1185,7 +1504,7 @@ export function mountPortal(host, api, adapters = {}) {
       for(const album of chosen.slice(offset,offset+pageSize)){
         const pictures=photos.filter(p=>p.album_id===album.id),cover=pictures.find(p=>p.is_cover)||pictures[0];
         const tile=button("",()=>showAlbum(album),"album-tile");const image=e("img");image.alt=cover.caption;image.loading="lazy";
-        const art=e("div","","album-cover");art.append(image);const copy=e("div","","album-copy");copy.append(e("span",album.category.toUpperCase()+" / "+pictures.length+" PHOTOS","eyebrow"),e("h3",album.title),e("p",album.description||""),e("span","Explore album ↗","tile-action"));tile.append(art,copy);grid.append(tile);
+        const art=e("div","","album-cover");art.append(image);const copy=e("div","","album-copy");copy.append(e("span",album.category.toUpperCase()+" / "+pictures.length+" PHOTOS","eyebrow"),e("h3",album.title),e("p",date(album.photo_date)),e("p",album.description||""),e("span","Explore album ↗","tile-action"));tile.append(art,copy);grid.append(tile);
         image.decoding="async";
         const loadCover=async()=>{try{image.src=await api.signedUrl("amora-gallery",cover.preview_path,false);}catch{image.remove();art.append(navIcon("Gallery"));}};loadCover.image=image;jobs.push(loadCover);
       }
@@ -1201,15 +1520,15 @@ export function mountPortal(host, api, adapters = {}) {
       const feature=e("section","","gallery-feature"),track=e("div","","amora-coverflow");feature.append(e("span","FEATURED ALBUM","eyebrow"),e("h2",album.title),track);
       track.tabIndex=0;track.setAttribute("role","region");track.setAttribute("aria-label","Featured album carousel");
       let activeIndex=0;const count=e("p","","muted");
-      const cards=pictures.map((p,index)=>{const c=button("",async()=>{if(index===activeIndex)await showAlbum(album);else{activeIndex=index;paintFlow();}},"coverflow-photo");const img=e("img");img.alt=p.caption;img.loading="lazy";img.decoding="async";c.append(img,e("span",p.caption));void api.signedUrl("amora-gallery",p.preview_path,false).then(url=>{img.src=url;}).catch(()=>{img.remove();});return c;});
+      const cards=pictures.map((p,index)=>{const c=button("",async()=>{if(index===activeIndex)await showAlbum(album,index);else{activeIndex=index;paintFlow();}},"coverflow-photo");const img=e("img");img.alt=p.caption;img.loading="lazy";img.decoding="async";c.append(img,e("span",p.caption));void api.signedUrl("amora-gallery",p.preview_path,false).then(url=>{img.src=url;}).catch(()=>{img.remove();});return c;});
       function paintFlow(){cards.forEach((c,index)=>{const delta=index-activeIndex;c.dataset.offset=String(Math.max(-3,Math.min(3,delta)));c.hidden=Math.abs(delta)>2;c.tabIndex=delta===0?0:-1;c.setAttribute("aria-current",delta===0?"true":"false");});count.textContent=(activeIndex+1)+" / "+pictures.length;if(reducedMotion()&&cards[activeIndex]?.isConnected)cards[activeIndex].scrollIntoView({behavior:"auto",block:"nearest",inline:"center"});}
       function move(n){activeIndex=Math.max(0,Math.min(pictures.length-1,activeIndex+n));paintFlow();}
       track.append(...cards);track.addEventListener("keydown",event=>{if(event.key==="ArrowLeft"||event.key==="ArrowRight"){event.preventDefault();move(event.key==="ArrowLeft"?-1:1);}});
       let startX=null;track.addEventListener("touchstart",ev=>{startX=ev.changedTouches[0]?.clientX??null;},{passive:true});track.addEventListener("touchend",ev=>{if(startX===null)return;const delta=ev.changedTouches[0].clientX-startX;startX=null;if(Math.abs(delta)>45)move(delta<0?1:-1);},{passive:true});
-      const controls=e("div","","gallery-view-controls");controls.append(button("Previous photo",()=>move(-1)),count,button("Next photo",()=>move(1)),button("Open album",()=>showAlbum(album),"primary"));feature.append(controls);paintFlow();content.insertBefore(feature,filter);
+      const controls=e("div","","gallery-view-controls");controls.append(button("Previous photo",()=>move(-1)),count,button("Next photo",()=>move(1)),button("Open album",()=>showAlbum(album,activeIndex),"primary"));extras.push(feature);feature.append(controls);paintFlow();content.insertBefore(feature,filter);
     }
     if(adapters.gallery&&available.length&&!reducedMotion()){
-      const immersive=e("section","","section");immersive.append(e("h2","Immersive gallery"));content.append(immersive);
+      const immersive=e("section","","section");immersive.append(e("h2","Immersive gallery"));content.append(immersive);extras.push(immersive);
       const album=available[0],display=[];for(const p of photos.filter(p=>p.album_id===album.id).slice(0,12)){try{display.push({id:p.id,caption:p.caption,src:await api.signedUrl("amora-gallery",p.preview_path,false)});}catch{}}
       if(display.length)requestAnimationFrame(()=>{if(!immersive.isConnected)return;const stop=adapters.gallery(immersive,{title:album.title,date:album.photo_date,description:album.description,photos:display});if(typeof stop==="function")cleanups.push(stop);});
     }
@@ -1261,6 +1580,10 @@ export function mountPortal(host, api, adapters = {}) {
       if((user&&inScope()&&["Admin","Treasurer","Event staff","IT workspace"].includes(page))||(!user&&page==="Guest")){const panel=tourPanel(currentTour());if(panel)result.insertBefore(panel,result.children[1]||null);}
       if(user&&!person?.must_change_password&&["Home","Giving","Updates","Membership","Tickets","Treasurer","Payment queue"].includes(page)){const refresh=button("Refresh",()=>render(),"section-link refresh-view");refresh.setAttribute("aria-label","Refresh "+labelFor(page));const controls=e("div","","view-utilities");controls.append(refresh,button("Help",()=>openPageHelp(),"section-link"));result.append(controls);}
       main.replaceChildren(status,result);
+      if ((user && inScope() || page === "Guest") && typeof mountPageGuide === "function") {
+        const disposeGuide = mountPageGuide(result, page, person?.id);
+        if (disposeGuide) cleanups.push(disposeGuide);
+      }
       if(!reducedMotion()){
         result.classList.add("pack-enter");
         for(const node of result.querySelectorAll("button")){
