@@ -51,11 +51,106 @@ function ticketArtwork(g,data,qr,logo){
   type("STAFF FALLBACK / PRIVATE CODE",1165,624,390,18,ink,"bold",mono);type(data.token,1165,661,390,17,ink,"normal",mono);
 }
 
+const ticketTemplatePath="/assets/amora-garden-ticket.webp";
+async function loadTicketTemplate(){
+  const image=new Image();
+  image.src=ticketTemplatePath;
+  try{await image.decode();return image;}catch{return null;}
+}
+
+// Code 39 is the printed ticket ID; the QR remains the admission credential.
+function ticketBarcode(g,serial,x,y,w,h){
+  const alphabet="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%";
+  const words=[0x034,0x121,0x061,0x160,0x031,0x130,0x070,0x025,0x124,0x064,0x109,0x049,0x148,0x019,0x118,0x058,0x00d,0x10c,0x04c,0x01c,0x103,0x043,0x142,0x013,0x112,0x052,0x007,0x106,0x046,0x016,0x181,0x0c1,0x1c0,0x091,0x190,0x0d0,0x085,0x184,0x0c4,0x0a8,0x0a2,0x08a,0x02a];
+  const value=String(serial||"").toUpperCase();
+  if(!value||value.length>40||[...value].some(c=>!alphabet.includes(c)))return false;
+  const patterns=[0x094,...[...value].map(c=>words[alphabet.indexOf(c)]),0x094];
+  const unit=w/(patterns.length*13+19);
+  let left=x+10*unit;
+  g.fillStyle="#0b100b";
+  for(const pattern of patterns){
+    for(let p=0;p<9;p++){
+      const stride=(pattern&(1<<(8-p))?2:1)*unit;
+      if(p%2===0)g.fillRect(Math.round(left),y,Math.max(1,Math.round(left+stride)-Math.round(left)),h);
+      left+=stride;
+    }
+    left+=unit;
+  }
+  return true;
+}
+
+function referenceTicket(g,data,qr,art){
+  const cream="#fff6e6",green="#06180e",gold="#efcc79",serif="Georgia,serif",mono="ui-monospace,monospace";
+  const sample=data.status==="sample", used=data.status==="used";
+  const garden=/^(?:AMORA[’'sS]*\s+)?GARDEN\s+SOIR[ÉE]E(?:\s*[-–—:]\s*BLACK\s*(?:&|AND)\s*WHITE)?$/i.test(String(data.title||"").trim());
+  g.save();
+  g.drawImage(art,0,0,1774,887);
+  const flat=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
+  const type=(v,x,y,w,s,c,b="normal",f="system-ui")=>{g.fillStyle=c;fit(g,v,x,y,w,s,b,f);};
+  function patch(x,y,w,h,start,end=start){
+    const paint=g.createLinearGradient(x,y,x+w,y+h);
+    paint.addColorStop(0,start);paint.addColorStop(1,end);
+    flat(x,y,w,h,paint);
+  }
+  function feather(x,y,w,h,a,b){
+    const mask=document.createElement("canvas");mask.width=w;mask.height=h;
+    const m=mask.getContext("2d");
+    const horizontal=m.createLinearGradient(0,0,w,0);
+    horizontal.addColorStop(0,a+"00");horizontal.addColorStop(.04,a);
+    horizontal.addColorStop(.95,b);horizontal.addColorStop(1,b+"00");
+    m.fillStyle=horizontal;m.fillRect(0,0,w,h);
+    const vert=m.createLinearGradient(0,0,0,h);vert.addColorStop(0,"transparent");vert.addColorStop(Math.min(.18,12/h),"black");vert.addColorStop(Math.max(.82,1-12/h),"black");vert.addColorStop(1,"transparent");
+    m.globalCompositeOperation="destination-in";m.fillStyle=vert;m.fillRect(0,0,w,h);
+    g.drawImage(mask,x,y);
+  }
+  if(!garden){
+    feather(95,178,840,315,"#071910","#0a1c12");
+    type("AMORA FOUNDATION",130,242,680,36,cream,"bold",serif);
+    g.font="italic 83px "+serif;
+    let lines=wrapCell(g,String(data.title||"AMORA event").trim(),750);
+    if(lines.length>2)lines=[lines[0],lines.slice(1).join(" ")];
+    lines.filter(Boolean).forEach((t,i)=>type(t,128,323+i*88,750,83,gold,"italic",serif));
+    type("A CHARITY EVENT BY AMORA",132,466,740,19,cream,"bold",mono);
+  }
+  const dated=String(data.date||"").trim().match(/^(.*?)\s*(?:·|,|\bat\b)\s*(\d{1,2}:\d{2}.*)$/i);
+  const dateValue=dated?.[1]||data.date||"To be announced";
+  const rawTime=dated?.[2]||"";
+  const timeValue=rawTime?rawTime+(rawTime.includes("EAT")?"":" EAT"):"See event details";
+  // Replace only the data zones, preserving the frame, artwork, headings and icons.
+  feather(197,573,239,49,"#091c10","#0a1c11");
+  feather(545,573,220,49,"#0e2418","#10291d");
+  feather(870,572,239,50,"#102619","#182c1c");
+  feather(463,661,400,62,"#0b1f14","#0d2418");
+  type(dateValue,208,606,222,30,cream,"bold",serif);
+  type(timeValue,556,606,220,30,cream,"bold",serif);
+  type(data.detail||"See event details",880,606,228,30,cream,"bold",serif);
+  type(data.name||"—",472,705,685,35,cream,"bold");
+  // Opaque paper ensures the artwork's example QR cannot show through.
+  flat(1355,247,313,312,"#fffaf0");
+  g.imageSmoothingEnabled=false;
+  g.drawImage(qr,1355,247,312,312);
+  g.imageSmoothingEnabled=true;
+  const serial=String(data.serial||"").toUpperCase();
+  const id=/^[A-F0-9-]{36}$/.test(serial)?serial.slice(-12):serial.slice(0,16)||"—";
+  patch(1505,657,183,34,"#061c13","#081f15");
+  type(id,1523,684,169,26,cream,"bold",mono);
+  patch(1328,727,379,65,"#f5e9cf","#faf0d8");
+  ticketBarcode(g,id,1330,731,374,53);
+  type(data.token,1337,809,365,14,green,"bold",mono);
+  if(sample||used){
+    if(used){feather(117,754,663,58,"#091b12","#112a19");type("ALREADY ADMITTED / KEEP FOR YOUR RECORDS",137,792,615,22,gold,"bold",mono);}
+    patch(1379,581,269,28,"#f6ead3","#f7ebd5");
+    type(sample?"SAMPLE / NOT VALID":"ALREADY ADMITTED",1390,602,251,20,green,"bold",mono);
+  }
+  g.restore();
+}
+
 export async function documentDownload(data,format="pdf") {
   if(!["member","receipt","ticket","certificate"].includes(data.kind)||!data.token||!["pdf","png"].includes(format))throw Error("Document has not been issued.");
   const c=document.createElement("canvas"),g=c.getContext("2d");
+  const art=data.kind==="ticket"?await loadTicketTemplate():null;
   const landscape=["certificate","ticket"].includes(data.kind);
-  c.width=landscape?1600:1000;c.height=data.kind==="certificate"?1100:data.kind==="ticket"?760:1320;
+  c.width=art?1774:landscape?1600:1000;c.height=art?887:data.kind==="certificate"?1100:data.kind==="ticket"?760:1320;
   const mark=new Image();mark.src="/assets/amora-emblem.svg";try{await mark.decode();}catch{}
   const logo=(x,y,size)=>{if(mark.complete&&mark.naturalWidth)g.drawImage(mark,x,y,size,size);};
   const link=new URL(location.origin+"/verify");link.searchParams.set("verify",data.kind);link.searchParams.set("token",data.token);
@@ -77,7 +172,7 @@ export async function documentDownload(data,format="pdf") {
     g.drawImage(qr,1240,735);g.fillStyle="#607165";fit(g,"Scan to verify",1240,1000,240,19);
     fit(g,"Document ID: "+data.serial,150,940,1010,20);fit(g,"Verification token: "+data.token,150,972,1010,19);
   }else if(data.kind==="ticket"){
-    ticketArtwork(g,data,qr,logo);
+    if(art)referenceTicket(g,data,qr,art);else ticketArtwork(g,data,qr,logo);
   }else{
     g.fillStyle="#123b29";g.fillRect(0,0,1000,240);logo(60,40,110);
     g.fillStyle="#fff";fit(g,"AMORA FOUNDATION",190,98,750,45,"bold");fit(g,"FOR THE YOUTH FOR FUTURE",193,140,750,20);

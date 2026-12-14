@@ -521,12 +521,14 @@ def run():
                 ticket = payer.locator(".cinema-ticket code").inner_text()
                 with payer.expect_download() as pdf:
                     payer.get_by_role("button",name="Download PDF",exact=True).click()
-                assert Path(pdf.value.path()).read_bytes().startswith(b"%PDF")
+                pdf_bytes=Path(pdf.value.path()).read_bytes()
+                assert pdf_bytes.startswith(b"%PDF") and b"/MediaBox [0 0 595 298]" in pdf_bytes
 
                 with payer.expect_download() as png:
                     payer.get_by_role("button",name="Download PNG",exact=True).click()
                 png_path=png.value.path()
-                assert png_path
+                with Image.open(png_path) as issued_ticket:
+                    assert issued_ticket.size == (1774,887), "Ticket should use approved reference artwork"
                 finance.get_by_role("button",name="Reports",exact=True).click()
                 finance.get_by_label("Report type").select_option("event")
                 finance.get_by_role("combobox",name="Event",exact=True).select_option(FIXTURE_EVENT)

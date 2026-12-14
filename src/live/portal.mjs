@@ -243,7 +243,7 @@ export function mountPortal(host, api, adapters = {}) {
     }
     select(Object.hasOwn(guideSteps,initial)?initial:"public");content.append(choices,button("Start interactive walkthrough",()=>replayTour(selected),"primary"),steps,href("All portal links","/","back-link"));
     if(adapters.document){
-      const sample={kind:"ticket",title:"AMORA Garden Soirée",name:"Sample Attendee",date:"Example date · 6:00 p.m. EAT",detail:"Sample venue · Dar es Salaam",serial:"DEMO-0001",token:"00000000-0000-4000-8000-000000000001",status:"sample"};
+      const sample={kind:"ticket",title:"AMORA Garden Soirée",name:"Sample Attendee",date:"Example date · 6:00 p.m. EAT",detail:"Dar es Salaam",serial:"DEMO-0001",token:"00000000-0000-4000-8000-000000000001",status:"sample"};
       const demo=section("See a sample AMORA ticket",e("p","This example is not valid for admission. Your own ticket is issued after event registration or payment verification."),
         button("Download sample ticket PNG",()=>adapters.document(sample,"png"),"section-link"),
         button("Download sample ticket PDF",()=>adapters.document(sample,"pdf"),"section-link"));
