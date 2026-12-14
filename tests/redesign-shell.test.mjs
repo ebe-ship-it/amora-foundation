@@ -35,5 +35,5 @@ test("signed-in theme switches repeatedly; public sheet restores its opener",asy
  const p=await exercise(source,"/",{});const menu=p.host.querySelector(".am-public-menu");
  menu.focus();await menu.fire("click");const sheet=p.body.querySelector("dialog");
  assert(sheet?.open);assert(sheet.textContent.includes("Guest ticket lookup"));
- sheet.close();assert(!p.body.querySelector("dialog"));assert(nav(p).hidden);
+ sheet.close();await Promise.resolve();await Promise.resolve();assert(!p.body.querySelector("dialog"));assert(nav(p)?.hidden);
 });
