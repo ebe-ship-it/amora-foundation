@@ -81,7 +81,7 @@ async def audit():
                             assert await page.locator(".amora-home-cards article").count() == 4
                             footer=page.locator(".amora-home-footer")
                             assert await footer.get_by_role("link",name="My tickets",exact=True).get_attribute("href") == "/member#Tickets"
-                            assert await hero.evaluate("""n => {const a=n.querySelector('.amora-home-actions').getBoundingClientRect();const b=n.querySelector('.amora-home-scene').getBoundingClientRect();return a.right <= b.left+1 || a.bottom <= b.top+1;}""")
+                            assert await hero.evaluate("""n => {const h=n.getBoundingClientRect(), a=n.querySelector('.amora-home-actions').getBoundingClientRect(), b=n.querySelector('.amora-home-scene').getBoundingClientRect();return b.left<=h.left+1 && b.top<=h.top+1 && b.right>=h.right-1 && b.bottom>=h.bottom-1 && a.left>=h.left-1 && a.top>=h.top-1 && a.right<=h.right+1 && a.bottom<=h.bottom+1;}"""), "Hero photo must cover the welcome screen and actions must remain inside it"
                             assert await hero.evaluate("""n => {const bottom=n.getBoundingClientRect().bottom;return bottom >= innerHeight-2 && (innerHeight < 480 || bottom <= innerHeight+4);}"""), "Landing did not fit first screen"
                             if width <= 430:
                                 assert await footer.evaluate("n => n.getBoundingClientRect().height < 225")

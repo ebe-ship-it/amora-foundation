@@ -3,19 +3,17 @@
 const guides = {
   Home: [
     [".member-hero", "Your member account", "Check your name and membership ID here. Keep your sign-in details private."],
-    ['[data-guide-destination="Membership"]', "Your membership card", "Open Membership to show or save your card and check your achievements."],
-    [".workspace-grid", "Quick actions", "Go straight to your tickets or assigned tasks. Open Giving from the menu to submit proof or find receipts."],
+    [".stat-row", "Your giving at a glance", "Only verified transfers count toward your total. Open Giving to see the details or submit proof."],
+    [".am-public-events", "Upcoming events", "Browse published gatherings and check how to attend."],
   ],
   Membership: [
     [".native-card-brand", "Your member card", "Use Flip card to see your membership details and verification code."],
     ["progress", "Giving progress", "Only verified contributions count toward this goal."],
   ],
   Giving: [
-    ['[aria-label="Payment purpose"]', "Choose a purpose", "Choose general giving, a campaign or an event before sending money."],
-    [".instruction-number", "Check the recipient", "Copy the number, then confirm the recipient in M-Pesa. Make the transfer on your phone."],
+    [".am-ui-actions", "Submit a contribution", "Open Submit contribution to choose a purpose, check the official M-Pesa instructions and add your screenshot."],
     [".payment-instruction-stub", "Submission availability", "Follow the current instructions. If submissions are closed, wait before making a transfer."],
-    ["#member-proof input[type=file]", "Upload proof", "Choose a screenshot or PDF. Check any suggested details and submit once."],
-    [".pending-summary", "Track your payment", "Pending proof stays separate from your total until Treasury verifies the transfer."],
+    ["#giving-history", "Track your payment", "Pending proof stays separate from your total until Treasury verifies the transfer. Open a receipt after verification."],
   ],
   Tickets: [
     ["h2", "Your admission passes", "Find your event here after registration or payment approval. A receipt alone cannot admit you."],
@@ -31,8 +29,8 @@ const guides = {
   ],
   People: [
     ["h1", "Manage people", "Review membership applications and existing accounts. Only issue credentials to approved members."],
-    ['[data-guide="issue-account"] input[name=name]', "Issue a member account", "Enter the member’s full name. Share the generated ID and temporary password privately."],
-    ['[data-guide="issue-account"] .role-choices', "Assign only the duties they need", "Membership is included. Add staff or treasury access only when the person is responsible for that work."],
+    ['[data-guide="add-person"]', "Issue a member account", "Open Add a person, enter the full name and choose only the additional duties they need."],
+    ["#people-directory", "Find a person", "Search by name or AMORA ID. Use the row actions to manage their account and assigned duties."],
   ],
   Settings: [
     ["h1", "Manage settings", "Only authorized owners can change where payments go or open intake."],
@@ -50,23 +48,18 @@ const guides = {
     ['input[name=password][autocomplete="new-password"]', "Choose a new password", "Use 12 or more characters. You will sign in again after saving the change."],
   ],
   Events: [
-    ['form[data-guide="admin-create-event"] input[name=name]', "Name your event", "Create a draft with a clear name, description and venue."],
-    ['form[data-guide="admin-create-event"] input[name=starts]', "Set a date", "Enter the local date and time in Tanzania."],
-    ['form[data-guide="admin-create-event"] input[name=price]', "Set admission", "Enter whole Tanzanian shillings or zero for a free event. Check capacity before saving."],
-    ['form[data-guide="admin-create-event"] button[type=submit]', "Review your draft", "Saving creates a draft. Check it before publishing to visitors."],
-    ['select[name=person]', "Assign a staff member", "Choose an eligible person and confirm the correct event before assigning them."],
+    ['[data-guide="create-event"]', "Create a draft", "Open Create an event and enter the name, date, venue, description, price and capacity."],
+    ["#admin-events", "Manage events", "Open the event's actions to edit details, view attendance or assign staff."],
   ],
   "Manage gallery": [
-    ['input[name=title]', "Start a draft", "Give the album a title that visitors will recognize."],
-    ['select[name=event]', "Link an event", "Choose the matching event so its photographs stay together. Save the draft."],
-    ['input[type=search]', "Find the album", "Search by title, then open Upload photograph. Use only photographs approved for publication."],
-    ['input[name=caption]', "Describe the photograph", "Write a brief, accurate caption without sharing sensitive personal details."],
-    ['input[type=file]', "Review before publishing", "Images upload as drafts. Preview each one, then explicitly approve photos you have consent to publish."],
+    ['[data-guide="create-album"]', "Start a draft", "Give the album a title and select its linked event."],
+    ["input[type=search]", "Find the album", "Search by title and open Manage album."],
+    [".am-admin-album-grid", "Review photographs", "Upload with a descriptive caption. Approve only images you have permission to publish."],
   ],
   "Event staff": [
-    ['select[name=event]', "Choose the event", "Check the event name before verifying a ticket."],
+    [".am-staff-event-title", "Choose the event", "Check the displayed event. If you have multiple assignments, select the correct event before scanning."],
     [".scanner-frame", "Capture the QR", "Start the camera or choose a saved QR image. Keep the code inside the frame."],
-    ['input[name=token]', "Verify identity", "Check the ticket and match the displayed attendee name. Confirm admission only after a valid result."],
+    [".am-staff-manual", "Verify identity", "Scan a QR or open manual entry. Check the attendee’s name, then press Admit only for a valid ticket."],
   ],
   Guest: [
     [".guest-hero", "You are welcome here", "You do not need an account to ask the AMORA team for help."],
@@ -80,7 +73,7 @@ const guides = {
   "Payment queue": [
     ["h1", "Review a payment", "Compare the receipt with the actual incoming transfer before approving."],
     ['.treasury-receipt-row', "Read the receipt row", "See who submitted it, what it is for, and whether you can review it."],
-    ['.treasury-review-fold > summary', "Open payment review", "Match the receipt to the M-Pesa transfer. Approve it or deny it with a reason. You cannot review your own payment."],
+    [".am-treasury-list", "Open payment review", "Select a receipt and match it to the real M-Pesa transfer. Approve it or deny it with a reason. You cannot review your own payment."],
   ],
 };
 
@@ -101,7 +94,8 @@ export function mountPageGuide(root, page, personId) {
   } catch { /* Private browsing may disable storage. */ }
   const heading = root.querySelector(".workspace-heading, .member-hero, .guest-hero, h1");
   if (!heading) return;
-  heading.after(launcher);
+  if (page === "Event staff") root.append(launcher);
+  else heading.after(launcher);
 
   let dialog;
   launcher.addEventListener("click", () => {

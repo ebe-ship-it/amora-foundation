@@ -148,10 +148,11 @@ def check_admission_race(browser, scanner, administrator, staff, paid_ticket):
       select id,'{event}','{revoked}',now() from public.people where login_id='AMR-OTHERTEST';
     """)
     scanner.reload()
-    selector = scanner.get_by_label("Assigned event")
+    selector = scanner.get_by_label("Event",exact=True)
     selector.select_option(FIXTURE_EVENT)
     assert selector.evaluate("""node => Boolean(node.compareDocumentPosition(
       document.querySelector('.scanner-stage')) & Node.DOCUMENT_POSITION_FOLLOWING)""")
+    scanner.get_by_text("Enter a code by hand",exact=True).click()
     token_input = scanner.get_by_label("QR ticket identifier")
     token_input.fill(paid_ticket)
     selector.select_option(event)
@@ -204,8 +205,8 @@ def check_admission_race(browser, scanner, administrator, staff, paid_ticket):
 
 def check_gallery_review(browser, administrator):
     # All fixtures come from the isolated server and use a synthetic image.
-    administrator.get_by_role("button", name="Gallery management", exact=True).first.click()
-    administrator.locator("summary").get_by_text("Create album", exact=True).click()
+    administrator.locator("#workspace-navigation").get_by_role("button", name="Gallery", exact=True).click()
+    administrator.get_by_role("button",name="Create album",exact=True).click()
     creation = administrator.locator("form").filter(has=administrator.get_by_role("heading", name="Create album", exact=True))
     creation.get_by_label("Album title").fill("Fixture photo album")
     creation.get_by_label("Linked event").select_option(FIXTURE_EVENT)
@@ -213,28 +214,42 @@ def check_gallery_review(browser, administrator):
     creation.get_by_role("button", name="Create album", exact=True).click()
     album = administrator.locator("section").filter(has=administrator.get_by_role("heading", name="Fixture photo album", exact=True))
     expect(album).to_have_count(1)
+    editor = administrator.get_by_role("dialog",name="Fixture photo album")
+    def open_album():
+        if not editor.count():
+            album.get_by_role("button",name="Manage album",exact=True).click()
+        expect(editor).to_be_visible()
+        return editor
     photo = io.BytesIO()
     Image.new("RGB", (64, 64), "#2f6557").save(photo, format="PNG")
 
     def upload(caption):
-        album.locator("summary").get_by_text("Upload photographs", exact=True).click()
-        album.get_by_label("Photographs", exact=False).set_input_files({
+        panel = open_album()
+        panel.locator("summary").get_by_text("Upload photographs", exact=True).click()
+        panel.get_by_label("Photographs", exact=False).set_input_files({
             "name":"fixture.png","mimeType":"image/png","buffer":photo.getvalue(),
         })
-        album.get_by_label("Photo caption 1").fill(caption)
-        album.get_by_role("button", name="Upload photos", exact=True).click()
-        item = album.locator("article").filter(has_text=caption)
+        panel.get_by_label("Photo caption 1").fill(caption)
+        panel.get_by_role("button", name="Upload photos", exact=True).click()
+        administrator.get_by_role("dialog",name="Confirm authorized upload").get_by_role("button",name="Upload photographs",exact=True).click()
+        expect(editor).to_have_count(0)
+        item = open_album().locator("article").filter(has_text=caption)
         expect(item.get_by_text("Unapproved draft")).to_be_visible()
-        return item
+        return caption
 
-    def approve(item):
+    def approve(caption):
+        item = open_album().locator("article").filter(has_text=caption)
         item.locator("summary").click()
         item.get_by_role("button", name="Approve photograph", exact=True).click()
-        expect(item.get_by_text("Approved", exact=True)).to_be_visible()
+        administrator.get_by_role("dialog",name="Publish photograph?").get_by_role("button",name="Approve photograph",exact=True).click()
+        expect(editor).to_have_count(0)
+        expect(open_album().locator("article").filter(has_text=caption).get_by_text("Approved",exact=True)).to_be_visible()
 
     approve(upload("Fixture cover photo"))
-    album.get_by_role("button", name="Publish album", exact=True).click()
-    expect(album.get_by_role("button", name="Unpublish album", exact=True)).to_be_visible()
+    open_album().get_by_role("button", name="Publish album", exact=True).click()
+    administrator.get_by_role("dialog",name="Publish album?").get_by_role("button",name="Publish album",exact=True).click()
+    expect(editor).to_have_count(0)
+    expect(open_album().get_by_role("button", name="Unpublish album", exact=True)).to_be_visible()
     draft = upload("Fixture second photo")
     visitor_context = browser.new_context(reduced_motion="reduce")
     try:
@@ -252,6 +267,8 @@ def check_gallery_review(browser, administrator):
         expect(dialog.get_by_text("Fixture second photo", exact=True)).to_be_visible()
     finally:
         visitor_context.close()
+        if editor.count():
+            editor.get_by_role("button",name="Close",exact=True).click()
 
 
 def check_guest_evidence_cleanup():
@@ -332,6 +349,7 @@ def check_announcement_controls(browser, administrator, member):
     choose("Update A","Move down")
     expect(names).to_have_text(["Update C","Update B","Update A","Draft D"])
     choose("Update C","Remove")
+    administrator.get_by_role("dialog",name="Remove announcement?").get_by_role("button",name="Remove",exact=True).click()
     expect(names).to_have_text(["Update B","Update A","Draft D"])
     member.reload()
     expect(updates).to_have_text(["Update B","Update A"])
@@ -425,7 +443,7 @@ def run():
                 replay.click()
                 guide.get_by_role("button", name="Skip", exact=True).click()
                 expect(guide).to_have_count(0)
-                administrator.locator("summary").filter(has_text="Confirm payment destination").click(timeout=8000)
+                administrator.get_by_role("button",name="Confirm payment destination",exact=True).click(timeout=8000)
                 administrator.get_by_label("M-Pesa Lipa number").fill("000001")
                 administrator.get_by_label("Registered recipient").fill("Fixture recipient")
                 administrator.get_by_label("Reason for confirmation or change").fill("Fixture confirmation")
@@ -467,7 +485,7 @@ def run():
                 application.get_by_label("Why do you want to join AMORA?").fill("Synthetic fixture application.")
                 application.get_by_label("What can you contribute apart from money?").fill("Synthetic volunteer offer.")
                 application.get_by_role("button",name="Send membership request").click()
-                expect(guest.get_by_text("Membership request sent to the administrator.",exact=False)).to_be_visible()
+                expect(guest.locator("#content > [role=status]").get_by_text("Membership request sent to the administrator.",exact=False)).to_be_visible()
                 must_succeed(settings(administrator, "guest", open=False), "Close isolated guest intake")
                 assert rpc(administrator, "intake_is_open").json() is False
 
@@ -482,7 +500,7 @@ def run():
                 assert not rpc(guest,"guest_contact_get",{"p_reference":contact_code}).ok
                 assert not rpc(guest,"guest_contact_send",{"p_reference":contact_code,"p_request_id":str(uuid.uuid4()),"p_message":"New text"}).ok
                 administrator.locator("#workspace-navigation").get_by_role("button",name="Guest message archive",exact=True).click()
-                invite=administrator.locator("article").filter(has_text="Fixture archived guest")
+                invite=administrator.get_by_role("row").filter(has_text="Fixture archived guest")
                 invite.get_by_role("button",name="Open conversation",exact=True).click()
                 expect(administrator.get_by_text("A historical enquiry",exact=True).last).to_be_visible()
                 assert not administrator.get_by_role("button",name="Send reply",exact=True).count()
@@ -494,10 +512,14 @@ def run():
                 administrator.get_by_role("button",name="Events",exact=True).first.click()
                 for viewport in (320,390):
                     administrator.set_viewport_size({"width":viewport,"height":720})
-                    administrator.get_by_label("Choose event",exact=True).select_option(FIXTURE_EVENT)
-                    expect(administrator.get_by_role("button",name="Attendance",exact=True)).to_have_count(1)
+                    event_row=administrator.get_by_role("row").filter(has_text="Fixture event")
+                    expect(event_row).to_have_count(1)
+                    event_menu=event_row.locator("summary")
+                    if not event_row.get_by_role("button",name="Attendance",exact=True).is_visible():
+                        event_menu.click()
+                    expect(event_row.get_by_role("button",name="Attendance",exact=True)).to_have_count(1)
                     expect(administrator.get_by_role("button",name="Cancel event",exact=True)).not_to_be_visible()
-                    administrator.get_by_role("button",name="Attendance",exact=True).click()
+                    event_row.get_by_role("button",name="Attendance",exact=True).click()
                     modal=administrator.get_by_role("dialog",name="Attendance for Fixture event")
                     expect(modal.locator(".attendance-stat-list > div")).to_have_count(3)
                     assert modal.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
@@ -509,11 +531,13 @@ def run():
                 payer.reload()
                 expect(payer.get_by_role("heading", name="Welcome, Fixture Payer.")).to_be_visible()
                 payer.get_by_role("button", name="Giving", exact=True).click()
+                payer.get_by_role("button", name="Submit contribution", exact=True).click()
                 expect(payer.get_by_role("heading",name="How to pay with M-Pesa",exact=True)).to_be_visible()
                 expect(payer.get_by_role("heading",name="What happens next?",exact=True)).to_be_visible()
                 assert payer.locator(".proof-payment-instructions").evaluate("node => node.getBoundingClientRect().width") > 150
-                payer.get_by_label("Payment purpose").select_option("event:" + FIXTURE_EVENT)
-                guests_input = payer.get_by_label("Guest names (optional)", exact=True)
+                payer.locator('input[type="radio"][value="event:' + FIXTURE_EVENT + '"]').check()
+                payer.get_by_role("button", name="Add a guest", exact=True).click()
+                guests_input = payer.get_by_label("Guest full name", exact=True)
                 expect(guests_input).to_be_visible()
                 guests_input.fill("Fixture Sponsored Guest")
                 expect(payer.locator(".event-party-fields [role=status]")).to_contain_text("50,000")
@@ -526,9 +550,9 @@ def run():
                 preview=payer.locator(".receipt-file-preview")
                 expect(preview).to_contain_text("Not sent yet.")
                 expect(preview.get_by_role("img",name="Selected receipt preview")).to_be_visible()
-                payer.get_by_text("Add receipt details (optional)",exact=True).click()
-                payer.get_by_label("Amount in TZS",exact=True).fill("0")
-                payer.get_by_text("Add receipt details (optional)",exact=True).click()
+                hint = payer.locator('input[name="suggested_amount"]')
+                expect(hint).to_have_attribute("type", "hidden")
+                hint.evaluate("node => node.value = '0'")
                 with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.request.method == "POST") as submitted:
                     payer.get_by_role("button",name="Submit proof").click()
                 must_succeed(submitted.value, "Submit proof")
@@ -545,7 +569,8 @@ def run():
                 proof = submitted_rows.json()[0]["id"]
                 evidence_path = "/api/storage/v1/object/sign/payment-evidence/" + proof + "/evidence"
                 must_succeed(browser_request(payer, evidence_path, {"expiresIn":60}), "Read own evidence")
-                payer.get_by_label("Payment purpose").select_option("event:" + FIXTURE_EVENT)
+                payer.get_by_role("button", name="Submit contribution", exact=True).click()
+                payer.locator('input[type="radio"][value="event:' + FIXTURE_EVENT + '"]').check()
                 expect(payer.locator(".event-party-fields [role=status]")).to_contain_text("A booking is already in progress")
                 expect(payer.get_by_text("Do not send another transfer for this booking.",exact=True)).to_be_visible()
                 assert not payer.locator(".proof-payment-instructions .instruction-number").count()
@@ -553,7 +578,7 @@ def run():
                 with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.request.method == "POST") as duplicate:
                     payer.get_by_role("button",name="Submit proof").click()
                 must_succeed(duplicate.value, "Retry proof")
-                expect(payer.get_by_text("This proof is already in your submission history.",exact=True)).to_be_visible()
+                expect(payer.locator("#content > [role=status]").get_by_text("This proof is already in your submission history.",exact=True)).to_be_visible()
                 assert browser_request(payer, proof_path).json() == submitted_rows.json()
 
                 other_context, other = authenticate(browser, "/member", "AMR-OTHERTEST")
@@ -572,13 +597,18 @@ def run():
                 assert not settings(finance, "member", open=False).ok
                 assert not rpc(finance, "admin_guest_contact_list", {"p_status":"all"}).ok
                 finance.get_by_role("button", name="Payment verification", exact=True).first.click()
-                guest_row = finance.locator("article").filter(has_text="AMORA-GUEST-01")
-                guest_row.get_by_role("button",name="View payment proof",exact=True).click()
+                finance.get_by_role("tab",name=re.compile(r"Earlier submissions")).click()
+                guest_row = finance.locator(".treasury-receipt-row").filter(has_text="AMORA-GUEST-01")
+                guest_row.click()
+                guest_panel = finance.locator(".am-treasury-detail:visible")
+                guest_panel.get_by_role("button",name="View payment proof",exact=True).click()
                 evidence_dialog = finance.get_by_role("dialog", name="Payment proof")
                 expect(evidence_dialog.get_by_text("This proof is a PDF.",exact=False)).to_be_visible()
                 expect(evidence_dialog.get_by_role("link",name="Open PDF in a new tab",exact=True)).to_be_visible()
-                finance.get_by_role("dialog").get_by_role("button",name="Close",exact=True).click()
-                guest_row.get_by_role("button",name="Verify transfer",exact=True).click()
+                evidence_dialog.get_by_role("button",name="Close",exact=True).click()
+                expect(guest_panel.get_by_role("button",name="Verify transfer",exact=True)).to_be_disabled()
+                guest_panel.get_by_label("I checked this payment in the M-Pesa records.").check()
+                guest_panel.get_by_role("button",name="Verify transfer",exact=True).click()
                 expect(guest_row).to_have_count(0)
                 guest.reload()
                 expect(guest.get_by_role("button",name="Contact AMORA administration",exact=True)).to_be_visible()
@@ -590,11 +620,14 @@ def run():
                         guest.get_by_role("button",name=label,exact=True).click()
                     assert Path(document.value.path()).read_bytes().startswith(b"%PDF")
                 guest_context.close()
-                party_review = finance.locator(".treasury-receipt-row").filter(has=finance.get_by_role("heading",name="Fixture Payer",exact=True))
+                finance.get_by_role("tab",name=re.compile(r"To review")).click()
+                party_review = finance.locator(".treasury-receipt-row").filter(has_text="Fixture Payer")
                 expect(party_review).to_contain_text("50,000")
                 for width in (320,390,1440):
                     finance.set_viewport_size({"width":width,"height":780})
-                    party_review.get_by_role("button",name="View receipt",exact=True).click()
+                    party_review.click()
+                    panel = finance.locator(".am-treasury-detail:visible")
+                    panel.get_by_role("button",name="View receipt",exact=True).click()
                     receipt=finance.get_by_role("dialog",name="Payment receipt",exact=True)
                     picture=receipt.get_by_role("img",name="Submitted payment evidence")
                     expect(picture).to_be_visible()
@@ -609,12 +642,13 @@ def run():
                     receipt.get_by_role("button",name="Fit to screen",exact=True).click()
                     finance.keyboard.press("Escape")
                     expect(receipt).to_have_count(0)
-                expect(party_review.get_by_label("Amount received (TZS)")).not_to_be_visible()
-                party_review.locator("summary").get_by_text("Review payment",exact=True).click()
-                expect(party_review).to_contain_text("Fixture Sponsored Guest")
-                party_review.get_by_label("Amount received (TZS)").fill("50000")
-                party_review.get_by_role("button",name="Approve",exact=True).click()
-                expect(party_review.get_by_label("M-Pesa reference")).to_be_visible()
+                    if width < 1024:
+                        finance.get_by_role("dialog",name="Payment review").get_by_role("button",name="Back to payment list",exact=True).click()
+                expect(panel).to_contain_text("Fixture Sponsored Guest")
+                expect(panel.get_by_label("Amount received (TZS)")).to_have_value("50000")
+                expect(panel.get_by_label("Amount received (TZS)")).to_have_attribute("readonly","")
+                expect(panel.get_by_role("button",name="Approve",exact=True)).to_be_disabled()
+                expect(panel.get_by_label("M-Pesa reference")).to_be_visible()
                 assert not rpc(finance, "send_member_event_tickets", {"p_id":proof}).ok
                 assert rpc(finance, "start_payment_proof_review", {"p_id":proof}).ok
                 args = {"p_id":proof,"p_amount":50000,"p_reference":"AMORATEST01",
@@ -632,16 +666,20 @@ def run():
                 expect(payer.locator(".cinema-ticket")).to_have_count(0)
                 assert rpc(payer, "my_sponsored_event_tickets").json() == []
                 finance.reload()
-                send_card = finance.locator(".proof-review-card").filter(has_text="Fixture Sponsored Guest")
-                send_card.get_by_role("button",name="Send ticket",exact=True).click()
-                expect(finance.get_by_text("2 ticket(s) sent to the member’s My tickets.",exact=True)).to_be_visible()
+                finance.get_by_role("tab",name=re.compile(r"Ready to send")).click()
+                finance.locator(".treasury-receipt-row").filter(has_text="Fixture Payer").click()
+                send_card = finance.locator(".am-treasury-detail:visible")
+                expect(send_card).to_contain_text("Fixture Sponsored Guest")
+                send_card.get_by_role("button",name=re.compile(r"Send 2 ticket")).click()
+                expect(finance.locator("#content > [role=status]").get_by_text("2 ticket(s) sent to the member’s My tickets.",exact=True)).to_be_visible()
                 assert rpc(finance,"send_member_event_tickets",{"p_id":proof}).json()=={"count":2,"already_sent":True}
                 payer.reload()
                 expect(payer.get_by_text("Ticket issued",exact=True)).to_have_count(2,timeout=15000)
                 member_card = payer.locator(".cinema-ticket").filter(has_text="Fixture Payer")
                 guest_card = payer.locator(".cinema-ticket").filter(has_text="Fixture Sponsored Guest")
-                member_card.get_by_text("Show private ticket code",exact=True).click()
-                guest_card.get_by_text("Show private ticket code",exact=True).click()
+                for card in (member_card, guest_card):
+                    card.get_by_text("More", exact=True).click()
+                    card.get_by_text("Show private ticket code", exact=True).click()
                 ticket = member_card.locator("code").inner_text()
                 sponsored_ticket = guest_card.locator("code").inner_text()
                 assert ticket != sponsored_ticket
@@ -669,6 +707,8 @@ def run():
                         return fillText.call(this, text, ...args);
                     };
                 }""")
+                finance.get_by_role("button",name="Preview",exact=True).click()
+                expect(finance.locator(".am-report-preview")).to_contain_text("Verified total")
                 with finance.expect_download() as report:
                     finance.get_by_role("button",name="Download PDF",exact=True).click()
                 report_bytes = Path(report.value.path()).read_bytes()
@@ -693,6 +733,9 @@ def run():
                 })
                 field = scanner.get_by_label("QR ticket identifier")
                 expect(field).to_have_value(ticket, timeout=15000)
+                expect(scanner.get_by_role("heading",name="Valid ticket",exact=True)).to_be_visible()
+                expect(scanner.locator(".admitted-total")).to_have_text("0")
+                scanner.get_by_text("Enter a code by hand",exact=True).click()
                 field.fill("")
                 scanner.get_by_role("button",name="Start camera").click()
                 try:
@@ -710,10 +753,13 @@ def run():
                         }
                     }""")
                     raise AssertionError(f"Camera could not decode the test frame: {status} {probe}") from error
-                scanner.get_by_role("button",name="Verify ticket",exact=True).click()
-                scanner.get_by_role("button",name="Confirm admission").click()
+                expect(scanner.get_by_role("heading",name="Valid ticket",exact=True)).to_be_visible()
+                expect(scanner.locator(".admitted-total")).to_have_text("0")
+                scanner.get_by_role("button",name="Admit",exact=True).click()
                 expect(scanner.get_by_role("heading",name="Admission confirmed",exact=True)).to_be_visible()
                 expect(scanner.locator(".admitted-total")).to_have_text("1")
+                scanner.get_by_role("button",name="Stop camera",exact=True).click()
+                field.fill(ticket)
                 scanner.get_by_role("button",name="Verify ticket",exact=True).click()
                 expect(scanner.get_by_role("heading",name="Already admitted",exact=True)).to_be_visible(timeout=10000)
                 expect(scanner.locator(".admitted-total")).to_have_text("1")
@@ -729,11 +775,12 @@ def run():
                 for revoked_token in (ticket,sponsored_ticket):
                     assert rpc(scanner,"staff_scan",{"p_event":FIXTURE_EVENT,"p_token":revoked_token,"p_admit":True}).json()[0]["result"]=="revoked"
                 finance.goto(ORIGIN + "/treasurer#Expenses")
+                finance.get_by_role("button",name="Propose an expense",exact=True).click()
                 finance.get_by_label("Expense amount (TZS)").fill("2468")
                 finance.get_by_role("button",name="Send for approval",exact=True).click()
-                expect(finance.get_by_text("Expense sent for approval.",exact=True)).to_be_visible()
-                expense=finance.locator(".live-line").filter(has_text="Foundation expense").filter(has_text="2,468")
-                expect(expense).to_contain_text("pending")
+                expect(finance.locator("#content > [role=status]").get_by_text("Expense sent for approval.",exact=True)).to_be_visible()
+                expense=finance.locator("tr").filter(has_text="Foundation expense").filter(has_text="2,468")
+                expect(expense).to_contain_text("Pending")
                 notices="/api/rest/v1/notifications?select=id,message&title=eq.Foundation%20expense%20approved"
                 assert all("2468" not in n["message"] for n in browser_request(payer,notices).json())
                 records=browser_request(finance,"/api/rest/v1/expenses?select=id&amount_tzs=eq.2468")
@@ -754,11 +801,11 @@ def run():
                 assert rpc(administrator, "intake_is_open").json() is False
                 assert rpc(administrator, "member_payments_open").json() is False
                 payer.get_by_role("button",name="Updates",exact=True).first.click()
-                payer.locator("summary").get_by_text("Contact support",exact=True).click()
+                payer.get_by_role("button", name="Contact support", exact=True).click()
                 payer.get_by_label("Subject",exact=True).fill("Fixture closed-intake support")
                 payer.get_by_label("Message",exact=True).fill("Synthetic account support question.")
                 payer.get_by_role("button",name="Send request",exact=True).click()
-                expect(payer.get_by_text("Support request submitted.",exact=True)).to_be_visible()
+                expect(payer.locator("#content > [role=status]").get_by_text("Support request submitted.",exact=True)).to_be_visible()
                 support_path = "/api/rest/v1/support_requests?select=id,subject&subject=eq.Fixture%20closed-intake%20support"
                 member_requests = browser_request(payer, support_path)
                 must_succeed(member_requests, "Read own support request")
