@@ -29,6 +29,7 @@
 #app .am-shell-nav-item span,.am-shell-more-sheet .am-shell-nav-item span{min-width:0;overflow-wrap:anywhere}
 #app .am-shell-nav-item[aria-current=page],.am-shell-more-sheet .am-shell-nav-item[aria-current=page]{background:var(--nav-active-bg);color:var(--nav-active-fg)}
 #app .am-shell-bottom .am-shell-nav-item{flex-direction:column;justify-content:center;gap:var(--s-1);padding:var(--s-1);min-height:64px;width:100%;border-radius:0;text-align:center;font:600 var(--t-12)/1.4 var(--font-ui);color:var(--ink-2)}
+#app .am-shell-bottom .am-shell-nav-item span{font-size:var(--t-12)}
 #app .am-shell-bottom .am-shell-nav-item[aria-current=page]{color:var(--action);background:var(--surface)}
 #app .am-shell-bottom .am-shell-nav-item[aria-current=page]::before{content:"";position:absolute;top:0;left:var(--s-3);right:var(--s-3);height:3px;background:var(--action)}
 #app.redesign-shell #content{width:100%;max-width:1200px;min-width:0;margin:0 auto;padding:var(--s-4);box-sizing:border-box}

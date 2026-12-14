@@ -20,7 +20,10 @@ export async function startPublicMotion(root,{e,reducedMotion,isCurrent}){
    if(words.length)gsap.from(words,{y:24,opacity:0,duration:.6,stagger:.06,ease:"power2.out"});
    if(photo)gsap.fromTo(photo,{scale:1.08},{scale:1,duration:1.6,ease:"power2.out",clearProps:"scale"});
    const precise=window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
-   if(photo&&precise)gsap.to(photo,{yPercent:-8,ease:"none",scrollTrigger:{trigger:root.querySelector(".amora-home-hero"),start:"top top",end:"bottom top",scrub:true}});
+   if(photo&&precise){
+    gsap.set(photo,{blockSize:"109%"});
+    gsap.to(photo,{yPercent:-8,ease:"none",scrollTrigger:{trigger:root.querySelector(".amora-home-hero"),start:"top top",end:"bottom top",scrub:true}});
+   }
    for(const section of root.querySelectorAll(".amora-home-mission, .amora-home-feature")){
     gsap.from(section,{y:24,opacity:0,duration:.6,ease:"power2.out",scrollTrigger:{trigger:section,start:"top 85%",once:true}});
    }

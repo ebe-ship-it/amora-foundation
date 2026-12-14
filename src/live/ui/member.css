@@ -1,5 +1,5 @@
 /* S3 member presentation; no server or financial rules in CSS. */
-#app.redesign-shell .am-ui-page-header.member-hero{background:none;border:0;box-shadow:none;padding:0;color:var(--ink)}
+#app.redesign-shell .am-ui-page-header.member-hero{min-height:0;background:none;border:0;box-shadow:none;padding:0;color:var(--ink)}
 #app.redesign-shell .am-ui-page-header.member-hero h1{color:var(--ink);font-family:var(--font-head)}
 #app.redesign-shell .am-ui-page-header.member-hero p{color:var(--ink-2)}
 #app .am-member-attention{display:grid;gap:var(--s-2);padding:var(--s-4);background:var(--wait-bg);color:var(--wait-fg);border:1px solid var(--line);border-radius:var(--r-md)}

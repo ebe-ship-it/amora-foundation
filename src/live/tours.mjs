@@ -94,7 +94,8 @@ export function mountPageGuide(root, page, personId) {
   } catch { /* Private browsing may disable storage. */ }
   const heading = root.querySelector(".workspace-heading, .member-hero, .guest-hero, h1");
   if (!heading) return;
-  heading.after(launcher);
+  if (page === "Event staff") root.append(launcher);
+  else heading.after(launcher);
 
   let dialog;
   launcher.addEventListener("click", () => {

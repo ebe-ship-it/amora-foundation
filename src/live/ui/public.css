@@ -124,7 +124,7 @@
 }
 @media (min-width:1024px){
  #app .am-public-center{display:flex;gap:var(--s-2);align-items:center}
- #app .am-public-center a{display:flex;align-items:center;min-height:44px;font:600 var(--t-12)/1.4 var(--font-ui);color:var(--on-deep);text-decoration:none}
+#app .am-public-center a{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;font:600 var(--t-12)/1.4 var(--font-ui);color:var(--on-deep);text-decoration:none}
  #app .am-public-center a[aria-current=page]{text-decoration:underline;text-underline-offset:4px}
  #app .am-public-long{display:inline}#app .am-public-short{display:none}
  #app.am-public-shell>.am-public-header{padding-inline:var(--s-5)!important}

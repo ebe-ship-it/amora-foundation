@@ -386,7 +386,7 @@ export function mountPortal(host, api, adapters = {}) {
   const tourProgress=new Map();
   const tourDismissed=new Set();
   const tourCopy={
-    members:[["Your AMORA home","Use the menu to open Events, Giving, Tickets and Membership. Your Home page shows your next event and quick actions."],["Your member card","Open Membership to find your card. Keep your ID and password private."],["Make a contribution","Open Giving. When intake is open, follow the official M-Pesa instructions, upload your receipt and wait for verification."],["Your event ticket","Open Tickets after payment is verified. Save the QR and show it to assigned event staff at the entrance."],["Need help?","Open Updates for messages and support, or use Help to replay this tour."]],
+    members:[["Your AMORA home","Use the menu to open Events, Giving, Tickets and Membership. Home shows your next event and contribution totals."],["Your member card","Open Membership to find your card. Keep your ID and password private."],["Make a contribution","Open Giving. When intake is open, follow the official M-Pesa instructions, upload your receipt and wait for verification."],["Your event ticket","Open Tickets after payment is verified. Save the QR and show it to assigned event staff at the entrance."],["Need help?","Open Updates for messages and support, or use Help to replay this tour."]],
     admin:[["Manage AMORA","Start in Administration. Open the menu or choose a workspace tile."],["Add members and staff","Go to People. Issue credentials and assign appropriate duties. Give temporary passwords privately."],["Create an event","Go to Events, create a draft, review its venue and price, then publish it. Assign event staff before admission begins."],["Publish photographs","Open Gallery management, create an album linked to an event, upload photographs with permission, then publish."],["Manage payments","In Settings, the owner confirms the official M-Pesa destination with their password. Member and guest intake are separate switches. Leave them closed until ready."],["Get help anytime","Open Help from the menu to review instructions or replay this tour."]],
     treasurer:[["Your treasury workspace","Open Payment verification to see submitted receipts."],["Check the real transaction","Compare receipt details against the actual M-Pesa records. Review duplicate-reference hints; a hint alone does not prove fraud."],["Confirm or ask a question","Verify only a confirmed transfer. If information is missing, request clarification or reject with a reason."],["Reports and ledger","Use Ledger and Reports for recorded balances and PDF exports. Expenses require separate approval."]],
     staff:[["Choose your assigned event","Open Check-in and select the correct event."],["Scan a ticket","Tap Start camera and allow camera permission. Alternatively upload a QR image or enter the ticket code."],["Verify then admit","Tap Verify ticket, then Confirm admission only when the ticket is eligible. Already admitted tickets cannot be used twice."],["Check your activity","Attendance includes all assigned scanners and refreshes every 20 seconds. Keep ticket codes private."]],
@@ -1954,6 +1954,13 @@ export function mountPortal(host, api, adapters = {}) {
     let category="all";
     const categories=[["all","All albums"],["event","Events"],["charity","Community impact"],["memory","Memories"]];
     const available=albums.filter(a=>photos.some(p=>p.album_id===a.id)).sort((a,b)=>String(b.photo_date).localeCompare(String(a.photo_date)));
+    filter.hidden=!available.length;
+    filter.setAttribute("role","group");filter.setAttribute("aria-label","Album category");
+    const categoryButtons=categories.filter(([id])=>id==="all"||available.some(a=>a.category===id)).map(([id,label])=>{
+      const control=e("button",label,"gallery-filter");control.type="button";
+      control.addEventListener("click",()=>{category=id;offset=0;void paint();});
+      filter.append(control);return {id,control};
+    });
     async function showAlbum(album,initial=0){
       const pictures=photos.filter(p=>p.album_id===album.id);
       const opener=document.activeElement,block=e("dialog","","gallery-dialog");block.setAttribute("aria-label",album.title);const caption=e("p"),img=e("img");img.alt="";img.decoding="async";let index=initial,version=0;
@@ -1967,7 +1974,7 @@ export function mountPortal(host, api, adapters = {}) {
     const extras=[];
     async function paint(){
       for(const extra of extras)extra.hidden=category!=="all"||yearSelect.value!=="all"||!!search.value.trim();
-      filter.hidden=!available.length;filter.replaceChildren(...categories.filter(([id])=>available.length>0&&(id==="all"||available.some(a=>a.category===id))).map(([id,label])=>{const b=button(label,async()=>{category=id;offset=0;await paint();},"gallery-filter");b.setAttribute("aria-pressed",String(id===category));return b;}));
+      for(const {id,control} of categoryButtons)control.setAttribute("aria-pressed",String(id===category));
       grid.replaceChildren();const query=search.value.trim().toLowerCase();const chosen=available.filter(a=>(category==="all"||a.category===category)&&(yearSelect.value==="all"||String(a.photo_date||"").startsWith(yearSelect.value))&&(!query||[a.title,a.description].some(value=>String(value||"").toLowerCase().includes(query)))).sort((a,b)=>String(b.photo_date||"").localeCompare(String(a.photo_date||"")));
       resultCount.textContent=chosen.length+" "+(chosen.length===1?"album":"albums");
       if(!chosen.length){const empty=e("div","","gallery-empty");empty.append(navIcon("Gallery"),e("h2",available.length?"No matching albums":"No photo albums yet"),e("p",available.length?"Try another search or category.":"Approved photographs will appear here once the foundation publishes them."));grid.append(empty);return;}
@@ -2046,7 +2053,10 @@ export function mountPortal(host, api, adapters = {}) {
       if(user&&page==="Account"&&!person.must_change_password){
         for(const node of [...result.children].filter(n=>n.tagName==="FORM"&&["Profile","Change your password","Change your membership login ID"].includes(n.querySelector("h2")?.textContent))){const fold=formDisclosure(node);result.append(fold);}
       }
-      if((user&&inScope()&&["Admin","Treasurer","Event staff"].includes(page))||(!user&&page==="Guest")){const panel=tourPanel(currentTour());if(panel)result.insertBefore(panel,result.children[1]||null);}
+      if((user&&inScope()&&["Admin","Treasurer","Event staff"].includes(page))||(!user&&page==="Guest")){
+        const panel=tourPanel(currentTour());
+        if(panel){if(page==="Event staff")result.append(panel);else result.insertBefore(panel,result.children[1]||null);}
+      }
       if(user&&!person?.must_change_password&&["Updates","Membership","Tickets","Treasurer","Payment queue"].includes(page)){const refresh=button("Refresh",()=>render(),"section-link refresh-view");refresh.setAttribute("aria-label","Refresh "+labelFor(page));const controls=e("div","","view-utilities");controls.append(refresh,button("Help",()=>openPageHelp(),"section-link"));result.append(controls);}
       main.replaceChildren(status,result,...(!user?[publicFooter()]:[]));
       if ((user && (inScope() || person?.must_change_password) || page === "Guest") && typeof mountPageGuide === "function") {
@@ -2058,13 +2068,7 @@ export function mountPortal(host, api, adapters = {}) {
         void import("./ui/public-motion.mjs").then(module=>module.startPublicMotion(result,{e,reducedMotion,isCurrent:()=>!cancelled&&version===sequence&&result.isConnected})).then(stop=>{if(cancelled)stop();else dispose=stop;}).catch(()=>{});
       }
       if(!reducedMotion()&&!(!user&&page==="Home")){
-        result.classList.add("pack-enter");
-        for(const node of result.querySelectorAll("button")){
-          const label=node.textContent.trim();node.classList.add("amora-interactive");
-          if(/^(Download|Save card|Copy)/i.test(label))node.classList.add("pack-save");
-          else if(/^Approve|^Verify payment/i.test(label))node.classList.add("pack-approve");
-        }
-        if(typeof IntersectionObserver==="function"){const observer=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){entry.target.classList.add("pack-revealed");observer.unobserve(entry.target);}}},{threshold:.12});for(const child of result.children)if(child.tagName==="SECTION"||child.classList.contains("workspace-grid")||child.classList.contains("public-gallery-feature")){child.classList.add("pack-reveal");observer.observe(child);}cleanups.push(()=>observer.disconnect());}
+        result.classList.add("am-ui-page-enter");
       }
       if(adapters.decorate)try{const dispose=adapters.decorate(result,page,{reduced:reducedMotion()});if(typeof dispose==="function")cleanups.push(dispose);}catch{}
     }

@@ -35,7 +35,7 @@ for(const theme of ["light","dark"])for(const width of [320,360,390,430,768,1024
   expect(await table.locator("table").evaluate(x=>getComputedStyle(x).display)).toBe(width<640?"block":"table");
   await page.getByRole("button",{name:"Show 2 more"}).click();await expect(table).toContainText("Showing 3 of 3");
   await page.getByRole("searchbox",{name:"Search records"}).fill("Beta");await expect(table).toContainText("Showing 1 of 1");
-  await page.getByRole("button",{name:"Clear",exact:true}).click();await page.evaluate(()=>fixture.table.setFilter("status","verified"));await expect(table).toContainText("Showing 2 of 2");await page.evaluate(()=>fixture.table.updateRows(fixture.rows));await expect(table).toContainText("Showing 2 of 2");
+  await page.getByRole("button",{name:"Clear",exact:true}).click();await expect(page.getByRole("searchbox",{name:"Search records"})).toBeFocused();await page.evaluate(()=>fixture.table.setFilter("status","verified"));await expect(table).toContainText("Showing 2 of 2");await page.evaluate(()=>fixture.table.updateRows(fixture.rows));await expect(table).toContainText("Showing 2 of 2");
   if(width<640)await page.getByLabel("Sort by").selectOption("amount:0");else await table.locator("th").filter({hasText:"Amount"}).getByRole("button").click();
   await expect(table.locator("tbody tr").first()).toContainText("Gamma");await page.getByRole("button",{name:"Clear",exact:true}).click();
   await page.getByRole("tab",{name:"To review"}).focus();await page.keyboard.press("ArrowRight");await expect(page.getByRole("tab",{name:"Ready to send"})).toHaveAttribute("aria-selected","true");await expect(page.getByRole("tab",{name:"Ready to send"})).toBeFocused();
