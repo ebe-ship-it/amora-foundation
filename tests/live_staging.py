@@ -677,8 +677,9 @@ def run():
                 expect(payer.get_by_text("Ticket issued",exact=True)).to_have_count(2,timeout=15000)
                 member_card = payer.locator(".cinema-ticket").filter(has_text="Fixture Payer")
                 guest_card = payer.locator(".cinema-ticket").filter(has_text="Fixture Sponsored Guest")
-                member_card.get_by_text("Show private ticket code",exact=True).click()
-                guest_card.get_by_text("Show private ticket code",exact=True).click()
+                for card in (member_card, guest_card):
+                    card.get_by_text("More", exact=True).click()
+                    card.get_by_text("Show private ticket code", exact=True).click()
                 ticket = member_card.locator("code").inner_text()
                 sponsored_ticket = guest_card.locator("code").inner_text()
                 assert ticket != sponsored_ticket
