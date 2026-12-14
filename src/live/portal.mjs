@@ -95,7 +95,7 @@ export function mountPortal(host, api, adapters = {}) {
     if(description)head.append(e("p",description,"muted"));return head;
   }
   function shortcut(target,title,detail,count){
-    const tile=button("",()=>go(target),"workspace-tile");
+    const tile=button("",()=>go(target),"workspace-tile");tile.dataset.guideDestination=target;
     const top=e("div","","workspace-tile-top");top.append(navIcon(target),e("span","↗","tile-arrow"));
     tile.append(top,e("strong",title),e("small",detail));if(count!==undefined)tile.append(e("span",String(count),"tile-count"));return tile;
   }
@@ -215,7 +215,9 @@ export function mountPortal(host, api, adapters = {}) {
       }
       const end=e("div","","workspace-nav-end");end.append(button("Help",()=>openPageHelp(),"quiet-button"),button("Sign out",signOut,"quiet-button"));nav.append(end);
     }else if(!scope){const links=e("div","","public-portal-menu");links.append(e("span","PORTAL ACCESS","eyebrow"),href("Member sign-in","/member"),href("Administrator","/admin"),href("Guest access","/guest"),href("Help & instructions","/guide"));nav.append(links);}
-    nav.onkeydown=event=>{if(event.key==="Escape"){event.preventDefault?.();menuOpen=false;syncMenu();menu.focus();}};syncMenu();
+    nav.onfocusout=event=>{if(menuOpen&&!nav.contains(event.relatedTarget)&&event.relatedTarget!==menu){menuOpen=false;syncMenu();}};
+    const dismissMenu=event=>{if(event.key!=="Escape"||!menuOpen)return;event.preventDefault();menuOpen=false;syncMenu();menu.focus();};
+    nav.onkeydown=dismissMenu;menu.addEventListener("keydown",dismissMenu);syncMenu();
   }
   function focusPage() {
     const heading = main.querySelector("h1") || main;
@@ -248,9 +250,10 @@ export function mountPortal(host, api, adapters = {}) {
     dialog.append(close,guideContent());const opener=document.activeElement;dialog.addEventListener("close",()=>{dialog.remove();if(opener?.isConnected)opener.focus();},{once:true});document.body.append(dialog);dialog.showModal();
   }
   function openPageHelp(){
+    const signInHelp="Use the AMORA membership ID and password issued by your administrator, not an email address. If this is your first sign-in, change the temporary password when prompted, then sign in again. If you forgot your credentials, contact your administrator privately for a reset. Never send your password in a group chat.";
     const texts={Home:"Use your next event and quick actions to access Giving, Membership or Gallery.",Membership:"Flip your member card. Rewards and approved certificates appear below it.",Giving:"Verified transfers and pending submissions are separate. Use the M-Pesa payment instructions, then upload your confirmation under Submit payment proof.",Tickets:"Choose an upcoming event or download your issued QR ticket. Keep the QR private.",Account:"Update your name, ID or password here. Contact an AMORA administrator for a password reset.",Admin:"Open a workspace tile. Use the People section to issue credentials.",People:"Review requests and open Issue AMORA credentials. Share the initial password privately.",Treasurer:"Open Payment verification and independently confirm each transfer before approval.",Guest:"No account is required. Use your private payment reference to retrieve a verified receipt or ticket.",Verify:"Scan the QR printed on a member card, receipt or certificate. Event tickets must be checked by assigned staff.",Gallery:"Open an approved album, swipe or use the previous and next controls."};
     const dialog=e("dialog","","guide-dialog");dialog.setAttribute("aria-label","Help for "+labelFor(page));
-    dialog.append(e("h2",labelFor(page)+" help"),e("p",texts[page]||"Use the navigation menu to open the appropriate workspace."),e("p","For account or payment assistance, contact AMORA leadership directly. No public contact address has been confirmed."),button("Replay walkthrough",()=>{dialog.close();replayTour();},"section-link"),button("Close",()=>dialog.close(),"primary"));
+    dialog.append(e("h2",labelFor(page)+" help"),e("p",!user&&scope||page==="Sign in"?signInHelp:texts[page]||"Use the navigation menu to open the appropriate workspace."),...((user||(!scope&&page!=="Sign in"))?[e("p","For account or payment assistance, contact AMORA leadership directly. No public contact address has been confirmed."),button("Replay walkthrough",()=>{dialog.close();replayTour();},"section-link")]:[]),button("Close",()=>dialog.close(),"primary"));
     dialog.addEventListener("close",()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
   }
   const tourProgress=new Map();
@@ -387,7 +390,8 @@ export function mountPortal(host, api, adapters = {}) {
       const eventPicker=pf.querySelector('select[name="event"]');
       const paint=()=>{const ev=available.find(item=>item.id===eventPicker.value);if(ev)instructions.replaceChildren(paymentInstruction(destination,ev.name,money(ev.price_tzs),"#guest-proof"));};
       eventPicker.addEventListener("change",paint);paint();pay.append(pf);}
-    const statusPanel=section("Retrieve payment, receipt & ticket");statusPanel.id="guest-status";statusPanel.append(e("p","Use the 64-character private code AMORA gave you after submission. Your mobile-money transaction number cannot retrieve a ticket.","muted"));
+    const statusPanel=section("Retrieve payment, receipt & ticket");statusPanel.id="guest-status";const referenceHelp=e("p","Paste the 64-character private code shown after submitting your payment on AMORA. This is not your M-Pesa transaction number. Keep the code private.","muted");
+    referenceHelp.id="guest-reference-help";statusPanel.append(referenceHelp);
     const result=e("div","","guest-result");
     statusPanel.append(form("Check your submission",[field("code","Private payment reference","password",{maxLength:64,autocomplete:"off"})],async f=>{
       if(!/^[a-f0-9]{64}$/.test(value(f,"code")))throw Error("Paste the complete private AMORA code.");
@@ -395,7 +399,10 @@ export function mountPortal(host, api, adapters = {}) {
       result.replaceChildren(e("h3",record.status==="verified"?"Payment verified":record.status==="pending"?"Awaiting verification":"Payment "+record.status),e("p",record.name+" · "+record.event+" · "+money(record.amount)));
       if(record.receipt&&adapters.document)for(const format of ["pdf","png"])result.append(button("Receipt "+format.toUpperCase(),()=>adapters.document({kind:"receipt",title:record.event,name:record.name,serial:record.receipt,token:record.receipt,date:date(record.date),amount:record.amount},format)));
       if(record.ticket&&adapters.document){result.append(e("p","Save your QR ticket privately before the event."));for(const format of ["pdf","png"])result.append(button("Ticket "+format.toUpperCase(),()=>adapters.document({kind:"ticket",title:record.event,name:record.name,serial:record.ticket_id,token:record.ticket,date:date(record.date)},format)));}
-    },"Check status"),result);content.append(statusPanel);
+    },"Check status"),result);
+    statusPanel.querySelector('input[name="code"]')?.setAttribute("aria-describedby",referenceHelp.id);
+    statusPanel.append(e("p","Lost your code? Contact AMORA leadership for help. Do not pay again to get a new reference.","muted"));
+    content.append(statusPanel);
     if(!intake){content.append(paymentInstruction(null,"Guest event payments",""),href("Explore AMORA gallery","/gallery","portal-link"));return content;}
     content.append(pay);
     const membership=section("Want to become an AMORA member?",e("p","Your answers go directly to the membership administrator, not the treasurer. If approved, the administrator will privately give you a membership ID and temporary password."));
@@ -596,8 +603,8 @@ export function mountPortal(host, api, adapters = {}) {
     const monthKey=v=>currentMonth.format(new Date(v));
     const total=e("div","","card balance");total.append(e("p","Total verified contributions"),e("div",money(sum(verified)),"money big"),e("p","This month: "+money(sum(verified.filter(p=>p.reviewed_at&&monthKey(p.reviewed_at)===monthKey(Date.now()))))),e("p","Verified transfers only.","muted"));
     const content=box(workspaceHeading("Giving","Your verified contributions, payment status and receipts."),total);
-    const awaiting=proofs.filter(p=>["submitted","clarification"].includes(p.status));
-    const pendingPanel=e("div","","pending-summary");pendingPanel.append(box(e("span","AWAITING REVIEW","eyebrow"),e("strong",String(pending.length+awaiting.length)),e("p","Proofs awaiting review. Only verified payments count toward your total.","muted")));content.append(pendingPanel);
+    const awaiting=proofs.filter(p=>p.status==="submitted"),needsReply=proofs.filter(p=>p.status==="clarification");
+    const pendingPanel=e("div","","pending-summary");pendingPanel.append(box(e("span","AWAITING REVIEW","eyebrow"),e("strong",String(pending.length+awaiting.length)),e("p","Proofs awaiting review. Only verified payments count toward your total.","muted")));if(needsReply.length)pendingPanel.append(box(e("span","ACTION NEEDED","eyebrow"),e("strong",String(needsReply.length)),e("p","Treasury needs more information. Open Payment submissions below to see what was requested.","muted")));content.append(pendingPanel);
     const guide=e("section","","payment-guide proof-journey");guide.append(e("span","MAKE A CONTRIBUTION","eyebrow"),e("h2","Give in three simple steps"));
     const selected=paymentDestination;paymentDestination="general";
     if(lastSubmittedProof&&proofs.some(p=>p.id===lastSubmittedProof&&p.status==="submitted")){const received=e("div","","proof-received");received.setAttribute("role","status");received.append(statusArt("completion-check"),e("strong","Proof submitted"),e("p","You’ll receive an update after treasury reviews your proof."));guide.append(received);lastSubmittedProof=null;}
@@ -672,7 +679,7 @@ export function mountPortal(host, api, adapters = {}) {
       const event=events.find(x=>x.id===t.event_id);const label=event?.name||"Event";
       const card=section(label,e("span","AMORA • EVENT ADMISSION","eyebrow"),e("p",t.revoked_at?"Revoked":t.checked_in_at?"Already admitted":"Ticket issued","ticket-status"),e("p",event?date(event.starts_at)+" EAT · "+(event.venue||"Venue pending"):""),e("p",person.full_name));card.classList.add("cinema-ticket");
       if(!t.revoked_at){
-        card.append(e("p","Download and keep this QR code. You’ll need it at the entrance. Keep your ticket private.","notice"));
+        card.append(e("p",t.checked_in_at?"This ticket has already been used. Keep a copy for your records.":"Download and keep this QR code. You’ll need it at the entrance. Keep your ticket private.","notice"));
         if(adapters.qr){const canvas=e("canvas");canvas.width=canvas.height=288;canvas.className="live-qr";void adapters.qr(canvas,t.token).catch(error=>report(error.message,true));card.append(canvas,button("Unbranded QR",()=>adapters.qr(canvas,t.token,false)));}
         card.append(disclosure("Show private ticket code",e("code",t.token),"form-disclosure"));
         if(adapters.document){for(const format of ["pdf","png"])card.append(button("Download "+format.toUpperCase(),()=>adapters.document({kind:"ticket",title:label,name:person.full_name,serial:t.id,token:t.token,date:event?date(event.starts_at):""},format)));card.append(button("Download unbranded ticket PNG",()=>adapters.document({kind:"ticket",title:label,name:person.full_name,serial:t.id,token:t.token,date:event?date(event.starts_at):"",unbranded:true},"png")));}
@@ -761,7 +768,7 @@ export function mountPortal(host, api, adapters = {}) {
       ...(intake?[form("Contact support",[field("subject","Subject","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{
         await api.insert("support_requests",{person_id:person.id,subject:value(f,"subject"),message:value(f,"message")});
         report("Support request submitted.");await render();
-      },"Send request")]:[]));
+      },"Send request")]:[e("p","New online support requests are paused. To start a new request, contact an AMORA administrator privately. Existing requests remain visible here.","muted")]));
   }
   function showCredentials(issued){
     if(!issued?.id||!issued?.password)throw Error("The account service returned no credentials.");
@@ -801,13 +808,13 @@ export function mountPortal(host, api, adapters = {}) {
       passwordField(),
     ],f=>savePaymentSettings({operation:"destination",number:value(f,"number"),recipient:value(f,"recipient"),
       instructions:value(f,"instructions"),reason:value(f,"reason"),current:f.get("password")},"Destination confirmed. Both intake switches are closed."),"Confirm destination")));
-    content.append(payment);
+    payment.dataset.guide="official-destination";content.append(payment);
     for(const [operation,title,open] of [["member","Member payment submissions",memberPayments],["guest","Guest admission and applications",guestOpen]]){
-      const label=open?"Close intake":"Open intake";
+      const label=(open?"Close ":"Open ")+(operation==="member"?"member payment intake":"guest intake");
       const panel=section(title,e("p",open?"Open":"Closed","notice"));
       if(open||destination?.confirmed)panel.append(formDisclosure(form(label,[passwordField()],f=>
         savePaymentSettings({operation,open:!open,current:f.get("password")},title+(open?" closed.":" opened.")),label),label));
-      content.append(panel);
+      panel.dataset.guide=operation+"-intake";content.append(panel);
     }
     return content;
   }
@@ -847,7 +854,7 @@ export function mountPortal(host, api, adapters = {}) {
     },"Generate membership ID & password");
     const choices=e("fieldset","","role-choices");choices.append(e("legend","Additional duties"),e("p","Every account is a member. Select any additional duties for this person.","muted"));
     for(const [id,label] of assignable){const l=e("label","","role-choice"),input=e("input");input.type="checkbox";input.name="roles";input.value=id;const check=e("span","","pack-checkmark");check.setAttribute("aria-hidden","true");l.append(input,check,e("span",label));choices.append(l);}
-    issue.insertBefore(choices,issue.lastElementChild||issue.children[issue.children.length-1]);content.append(issue);
+    issue.dataset.guide="issue-account";issue.insertBefore(choices,issue.lastElementChild||issue.children[issue.children.length-1]);content.append(issue);
     content.append(section("People",...list(people,"No profiles yet.",p=>{
       const assigned=roleMap.get(p.id)||[];
       const n=row(p.full_name,(p.login_id||"Unissued")+" · "+p.status+" · "+["Member",...assigned].join(" / "));
@@ -1287,7 +1294,6 @@ export function mountPortal(host, api, adapters = {}) {
       dashboard=attendancePanel(eventSelect.value);
       sessionPanel.replaceChildren(dashboard.panel);
     }
-    eventSelect.addEventListener("change",selectEvent);
     scanner.elements.namedItem("token").addEventListener("input",clearCheck);
     selectEvent();cleanups.push(()=>dashboard.dispose());
     const camera=e("section","","scanner-stage"),cameraStatus=e("p","Choose an event, then scan its ticket.","muted");cameraStatus.setAttribute("role","status");
@@ -1298,10 +1304,12 @@ export function mountPortal(host, api, adapters = {}) {
     const loadDecoder=()=>new Promise((resolve,reject)=>{if(typeof window.jsQR==="function"){resolve(window.jsQR);return;}const script=e("script");script.src="/assets/jsqr.js";script.onload=()=>typeof window.jsQR==="function"?resolve(window.jsQR):reject(Error("QR decoder unavailable"));script.onerror=()=>reject(Error("QR decoder unavailable"));document.head.append(script);});
     const accept=raw=>{clearCheck();const code=String(raw||"").trim();if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(code)){cameraStatus.textContent="Not an AMORA ticket. Try a different QR.";return false;}scanner.elements.namedItem("token").value=code;stop();cameraStatus.textContent="Ticket detected. Press Verify ticket to check admission.";return true;};
     const decode=async(source)=>{const w=source.videoWidth||source.naturalWidth,h=source.videoHeight||source.naturalHeight;if(!w||!h)return null;const c=e("canvas");const scale=Math.min(1,720/Math.max(w,h));c.width=Math.round(w*scale);c.height=Math.round(h*scale);const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(source,0,0,c.width,c.height);const decoder=await loadDecoder();return decoder(g.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:"attemptBoth"})?.data;};
-    camera.append(button("Start camera",async()=>{if(running)return;if(!navigator.mediaDevices?.getUserMedia){cameraStatus.textContent="Camera is unavailable in this browser. Upload a QR image or enter its code.";return;}running=true;const attempt=++cameraAttempt;try{await loadDecoder();if(attempt!==cameraAttempt)return;const opened=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});if(attempt!==cameraAttempt){opened.getTracks().forEach(track=>track.stop());return;}stream=opened;if(!running||!camera.isConnected){stop();return;}video=e("video");video.autoplay=true;video.muted=true;video.playsInline=true;video.srcObject=stream;frame.prepend(video);await video.play();cameraStatus.textContent="Scanning…";const tick=async()=>{if(!running)return;try{const raw=await decode(video);if(running&&raw&&accept(raw))return;}catch{}if(running)timer=setTimeout(tick,250);};void tick();}catch{stop();cameraStatus.textContent="Camera could not start. Allow camera access, upload a QR image or enter the code.";}},"primary"),button("Stop camera",stop,"section-link"));
+    camera.append(button("Start camera",async()=>{if(running)return;if(!navigator.mediaDevices?.getUserMedia){cameraStatus.textContent="Camera is unavailable in this browser. Upload a QR image or enter its code.";return;}running=true;const attempt=++cameraAttempt;try{await loadDecoder();if(attempt!==cameraAttempt)return;const opened=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});if(attempt!==cameraAttempt){opened.getTracks().forEach(track=>track.stop());return;}stream=opened;if(!running||!camera.isConnected){stop();return;}video=e("video");video.autoplay=true;video.muted=true;video.playsInline=true;video.srcObject=stream;frame.prepend(video);await video.play();if(attempt!==cameraAttempt)return;cameraStatus.textContent="Scanning…";const tick=async()=>{if(!running)return;try{const raw=await decode(video);if(attempt!==cameraAttempt)return;if(running&&raw&&accept(raw))return;}catch{}if(running&&attempt===cameraAttempt)timer=setTimeout(tick,250);};void tick();}catch{if(attempt!==cameraAttempt)return;stop();cameraStatus.textContent="Camera could not start. Allow camera access, upload a QR image or enter the code.";}},"primary"),button("Stop camera",stop,"section-link"));
     const upload=e("input");upload.type="file";upload.accept="image/*";const label=e("label","Scan a saved QR image");label.append(upload);camera.append(label);
-    upload.addEventListener("change",async()=>{const file=upload.files?.[0];if(!file)return;if(file.size>8*1024*1024){cameraStatus.textContent="Choose an image smaller than 8 MB.";return;}const url=URL.createObjectURL(file);try{const image=new Image();image.src=url;await image.decode();if(!accept(await decode(image)))cameraStatus.textContent="No valid ticket detected. Try a clearer image.";}catch{cameraStatus.textContent="Image could not be scanned. Enter the ticket code instead.";}finally{URL.revokeObjectURL(url);upload.value="";}});
-    return box(workspaceHeading("Event admission","Scan or enter an issued ticket, then confirm admission."),camera,scanner,result,sessionPanel);
+    upload.addEventListener("change",async()=>{const file=upload.files?.[0];if(!file)return;if(file.size>8*1024*1024){cameraStatus.textContent="Choose an image smaller than 8 MB.";return;}stop();const attempt=cameraAttempt;upload.value="";const url=URL.createObjectURL(file);try{const image=new Image();image.src=url;await image.decode();const raw=await decode(image);if(attempt===cameraAttempt&&!accept(raw))cameraStatus.textContent="No valid ticket detected. Try a clearer image.";}catch{if(attempt===cameraAttempt)cameraStatus.textContent="Image could not be scanned. Enter the ticket code instead.";}finally{URL.revokeObjectURL(url);}});
+    eventSelect.addEventListener("change",()=>{stop();scanner.elements.namedItem("token").value="";upload.value="";cameraStatus.textContent="Event changed. Scan a ticket for the selected event.";selectEvent();});
+    eventSelect.closest("label").after(camera);
+    return box(workspaceHeading("Event admission","Choose the event first. Then scan or enter a ticket and confirm admission."),scanner,result,sessionPanel);
   }
   let galleryEvent="";
   function openEventGallery(eventId){
@@ -1357,7 +1365,7 @@ export function mountPortal(host, api, adapters = {}) {
           !["image/jpeg","image/png","image/webp"].includes(file.type)))throw Error("Choose JPEG, PNG or WebP files up to 4 MB each.");
         const captions=files.map((_,index)=>value(f,"caption"+index));
         if(captions.some(caption=>!caption))throw Error("Write a descriptive caption for each photograph.");
-        if(!window.confirm("Confirm permission to publish all selected photos, including consent from guardians for children. Approved photos in published albums appear immediately."))return;
+        if(!window.confirm("Confirm you are authorized to upload these photographs. They stay private until you approve each one for publication."))return;
         let completed=0;
         const start=items.reduce((max,item)=>Math.max(max,item.position+1),0);
         picker.disabled=true;
@@ -1379,10 +1387,9 @@ export function mountPortal(host, api, adapters = {}) {
             if(!metadata?.preview_path||!metadata.original_path)throw Error("Missing paths");
             await api.upload("amora-gallery",metadata.original_path,file);
             await api.upload("amora-gallery",metadata.preview_path,preview);
-            await api.patch("gallery_photos",metadata.id,{approved:true});
             completed++;
           }
-          report("Uploaded and approved "+completed+" of "+files.length+" photographs.");
+          report("Uploaded "+completed+" of "+files.length+" photographs as drafts. Preview and approve them when ready.");
         }catch{
           report("Confirmed "+completed+" of "+files.length+" uploads. Check the album for drafts before retrying the remaining files.",true);
         }finally{picker.disabled=false;}
@@ -1417,6 +1424,20 @@ export function mountPortal(host, api, adapters = {}) {
       controls.append(formDisclosure(upload,"Upload photographs"));
       for(const p of items){
         const line=row(p.caption,(p.approved?"Approved":"Unapproved draft")+(p.is_cover?" · Album cover":""));
+        line.append(button("Preview photograph",async()=>{
+          let link;
+          try{link=await api.signedUrl("amora-gallery",p.preview_path);}catch{throw Error("The preview is unavailable. Check the upload before approving this photograph.");}
+          const dialog=e("dialog","","guide-dialog");
+          dialog.setAttribute("aria-label","Photograph preview");
+          const image=e("img");image.alt=p.caption;image.style.cssText="display:block;width:auto;max-width:100%;max-height:60vh;object-fit:contain";
+          const opener=document.activeElement;
+          const message=e("p","Loading preview…","muted");message.setAttribute("role","status");
+          image.addEventListener("load",()=>{message.textContent="";});
+          image.addEventListener("error",()=>{message.textContent="Could not load this photograph. Check the upload before approving it.";});
+          dialog.append(e("h2",p.caption),message,image,button("Close preview",()=>dialog.close(),"primary"));
+          dialog.addEventListener("close",()=>{dialog.remove();if(opener?.isConnected)opener.focus();},{once:true});
+          document.body.append(dialog);dialog.showModal();image.src=link;
+        },"section-link"));
         line.append(form("Photo details",[
           field("caption","Edit caption","text",{maxLength:240,value:p.caption}),
           field("position","Display order","number",{min:0,max:32767,step:1,value:p.position}),
@@ -1565,7 +1586,7 @@ export function mountPortal(host, api, adapters = {}) {
       else if(page==="Finance reports")result=await financialReportsView();
       else if(treasuryPages.includes(page))result=await treasurerView();
       else if(page==="Event staff")result=await staffView();
-      else if(page==="IT workspace"&&roles.includes("it"))result=box(workspaceHeading("IT workspace","Your assigned technology duties."),section("Your work",e("p","Access your assigned tasks and support requests. Administrative and treasury permissions are separate."),button("Assigned tasks",()=>go("Tasks"),"section-link"),button("Return to member home",()=>chooseWorkspace("Home"),"section-link")));
+      else if(page==="IT workspace"&&roles.includes("it"))result=box(workspaceHeading("IT workspace","Your assigned technology duties."),section("Your work",e("p","Review the technology tasks assigned to you. To contact support, use Updates; IT access does not grant access to the administration inbox."),groupGrid([shortcut("Tasks","Assigned tasks","Open your own work list"),shortcut("Updates","Updates and support","View your requests and messages")]),button("Return to member home",()=>chooseWorkspace("Home"),"section-link")));
       else result=section("Unavailable",e("p","You are not authorized for this page."));
     }catch(error){result=section("Unable to load",e("p",error?.message||"The request failed."),button("Try again",render,"primary"),button("Back to overview",()=>user?go(inScope()?workspaceHome:"Account"):go("Home"),"section-link"));}
     if(version===sequence){
@@ -1580,8 +1601,8 @@ export function mountPortal(host, api, adapters = {}) {
       if((user&&inScope()&&["Admin","Treasurer","Event staff","IT workspace"].includes(page))||(!user&&page==="Guest")){const panel=tourPanel(currentTour());if(panel)result.insertBefore(panel,result.children[1]||null);}
       if(user&&!person?.must_change_password&&["Home","Giving","Updates","Membership","Tickets","Treasurer","Payment queue"].includes(page)){const refresh=button("Refresh",()=>render(),"section-link refresh-view");refresh.setAttribute("aria-label","Refresh "+labelFor(page));const controls=e("div","","view-utilities");controls.append(refresh,button("Help",()=>openPageHelp(),"section-link"));result.append(controls);}
       main.replaceChildren(status,result);
-      if ((user && inScope() || page === "Guest") && typeof mountPageGuide === "function") {
-        const disposeGuide = mountPageGuide(result, page, person?.id);
+      if ((user && (inScope() || person?.must_change_password) || page === "Guest") && typeof mountPageGuide === "function") {
+        const disposeGuide = mountPageGuide(result, person?.must_change_password ? "Account" : page, person?.id);
         if (disposeGuide) cleanups.push(disposeGuide);
       }
       if(!reducedMotion()){

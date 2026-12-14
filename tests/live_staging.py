@@ -9,6 +9,7 @@ import io
 import json
 import os
 import secrets
+import re
 import subprocess
 import time
 import urllib.request
@@ -144,6 +145,16 @@ def check_admission_race(browser, scanner, administrator, staff, paid_ticket):
       insert into public.event_tickets (person_id,event_id,token,revoked_at)
       select id,'{event}','{revoked}',now() from public.people where login_id='AMR-OTHERTEST';
     """)
+    scanner.reload()
+    selector = scanner.get_by_label("Assigned event")
+    selector.select_option(FIXTURE_EVENT)
+    assert selector.evaluate("""node => Boolean(node.compareDocumentPosition(
+      document.querySelector('.scanner-stage')) & Node.DOCUMENT_POSITION_FOLLOWING)""")
+    token_input = scanner.get_by_label("QR ticket identifier")
+    token_input.fill(paid_ticket)
+    selector.select_option(event)
+    expect(token_input).to_have_value("")
+    expect(scanner.get_by_text("Event changed. Scan a ticket for the selected event.")).to_be_visible()
     gate_context, gate = authenticate(browser, "/staff", "AMR-GATETEST")
     assert not rpc(gate, "event_attendance", {"p_event": FIXTURE_EVENT}).ok
     assert not rpc(gate, "staff_scan", {"p_token": paid_ticket, "p_event": FIXTURE_EVENT, "p_admit": True}).ok
@@ -182,6 +193,58 @@ def check_admission_race(browser, scanner, administrator, staff, paid_ticket):
     assert not rpc(gate, "event_attendance", {"p_event":event}).ok
     assert not rpc(gate, "staff_scan", {"p_event":event,"p_token":token,"p_admit":True}).ok
     gate_context.close()
+
+
+def check_gallery_review(browser, administrator):
+    # All fixtures come from the isolated server and use a synthetic image.
+    administrator.get_by_role("button", name="Gallery management", exact=True).first.click()
+    administrator.locator("summary").get_by_text("Create album", exact=True).click()
+    creation = administrator.locator("form").filter(has=administrator.get_by_role("heading", name="Create album", exact=True))
+    creation.get_by_label("Album title").fill("Fixture photo album")
+    creation.get_by_label("Linked event").select_option(FIXTURE_EVENT)
+    creation.get_by_label("Photo date").fill("2026-12-14")
+    creation.get_by_role("button", name="Create album", exact=True).click()
+    album = administrator.locator("section").filter(has=administrator.get_by_role("heading", name="Fixture photo album", exact=True))
+    expect(album).to_have_count(1)
+    photo = io.BytesIO()
+    Image.new("RGB", (64, 64), "#2f6557").save(photo, format="PNG")
+
+    def upload(caption):
+        album.locator("summary").get_by_text("Upload photographs", exact=True).click()
+        album.get_by_label("Photographs", exact=False).set_input_files({
+            "name":"fixture.png","mimeType":"image/png","buffer":photo.getvalue(),
+        })
+        album.get_by_label("Photo caption 1").fill(caption)
+        album.get_by_role("button", name="Upload photos", exact=True).click()
+        item = album.locator("article").filter(has_text=caption)
+        expect(item.get_by_text("Unapproved draft")).to_be_visible()
+        return item
+
+    def approve(item):
+        item.locator("summary").click()
+        item.get_by_role("button", name="Approve photograph", exact=True).click()
+        expect(item.get_by_text("Approved", exact=True)).to_be_visible()
+
+    approve(upload("Fixture cover photo"))
+    album.get_by_role("button", name="Publish album", exact=True).click()
+    expect(album.get_by_role("button", name="Unpublish album", exact=True)).to_be_visible()
+    draft = upload("Fixture second photo")
+    visitor_context = browser.new_context(reduced_motion="reduce")
+    try:
+        visitor = visitor_context.new_page()
+        visitor.goto(ORIGIN + "/gallery")
+        tile = visitor.get_by_role("button", name=re.compile("Fixture photo album"))
+        dialog = visitor.get_by_role("dialog", name="Fixture photo album")
+        tile.click()
+        expect(dialog.get_by_text("1 / 1", exact=True)).to_be_visible()
+        approve(draft)
+        visitor.reload()
+        tile.click()
+        expect(dialog.get_by_text("1 / 2", exact=True)).to_be_visible()
+        dialog.get_by_role("button", name="Next", exact=True).click()
+        expect(dialog.get_by_text("Fixture second photo", exact=True)).to_be_visible()
+    finally:
+        visitor_context.close()
 
 
 def run():
@@ -227,6 +290,25 @@ def run():
                 assert not settings(administrator, "destination", current="incorrect", number="000001",
                                     recipient="Fixture recipient", reason="Fixture confirmation").ok
                 administrator.get_by_role("button", name="Settings", exact=True).click()
+                launch = administrator.get_by_role("button", name="Show me around", exact=True)
+                launch.click()
+                guide = administrator.get_by_role("dialog", name="Page tour")
+                expect(guide.get_by_text("Manage settings", exact=False)).to_be_visible()
+                expect(guide.get_by_role("button", name="Back", exact=True)).to_be_disabled()
+                guide.get_by_role("button", name="Next", exact=True).click()
+                expect(administrator.locator('[data-guide="official-destination"]')).to_have_class(
+                    re.compile("page-guide-focus"))
+                guide.get_by_role("button", name="Back", exact=True).click()
+                while guide.get_by_role("button", name="Next", exact=True).count():
+                    guide.get_by_role("button", name="Next", exact=True).click()
+                guide.get_by_role("button", name="Finish", exact=True).click()
+                replay = administrator.get_by_role("button", name="Replay page tour", exact=True)
+                expect(replay).to_be_focused()
+                administrator.reload()
+                expect(replay).to_be_visible()
+                replay.click()
+                guide.get_by_role("button", name="Skip", exact=True).click()
+                expect(guide).to_have_count(0)
                 administrator.locator("summary").filter(has_text="Confirm payment destination").click(timeout=8000)
                 administrator.get_by_label("M-Pesa Lipa number").fill("000001")
                 administrator.get_by_label("Registered recipient").fill("Fixture recipient")
@@ -246,6 +328,7 @@ def run():
                 assert rpc(administrator, "intake_is_open").json() is False
 
                 payer_context, payer = authenticate(browser, "/member", "AMR-PAYERTEST")
+                check_gallery_review(browser, administrator)
                 assert any(cookie["httpOnly"] and cookie["secure"] for cookie in payer_context.cookies() if cookie["name"]=="__Host-amora")
                 payer.reload()
                 expect(payer.get_by_role("heading", name="Welcome, Fixture Payer.")).to_be_visible()

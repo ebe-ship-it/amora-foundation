@@ -3,7 +3,7 @@
 const guides = {
   Home: [
     [".member-hero", "Your member account", "Check your name and membership ID here. Keep your sign-in details private."],
-    [".workspace-tile", "Your membership card", "Open Membership to show or save your card and check your achievements."],
+    ['[data-guide-destination="Membership"]', "Your membership card", "Open Membership to show or save your card and check your achievements."],
     [".workspace-grid", "Quick actions", "Go straight to your tickets or assigned tasks. Open Giving from the menu to submit proof or find receipts."],
   ],
   Membership: [
@@ -18,7 +18,7 @@ const guides = {
     [".pending-summary", "Track your payment", "Pending proof stays separate from your total until Treasury verifies the transfer."],
   ],
   Tickets: [
-    ["h1", "Your admission passes", "Find your event here after registration or payment approval. A receipt alone cannot admit you."],
+    ["h2", "Your admission passes", "Find your event here after registration or payment approval. A receipt alone cannot admit you."],
     [".ticket-status", "Check the status", "Only use a current ticket for the named event. A used or revoked pass cannot admit you."],
     [".cinema-ticket canvas", "Present your QR", "Show this code to assigned staff. Keep your downloaded copy private."],
     [".cinema-ticket summary", "Manual entry", "If scanning fails, show staff the private ticket code."],
@@ -26,8 +26,33 @@ const guides = {
   ],
   Admin: [
     [".overview-metrics", "Review activity", "Check current totals before choosing what needs attention."],
-    [".workspace-tile", "People", "Issue accounts and review membership applications here."],
-    [".workspace-tile:nth-child(2)", "Events", "Create a draft, check the details and assign staff."],
+    ['[data-guide-destination="People"]', "People", "Issue accounts and review membership applications here."],
+    ['[data-guide-destination="Events"]', "Events", "Create a draft, check the details and assign staff."],
+  ],
+  People: [
+    ["h1", "Manage people", "Review membership applications and existing accounts. Only issue credentials to approved members."],
+    ['[data-guide="issue-account"] input[name=name]', "Issue a member account", "Enter the member’s full name. Share the generated ID and temporary password privately."],
+    ['[data-guide="issue-account"] .role-choices', "Assign only the duties they need", "Membership is included. Add staff or treasury access only when the person is responsible for that work."],
+  ],
+  Settings: [
+    ["h1", "Manage settings", "Only authorized owners can change where payments go or open intake."],
+    ['[data-guide="official-destination"]', "Confirm the payment recipient", "Verify the official number and recipient before changing it. You will confirm the change with your current AMORA password."],
+    ['[data-guide="member-intake"]', "Member submissions", "This switch controls whether signed-in members can submit payment proof. It does not open guest intake."],
+    ['[data-guide="guest-intake"]', "Guest submissions", "This separate switch controls new guest submissions and applications."],
+  ],
+  Treasurer: [
+    ["h1", "Treasury overview", "Start with the outstanding payment queue, then check the ledger and reports."],
+    ['[data-guide-destination="Payment queue"]', "Review proof", "Compare the evidence to the actual incoming transfer. Ask for clarification when the details do not match."],
+    ['[data-guide-destination="Finance reports"]', "Download reports", "Use authorized PDF reports to reconcile recorded transactions."],
+  ],
+  "IT workspace": [
+    ["h1", "Technology workspace", "This workspace shows your assigned technology duties, not private treasury or administrative records."],
+    ['[data-guide-destination="Tasks"]', "See assigned work", "Open your work list to see what needs your attention."],
+    ['[data-guide-destination="Updates"]', "Find your support requests", "Read your own messages and existing support requests here."],
+  ],
+  Account: [
+    ['input[name=current][autocomplete="current-password"]', "Use your current password", "If this is your first sign-in, enter the temporary password privately and choose a replacement."],
+    ['input[name=password][autocomplete="new-password"]', "Choose a new password", "Use 12 or more characters. You will sign in again after saving the change."],
   ],
   Events: [
     ['form input[name=name]', "Name your event", "Create a draft with a clear name, description and venue."],
@@ -41,7 +66,7 @@ const guides = {
     ['select[name=event]', "Link an event", "Choose the matching event so its photographs stay together. Save the draft."],
     ['input[type=search]', "Find the album", "Search by title, then open Upload photograph. Use only photographs approved for publication."],
     ['input[name=caption]', "Describe the photograph", "Write a brief, accurate caption without sharing sensitive personal details."],
-    ['input[type=file]', "Review before publishing", "Check permission and image quality before uploading. Publish the album when the approved photographs are ready."],
+    ['input[type=file]', "Review before publishing", "Images upload as drafts. Preview each one, then explicitly approve photos you have consent to publish."],
   ],
   "Event staff": [
     ['select[name=event]', "Choose the event", "Check the event name before verifying a ticket."],
@@ -55,7 +80,7 @@ const guides = {
   ],
   "Payment queue": [
     ["h1", "Review a payment", "Compare the receipt with the actual incoming transfer before approving."],
-    [".notice", "Check warnings", "Read the review notes and investigate duplicate references. A screenshot cannot confirm payment."],
+    [".notice, .empty", "Check warnings", "Read the review notes and investigate duplicate references. A screenshot cannot confirm payment."],
     ['input[name=reference]', "Check the reference", "Use the provider’s confirmed reference and amount. Ask for clarification if the details differ."],
   ],
 };
@@ -98,11 +123,11 @@ export function mountPageGuide(root, page, personId) {
     progress.max = steps.length;
     const [back, skip, next] = dialog.querySelectorAll("button");
     let index = 0;
-    let opened;
+    let opened = [];
     function clear() {
       steps[index].target.classList.remove("page-guide-focus");
-      if (opened) opened.open = false;
-      opened = null;
+      for (const disclosure of opened) disclosure.open = false;
+      opened = [];
     }
     function position() {
       const target = steps[index].target;
@@ -116,8 +141,9 @@ export function mountPageGuide(root, page, personId) {
       clear();
       index = step;
       const {target, title, copy} = steps[index];
-      opened = target.closest("details:not([open])");
-      if (opened) opened.open = true;
+      for (let node = target.parentElement; node && node !== root; node = node.parentElement) {
+        if (node.matches("details:not([open])")) { opened.push(node); node.open = true; }
+      }
       target.classList.add("page-guide-focus");
       dialog.querySelector("strong").textContent = (index + 1) + " of " + steps.length + " · " + title;
       dialog.querySelector("p").textContent = copy;

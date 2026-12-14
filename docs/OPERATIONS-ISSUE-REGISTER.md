@@ -1,0 +1,30 @@
+# AMORA role audit and release register
+
+Baseline: draft PR #6, commit `83ab2287d181f7ca85e4b302ccfda0bb8348c9d7`.
+Production was serving the preceding Worker (`e3e9e1f4-149c-4c49-96aa-4f1845f87914`); both payment intakes were closed. No production records were created or modified for this review.
+
+[Baseline hosted CI](https://github.com/ebe-ship-it/amora-foundation/actions/runs/49289491020/job/151652874767): 156 browser cases, no reported axe violations in that matrix, packaged Worker smoke, and authenticated isolated Auth/Storage/database workflows passed. The tested merge tree was identical to the PR head. This evidence is for the baseline only. Synthetic camera input is not physical Android verification.
+
+| Issue ID | Critic | Page | Expected / actual | Severity | Recommended fix | Implementation | Evidence | Status |
+|---|---|---|---|---|---|---|---|---|
+| PUBLIC-01 | Visitor / UI | Events | Suggestion should give a next action; live link returned to Events | Medium | Link to member suggestions | Already in baseline | Live browser; candidate source | Baseline fix, not production |
+| PUBLIC-02 | Accessibility | Public menu | Closing or leaving via keyboard should not strand focus in an expanded menu | Medium | Close on focus leaving; Escape returns to Menu | Implemented | Live desktop reproduction; candidate CI required | Pending CI |
+| PUBLIC-03 | Guest | Guest lookup | Explain which code to paste and what to do if lost | Medium | Label field with instructions and private recovery guidance | Implemented | Live browser plus source | Pending CI |
+| MEMBER-01 | New member | Sign-in / Account | Help should explain issued credentials and first-login password change, not point to an absent menu | High | Sign-in-specific help and contextual password steps | Implemented | Live desktop help reproduction | Pending CI; full first-login acceptance outstanding |
+| MEMBER-02 | Active member | Giving / Tickets | Show who needs to act; checked-in tickets are not usable again | Medium | Separate clarification from pending review; correct checked-in guidance | Implemented | Candidate source | Pending CI |
+| MEMBER-03 | Member | Updates | New support shows as unavailable when guest intake is closed | High | Provide an honest fallback; separate support policy from guest intake after review | Fallback implemented; independent support setting not implemented | Candidate source | Partial |
+| OWNER-01 | Owner / Admin | People / Settings | Owner should know which switch is affected and how to confirm destination | Medium | Real-control tours, distinct member/guest labels | Implemented | Added isolated Settings Next/Back/Finish/replay regression | Pending CI |
+| IT-01 | IT | IT workspace | Promised support should lead to user's own requests without exposing inbox | Medium | Link to personal Updates; contextual tour | Implemented | Live signed-out route; source; baseline role test | Pending CI |
+| GALLERY-01 | Gallery manager | Gallery management | Uploading to a published album should not publish a photo before explicit approval | High | Save new photos as drafts; add private preview and reuse approval control | Implemented without altering existing photo records | Added isolated approved-versus-draft public visibility regression | Pending CI |
+| STAFF-01 | Event staff | Admission | Select event before scanning; changing event must clear old ticket and scan work | High | Place event first; clear pending camera, image and verification state | Implemented | Added isolated selector-order and stale-token regression | Pending CI; Android camera outstanding |
+| STAFF-02 | Release / Event staff | Attendance | Both gates need database-backed counts | High | Reuse baseline aggregate and recent scans | Already in baseline | Isolated two-authenticated-context race admitted once, counted consistently | Baseline verified; not production |
+| TREASURY-01 | Treasurer | Proof queue / PDFs | Explain PDF evidence and verify downloaded report content, not just format | Medium | Improve evidence errors and verify representative report pages and amounts | Not changed | Baseline verifies PDF signature only; source review | Open |
+| PRIVACY-01 | Defensive reviewer | Attendance history | Document need for identifying history returned to assigned scanners and minimize it | Medium | Keep aggregate counts and immediate scan verdict; review historical payload with authorized staff | Not changed | Migration review; no live probing | Open |
+| GUEST-01 | Defensive reviewer / guest | Guest submissions | Legitimate retries should not strand uploads or create duplicate records | High | Verify normal guest submit/retrieve and add retry-safe reconciliation | Not changed | Edge Function review; isolated baseline verifies switch, not full guest journey | Release gate open |
+| REL-01 | Release engineer | Cloudflare / Supabase | Promote only a fully tested revision with rollback ready | High | Require full suite for this candidate, physical Android and unresolved workflow acceptance before promotion | No production deployment in this review | Prior Worker and closed intake verified; candidate adds no migration beyond PR #6 | Release gate open |
+
+## Coverage and usability
+
+- Independent reviewers covered visitor/guest/accessibility/design, new/active members, administrator/owner/IT/gallery, treasury/event staff, defensive assurance and release. Reviewers exercised signed-out public routes in a desktop browser. Signed-in observations are code findings or prior CI evidence unless explicitly marked as a new isolated browser result.
+- Comparable before/after role scores require the same role fixture, workflow, viewport and task completion measurement on both versions. Do not substitute subjective scores for missing test evidence. Current role scores, large-data/slow-network acceptance, and physical-device metrics are unverified.
+- Screenshots and full new candidate tests are not yet attached. Passing static syntax checks does not close any CI or production gate. Never use real donations, private records or admissions as fixtures.
