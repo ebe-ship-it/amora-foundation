@@ -3,6 +3,7 @@ import { mountPortal } from './live/portal.mjs';
 import { qrCanvas, documentDownload } from './live/documents.mjs';
 import { mountLiveEvents, mountLiveMembership, mountLiveGallery } from './live/LiveAdapters';
 import './live/live.css';
+import './live/pack-controls.css';
 
 export function mountLiveLaunch(host: HTMLElement) {
   try {
