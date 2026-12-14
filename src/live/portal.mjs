@@ -4,6 +4,7 @@ import { signOutKey } from "./api.mjs";
 import { createUI, money } from "./ui/ui.mjs";
 import { startLiveRefresh } from "./ui/live-refresh.mjs";
 import { approvalMissing } from "./ui/treasury-validation.mjs";
+import { createAdmissionGate } from "./ui/admission-gate.mjs";
 export function mountPortal(host, api, adapters = {}) {
   const routes={members:{label:"Member",home:"Home"},admin:{label:"Administrator",home:"Admin",roles:["admin","owner"]},treasurer:{label:"Treasurer",home:"Treasurer",roles:["treasurer"]},staff:{label:"Event staff",home:"Event staff",roles:["staff"]},guest:{label:"Guest",home:"Home"}};
   const path=location.pathname.replace(/\/+$/,"").split("/")[1]||"";
@@ -1714,8 +1715,8 @@ export function mountPortal(host, api, adapters = {}) {
     if(!assigned.length)return box(ui.pageHeader({title:"Event admission"}),ui.emptyState({title:"No assigned events",text:"Ask an administrator to assign you to a published event."}));
     const root=e("div","","am-staff-view"),result=e("div","","am-staff-result"),sessionPanel=e("div","","am-staff-session"),eventTitle=e("h1","","am-staff-event-title");
     result.setAttribute("role","status");result.hidden=true;
-    let dashboard,attempt=0,resetTimer=null,disposed=false,resumeAfterAdmission=false;
-    function clearCheck(){attempt++;if(resetTimer!==null)clearTimeout(resetTimer);resetTimer=null;result.replaceChildren();delete result.dataset.verdict;result.hidden=true;}
+    let dashboard,resetTimer=null,disposed=false,resumeAfterAdmission=false;const gate=createAdmissionGate();
+    function clearCheck(){gate.clear();if(resetTimer!==null)clearTimeout(resetTimer);resetTimer=null;result.replaceChildren();delete result.dataset.verdict;result.hidden=true;}
     function verdict(record){
       const state=record?.result;
       result.dataset.verdict=state==="eligible"?"eligible":["admitted","checked_in"].includes(state)?"valid":state==="wrong_event"?"review":"declined";
@@ -1724,16 +1725,16 @@ export function mountPortal(host, api, adapters = {}) {
       if(state==="wrong_event")result.append(e("p",scanLabel(state)));
     }
     async function verify(event,token){
-      clearCheck();const generation=attempt;
+      clearCheck();const generation=gate.begin();
       if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(token))throw Error("Invalid ticket identifier.");
-      const stillCurrent=()=>!disposed&&generation===attempt&&eventSelect.value===event&&tokenInput.value.trim()===token;
+      const stillCurrent=()=>!disposed&&gate.current(generation)&&eventSelect.value===event&&tokenInput.value.trim()===token;
       async function check(admit){
-        if(!stillCurrent())return;
+        if(!stillCurrent()||(admit&&!gate.take(generation)))return;
         result.hidden=false;result.replaceChildren(e("p","Checking admission…"));
         try{
           const [record]=await api.rpc("staff_scan",{p_token:token,p_event:event,p_admit:admit});
           if(!stillCurrent())return;
-          verdict(record);void dashboard.refresh();
+          if(!admit)gate.accept(generation,record?.result);verdict(record);void dashboard.refresh();
           if(admit&&["admitted","checked_in"].includes(record?.result)){
             const restart=resumeAfterAdmission,restartGeneration=cameraAttempt;resumeAfterAdmission=false;
             if(typeof document.visibilityState==="string")resetTimer=setTimeout(()=>{if(!stillCurrent())return;clearCheck();tokenInput.value="";if(restart&&cameraAttempt===restartGeneration&&!document.hidden)void startCamera();},2000);
