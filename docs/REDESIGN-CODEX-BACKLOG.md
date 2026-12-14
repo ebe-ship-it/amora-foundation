@@ -6,17 +6,18 @@ This is the persistent handoff checklist. Read REDESIGN-RULES.md, REDESIGN-DESIG
 - [ ] Obtain the missing Block P (exact phases 0–8 and acceptance checks) from the owner if available. Current phase boundaries are the owner's accepted proposed sequence, not recovered instructions.
 
 ## Phase 1 — design system
-- [ ] Install Fraunces following R2.13: run npm view @fontsource-variable/fraunces time --json, select an eligible version, install exact, inspect exports and import only Latin. Check lockfile, typecheck and build. Fallback serif is currently used.
+- [ ] Phase 4 retry failed with npm EAI_AGAIN (registry DNS unavailable). Install Fraunces following R2.13: run npm view @fontsource-variable/fraunces time --json, select an eligible version, install exact, inspect exports and import only Latin. Check lockfile, typecheck and build. Fallback serif is currently used.
 - [ ] Verify the existing UI module with real browser tests in both themes and all seven specified viewport widths. Confirm focus, contrast, 44px targets, keyboard navigation, table semantics, sort/filter/pagination, tabular digit widths and exact integer money.
 - [ ] Integrate the reusable components into actual pages as specified in subsequent phases. Do not describe scaffolds as completed page redesigns.
-- [ ] Complete receipt picker preview and PDF icon, disabled-state explanatory text, toast safe-area positioning, confirmation dialog replacements and success/error integration where the spec permits. Preserve existing validation and server calls.
+- [ ] Phase 4 follow-up: member receipt picker validation, PDF indicator, disabled-state helper and bottom-safe-area toast placement implemented. Browser-verify and complete reuse of the generic fileDrop helper, outstanding dialogs and success/error integration in other screens.
 
 ## Phase 2 — signed-in app shell
 - [ ] Run typecheck, build and real Playwright/browser QA for the candidate, including widths 320, 360, 390, 430, 768, 1024, 1440, both themes, portrait and landscape. Save evidence in docs/screenshots/redesign/phase-2/. No screenshots were captured in this chat.
 - [ ] Exercise actual More sheets, sidebar, avatar menu, repeated theme toggles, workspace selector, active states, focus return, keyboard Escape, scroll and responsive transitions. Check forced password change, signed-out/public menu, locked roles, staff-only navigation, owner settings, and back/forward navigation.
-- [ ] Update the stale Gallery management locator in tests/live_staging.py to the specified Gallery navigation label, retaining the underlying gallery workflow assertions. Record it in REDESIGN-TEST-CHANGES.md. The attempted test update/new test write was blocked in this session and was not committed. Add independent shell regression coverage.
-- [ ] Test the offline chip and live-refresh.mjs scheduler (visibility, online/offline, idle cadence, overlap, cleanup). The scheduler exists but is not wired to views.
-- [ ] Implement S1 data-only refresh across Home, Giving, Tickets, Updates, Treasurer, Payment queue, Event staff and Admin using only existing queries. Preserve forms, unsaved input, dialogs and scroll; compare old and new data for single-delivery status toasts. Guard against stale results and session changes.
+- [x] Phase 4 follow-up: Gallery navigation locator updated without weakening the workflow; independent shell fixture tests added and all 17 assertions passed. Real staging execution remains pending under the build/browser task.
+- [x] Phase 4 follow-up: exact scheduler module verified in real Chromium with 15 controlled-clock assertions (visibility, connectivity, idle, overlap, cleanup). Repeatable Playwright test committed.
+- [ ] Verify the actual offline chip and page-level integration in the built application.
+- [ ] Phase 4 follow-up: data-only refresh wired in Home, Giving, Tickets and Updates (notifications only). Table row updates preserve search/filter/sort; dialog/form and stale-session guards included. Verify actual page integration, scroll/focus and simultaneous notices; extend Updates refresh to existing announcement/support data, then integrate Treasury, Payment queue, Event staff and Admin in later phases.
 - [ ] Complete bell data refresh and confirm read semantics. Baseline notifications schema has read_at; current bell uses unread counts from already-loaded Home/Updates rows only. Do not add an unauthorized Updates destination to Admin. Do not add database writes or queries that conflict with R2. Document conflicts rather than inventing a mark-read API.
 - [ ] Check old navigation CSS conflicts and existing onboarding storage against the redesign rules. Remove obsolete CSS at final cleanup only after replacement coverage. No new storage keys added in phase 2.
 - [ ] Review avatar close/focus behavior, menu active semantics, duplicate hidden navigation accessibility, and 200ms page-entry motion. Legacy page-entry animations remain pending migration.
@@ -36,8 +37,18 @@ Implemented in source: shared public header/footer and menu sheet; full-first-sc
 - [ ] Review legacy CSS overrides and compact footer tests. Check tabular digit widths after Fraunces is installed. Public Menu remains available on desktop to expose portal links and preserve existing navigation checks.
 - [ ] Run the added qa/specs/redesign-public.spec.ts and updated tests/live_public_audit.py; fix genuine failures, not assertions. See REDESIGN-TEST-CHANGES.md.
 
+## Phase 4 — member workspace (S3)
+
+Implemented: dashboard stats and next event, contribution sheet (radio choices, named guests, validated receipt, optional hidden OCR fields), payment history and receipt actions, proof progress, contribution totals, ticket cards/booking stepper, membership reward tiles, certificates/tasks tables, profile and support sheet; four member refresh paths. See phase report.
+
+- [ ] Full exact-candidate checkout/build/typecheck and isolated browser/staging tests. Retried GitHub and npm from container; both failed DNS (git could not resolve github.com; npm EAI_AGAIN registry.npmjs.org). Chromium and Python Playwright launch successfully but whole candidate dependencies and assets are unavailable. No production tests.
+- [ ] Run full viewport/theme and physical Android matrix; screenshots for phase 4 and previous phases. Check mobile table cards and money digit alignment, sheet keyboard/scroll/close, pending and empty states, accessibility, card flips, download buttons, dialog focus, profile and tour changes.
+- [ ] Verify real event quote, max ten guest rows, blank/duplicate name validation, original receipt retry, MIME and 4 MB gates, OCR/hidden hints, submission disabled state, success/duplicate messages and receipt/ticket downloads in isolated staging. Generic fileDrop helper is not directly used by the member form: existing evidence input, preview and FormData flow were retained for safety. Reply uses the existing required form in a sheet instead of a new confirmDialog.
+- [ ] Verify live refresh on all four member pages. Giving currently refreshes proof/payment/contribution/receipt rows, not the open sheet's original event choices or destination. Updates refreshes notifications only. Check queued/multiple payment notifications, page changes, sign-out, table focus/scroll and stale result guards. Browser module scheduler passed independently; no integrated backend tests ran.
+- [ ] Task Due column UNKNOWN: baseline assigned_tasks schema has id, person_id, title, done_at, created_at (baseline migration lines 535–538). No due date is loaded; do not invent one or add a migration.
+- [ ] Complete any remaining exact layout requirements (payment instructions as fully redesigned copy rows, member card save buttons/typography, single-card account details), verify legacy CSS conflicts and form errors/toasts, complete missing gallery event linkage and motion checks from phase 3.
+
 ## Later phases — not started
-- [ ] Phase 4: member screens (S3).
 - [ ] Phase 5: treasury (S4).
 - [ ] Phase 6: event staff (S5).
 - [ ] Phase 7: administration (remaining admin screens).
