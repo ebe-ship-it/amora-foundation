@@ -184,7 +184,8 @@ html[data-theme=dark] #app.home-editorial-mode{--home-paper:#171b17;--home-text:
 #app.home-editorial-mode{--home-header-block:62px}
 #app.home-editorial-mode .amora-home-hero{min-block-size:calc(100vh - var(--home-header-block));min-block-size:calc(100svh - var(--home-header-block));overflow:visible}
 #app .amora-home-scene{block-size:auto;min-block-size:0;align-self:stretch}
-#app .amora-home-scene img{inset:0;inline-size:100%;block-size:100%;object-fit:cover;object-position:56% 75%}
+/* Frame below the obstructed top edge of the original photograph. */
+#app .amora-home-scene img{inset:auto 0 0;inline-size:100%;block-size:126%;object-fit:cover;object-position:56% 75%}
 @media(max-width:600px){
  #app.home-editorial-mode{--home-header-block:60px}
  #app .amora-home-hero{grid-template-rows:auto minmax(142px,1fr)}

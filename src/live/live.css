@@ -700,6 +700,7 @@ dialog.payment-evidence-dialog{width:min(calc(100vw - 24px),760px);max-block-siz
 .receipt-dialog-top button{min-height:44px;flex:none}
 .receipt-tools{display:flex;flex-wrap:wrap;gap:4px 12px;margin-block:8px}
 .receipt-tools>*{min-height:44px;display:inline-flex;align-items:center}
+.receipt-tools a{color:var(--amora-ink);font-weight:700;text-underline-offset:3px}
 .receipt-tools button[aria-pressed="true"]{font-weight:750;text-decoration:underline;text-underline-offset:4px}
 .receipt-viewport:empty{display:none}
 .receipt-viewport{overflow:auto;max-block-size:55dvh;background:rgba(90,91,85,.1);border-radius:8px}
