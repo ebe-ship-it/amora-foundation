@@ -2,7 +2,7 @@
 const formatter=new Intl.NumberFormat("en-TZ",{maximumFractionDigits:0});
 export function money(v){const n=BigInt(v??0);return (n<0n?"−":"")+"TZS "+formatter.format(n<0n?-n:n);}
 export function tableRecords(rows,columns,query="",fields=[],filters=[],order=null){
- const get=(r,k)=>columns.find(c=>c.key===k)?.value?.(r)??r[k];
+ const get=(r,k)=>{const v=columns.find(c=>c.key===k)?.value?.(r)??r[k];return v&&typeof v==="object"&&(typeof v.nodeType==="number"||typeof v.tagName==="string")?(v.title||v.textContent):v;};
  const q=query.trim().toLowerCase();
  const result=rows.filter(r=>(!q||fields.some(k=>String(get(r,k)??"").toLowerCase().includes(q)))&&filters.every(f=>f.value==="all"||String(get(r,f.key))===f.value));
  const col=columns.find(c=>c.key===order?.key&&c.sort);
