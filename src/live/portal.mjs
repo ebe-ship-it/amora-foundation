@@ -592,7 +592,7 @@ export function mountPortal(host, api, adapters = {}) {
       const noticeOwner=person.id,noticeVersion=sequence;
       const [events,notifications,proofs,payments]=await Promise.all([getUpcoming(),own("notifications"),own("payment_proofs",proofColumns),own("payments")]);
       rememberNotifications(notifications,noticeOwner,noticeVersion);
-      const head=ui.pageHeader({eyebrow:"MEMBER WORKSPACE",title:"Welcome, "+person.full_name+".",sub:"See what’s next, check your contributions, and save your event tickets."});
+      const head=ui.pageHeader({eyebrow:"MEMBER WORKSPACE",title:"Welcome, "+person.full_name+".",sub:"See what’s next, check your contributions, and save your event tickets."});head.classList.add("member-hero");
       head.append(e("span",person.login_id,"member-id-chip"));
       const content=box(head),steps=firstSteps();if(steps)content.append(steps);
       const attention=e("div","","am-member-attention"),stats=e("div","","stat-row"),news=section("Latest updates"),upcoming=section("Next event");
@@ -680,16 +680,15 @@ export function mountPortal(host, api, adapters = {}) {
     footer.append(footerGrid,attribution);return footer;
   }
   function receiptHints(upload) {
-    const details=e("details","","receipt-hints");
-    details.append(e("summary","Add receipt details (optional)"),
-      e("p","You can read a receipt on this device or send it for review without these details.","muted"));
+    const details=e("div","","receipt-hints am-optional-ocr");
+    details.append(e("p","You can read a receipt on this device or send it for review without these details.","muted"));
     const inputs={};
     for(const [name,label,type] of [["amount","Amount in TZS","number"],["reference","Transaction reference","text"],["date","Payment date","date"]]){
-      const wrapper=e("label",label),input=e("input");
-      input.type=type;input.name="suggested_"+name;
+      const input=e("input");
+      input.type="hidden";input.name="suggested_"+name;
       if(name==="amount"){input.min="1";input.max="1000000000";input.step="1";}
       if(name==="reference")input.maxLength=100;
-      wrapper.append(input);details.append(wrapper);inputs[name]=input;
+      details.append(input);inputs[name]=input;
     }
     const progress=e("p","","muted");progress.setAttribute("role","status");
     const read=e("button","Read receipt on this device","section-link");read.type="button";
@@ -760,17 +759,18 @@ export function mountPortal(host, api, adapters = {}) {
     }else if(recent)recentSubmittedProof=null;
     const step=(number,title,detail)=>{const section=e("div","","proof-step");section.append(e("span",String(number),"proof-number"),box(e("h3",title),e("p",detail,"muted")));return section;};
     const first=step(1,"Choose what you’re paying for","Pick an event, a campaign or General giving. We’ll show the amount when there’s a set price.");
-    const picker=e("select");picker.setAttribute("aria-label","Payment purpose");
-    for(const o of [opt("general","General giving"),...events.filter(x=>x.price_tzs>0).map(x=>opt("event:"+x.id,"Event: "+x.name)),...campaigns.map(x=>opt("campaign:"+x.id,"Campaign: "+x.name))]){const op=e("option",o.label);op.value=o.value;picker.append(op);}picker.value=selected; if(!picker.value)picker.value="general";picker.disabled=!paymentOpen;first.append(picker);
+    const picker=e("select");picker.setAttribute("aria-label","Payment purpose");picker.hidden=true;const purposeCards=e("fieldset","","am-purpose-cards");purposeCards.append(e("legend","Payment purpose"));const options=[opt("general","General giving"),...events.filter(x=>x.price_tzs>0).map(x=>opt("event:"+x.id,"Event: "+x.name+" · "+money(x.price_tzs))),...campaigns.map(x=>opt("campaign:"+x.id,"Campaign: "+x.name))];const radios=[];
+    for(const o of options){const op=e("option",o.label);op.value=o.value;picker.append(op);const label=e("label","","am-purpose-card"),radio=e("input");radio.type="radio";radio.name="amora-payment-purpose";radio.value=o.value;radio.disabled=!paymentOpen;radios.push(radio);label.append(radio,e("span",o.label));purposeCards.append(label);}picker.value=options.some(o=>o.value===selected)?selected:"general";for(const radio of radios)radio.checked=radio.value===picker.value;picker.disabled=!paymentOpen;first.append(picker,purposeCards);
     const second=step(2,"Send the payment in M-Pesa","Use Lipa na M-Pesa and the number shown below. Check the recipient name and amount, then save a screenshot of the confirmation.");
     const instructionSlot=e("div","","proof-payment-instructions");
     const party=e("div","","event-party-fields");party.hidden=true;
-    const partyLabel=e("label");const partyNames=e("textarea");partyNames.id="party-guests";partyNames.rows=3;partyNames.maxLength=910;
-    partyNames.placeholder="Example: Amina Juma";partyNames.setAttribute("aria-describedby","party-help");
-    partyLabel.htmlFor=partyNames.id;partyLabel.append(e("span","Guest names (optional)"),partyNames);
+    const partyLabel=e("div","","am-guest-names"),partyNames=e("textarea");partyNames.id="party-guests";partyNames.hidden=true;partyNames.maxLength=910;
+    const guestRows=e("div","","am-guest-rows"),who=e("p","","am-party-who");const addGuest=button("Add a guest",()=>{if(guestRows.children.length>=10)return;addGuestField();syncGuestNames();},"section-link");partyLabel.append(guestRows,addGuest);
     const partyHelp=e("p","","muted");partyHelp.id="party-help";
-    const partyTotal=e("p","","notice");partyTotal.setAttribute("role","status");party.append(partyLabel,partyHelp,partyTotal);first.append(party);
-    let quote=null,quoteRequest=0;
+    const partyTotal=e("p","","notice");partyTotal.setAttribute("role","status");party.append(e("h3","Who is coming?"),who,partyNames,partyLabel,partyHelp,partyTotal);first.append(party);
+    let quote=null,quoteRequest=0,updateSubmit=()=>{};
+    function syncGuestNames(){partyNames.value=[...guestRows.querySelectorAll("input")].map(i=>i.value).join("\n");addGuest.disabled=guestRows.children.length>=10;paint();}
+    function addGuestField(initial=""){const row=e("div","","am-guest-row"),label=e("label","Guest full name"),input=e("input");input.type="text";input.minLength=2;input.maxLength=90;input.value=initial;input.autocomplete="off";input.addEventListener("input",syncGuestNames);label.append(input);row.append(label,button("Remove",()=>{row.remove();syncGuestNames();},"section-link"));guestRows.append(row);input.focus();}
     const names=()=>partyNames.value.split(/\r?\n/).map(v=>v.trim().replace(/\s+/g," ")).filter(Boolean);
     function partyAmount(){
       if(!quote)return null;
@@ -793,30 +793,30 @@ export function mountPortal(host, api, adapters = {}) {
       }
       instructionSlot.replaceChildren(event&&(total===null||quote?.pending)?e("p",quote?.pending?"Do not send another transfer for this booking.":"Wait for a confirmed ticket total before sending money.","notice"):
         paymentInstruction(destination,event?.name||campaign?.name||"General giving",event?money(total):"Choose your amount","#member-proof"));
-      if(event&&total!==null&&!quote?.pending)instructionSlot.append(e("p","Treasury confirms your booking after checking your transfer. If availability changes after you pay, contact AMORA rather than making a second transfer.","muted"));
+      if(event&&total!==null&&!quote?.pending)instructionSlot.append(e("p","Treasury confirms your booking after checking your transfer. If availability changes after you pay, contact AMORA rather than making a second transfer.","muted"));updateSubmit();
     };
     async function refreshQuote(resetNames=true){
       const request=++quoteRequest;quote=null;
       const event=events.find(item=>"event:"+item.id===picker.value);
-      party.hidden=!event;if(resetNames)partyNames.value="";
+      party.hidden=!event;if(resetNames){partyNames.value="";guestRows.replaceChildren();addGuest.disabled=false;}who.textContent="";
       partyLabel.hidden=true;partyHelp.textContent="";partyTotal.textContent=event?"Checking ticket availability…":"";
       paint();if(!event)return;
       try{
         const result=await api.rpc("quote_member_event_party",{p_event:event.id});
         if(quoteRequest!==request||picker.value!=="event:"+event.id)return;
-        quote=result;partyLabel.hidden=!quote.guests_allowed||Boolean(quote.pending);
+        quote=result;partyLabel.hidden=!quote.guests_allowed||Boolean(quote.pending);who.textContent=quote.includes_member?"You — ticket included":"You already have a ticket for this event.";
         if(quote.pending)partyNames.value=quote.pending.guest_names.join("\n");
         partyHelp.textContent=quote.pending?"If you need to retry a failed upload, choose only the original receipt file.":quote.includes_member?
-          (quote.guests_allowed?"Your ticket is included. Add up to 10 guests, one full name per line. Each person needs their own ticket.":"This event is for members only. Your total covers one ticket."):
-          (quote.guests_allowed?"You already have your own ticket. Enter one name per line for the guests you’re paying for.":"You already have a ticket for this event.");
+          (quote.guests_allowed?"Your ticket is included. Add up to 10 guests, each with their full name. Each person needs their own ticket.":"This event is for members only. Your total covers one ticket."):
+          (quote.guests_allowed?"You already have your own ticket. Add the full names of the guests you’re paying for.":"You already have a ticket for this event.");
         paint();
       }catch(error){if(quoteRequest===request)partyTotal.textContent=error?.message||"Ticket availability could not be checked. Refresh before paying.";}
     }
     if(paymentOpen){
-      picker.addEventListener("change",()=>void refreshQuote());partyNames.addEventListener("input",paint);
+      for(const radio of radios)radio.addEventListener("change",()=>{if(radio.checked){picker.value=radio.value;void refreshQuote();}});picker.addEventListener("change",()=>{for(const radio of radios)radio.checked=radio.value===picker.value;void refreshQuote();});partyNames.addEventListener("input",paint);
       void refreshQuote(false);second.append(instructionSlot);
     }
-    const third=step(3,"Share your M-Pesa screenshot","Please use a clear screenshot or PDF that shows the amount, date and transaction ID. You can leave the optional receipt details blank.");
+    const third=step(3,"Share your M-Pesa screenshot","Please use a clear screenshot or PDF that shows the amount, date and transaction ID.");
     const proof=form("Upload payment proof",[field("evidence","Receipt file (up to 4 MB)","file",{accept:"image/png,image/jpeg,image/webp,application/pdf,.png,.jpg,.jpeg,.webp,.pdf"})],async f=>{
       const file=await evidenceFile(f),purpose=picker.value;
       const event=events.find(x=>"event:"+x.id===purpose),campaign=campaigns.find(x=>"campaign:"+x.id===purpose);
@@ -840,7 +840,7 @@ export function mountPortal(host, api, adapters = {}) {
     const fileField=proof.querySelector('input[name="evidence"]');
     if(fileField)proof.insertBefore(privateReceiptPreview(fileField),fileField.parentElement.nextSibling);
     if(fileField)proof.insertBefore(receiptHints(fileField),proof.querySelector('[type="submit"]'));
-    const submit=proof.querySelector("button"),missing=e("p","Add your screenshot to continue.","muted");if(submit&&fileField){submit.disabled=true;proof.insertBefore(missing,submit);fileField.addEventListener("change",()=>{submit.disabled=!fileField.files?.length;missing.hidden=!submit.disabled;});}
+    const submit=proof.querySelector('button[type="submit"]'),missing=e("p","Add your screenshot to continue.","muted");if(submit&&fileField){let fileValid=false,fileVersion=0;const error=e("p","","form-feedback");error.hidden=true;error.setAttribute("role","alert");proof.insertBefore(error,submit);proof.insertBefore(missing,submit);fileField.parentElement.classList.add("am-member-filedrop");const choose=button("Tap to choose your M-Pesa screenshot",()=>fileField.click(),"section-link");fileField.parentElement.append(choose);fileField.classList.add("am-member-file-input");updateSubmit=()=>{const event=events.find(x=>"event:"+x.id===picker.value);submit.disabled=!paymentOpen||!fileValid||(!!event&&partyAmount()===null);missing.hidden=!submit.disabled;missing.textContent=!fileValid?"Add your screenshot to continue.":"Check your guest list and wait for a confirmed total.";};updateSubmit();fileField.addEventListener("change",async()=>{const version=++fileVersion;fileValid=false;error.hidden=true;updateSubmit();if(!fileField.files?.length)return;try{const data=new FormData();data.set("evidence",fileField.files[0]);await evidenceFile(data);if(version!==fileVersion)return;fileValid=true;choose.textContent="Change";}catch(err){if(version!==fileVersion)return;error.textContent=err.message;error.hidden=false;}finally{if(version===fileVersion)updateSubmit();}});}
     third.append(proof);
     if(paymentOpen)guide.append(first,second,third,section("What happens next?",
       e("p","The treasurer checks the transfer against the funds AMORA received. You can follow the status under Payment submissions below."),
@@ -883,7 +883,7 @@ export function mountPortal(host, api, adapters = {}) {
     const content=e("div","","am-ticket-grid");if(!tickets.length)content.append(ui.emptyState({title:"No tickets yet",text:"When Treasury approves an event payment, your tickets appear here."}));content.append(...tickets.map(t=>{
       const event=events.find(x=>x.id===t.event_id)||(t.event_name?{name:t.event_name,starts_at:t.starts_at,venue:t.venue}:null);const label=event?.name||"Event";
       const attendee=t.attendee||person.full_name;
-      const card=e("article","","card cinema-ticket am-ticket-card"),strip=e("div","","am-ticket-strip"),identity=e("div","","am-ticket-identity");strip.append(e("span","AMORA • EVENT ADMISSION","eyebrow"),e("h2",label),e("p",event?date(event.starts_at)+" EAT · "+(event.venue||"Venue pending"):""));identity.append(e("strong",attendee),...(t.attendee?[ui.statusBadge("neutral","Guest")]:[]),ui.statusBadge(t.revoked_at?"bad":t.checked_in_at?"neutral":"info",t.revoked_at?"Revoked":t.checked_in_at?"Admitted":"Ticket issued"));card.append(strip,identity);
+      const card=e("article","","card cinema-ticket am-ticket-card"),strip=e("div","","am-ticket-strip"),identity=e("div","","am-ticket-identity");strip.append(e("span","AMORA • EVENT ADMISSION","eyebrow"),e("h2",label),e("p",event?date(event.starts_at)+" EAT · "+(event.venue||"Venue pending"):""));identity.append(e("strong",attendee),...(t.attendee?[ui.statusBadge("neutral","Guest")]:[]),(()=>{const badge=ui.statusBadge(t.revoked_at?"bad":t.checked_in_at?"neutral":"info",t.revoked_at?"Revoked":t.checked_in_at?"Admitted":"Ticket issued");badge.classList.add("ticket-status");return badge;})());card.append(strip,identity);
       if(!t.revoked_at&&t.token){
         card.append(e("p",t.checked_in_at?"This ticket has already been used. Keep a copy for your records.":"Download and keep this QR code. You’ll need it at the entrance. Keep your ticket private.","notice"));
         const more=box();if(adapters.qr){const canvas=e("canvas");canvas.width=canvas.height=288;canvas.className="live-qr";canvas.setAttribute("aria-label","Private ticket QR code");canvas.setAttribute("role","img");void adapters.qr(canvas,t.token).catch(error=>report(error.message,true));card.append(canvas);more.append(button("Unbranded QR",()=>adapters.qr(canvas,t.token,false)));}
