@@ -32,8 +32,8 @@ test('events use cards and guest access preserves private lookup', async ({ page
   await expect(page.locator('.amora-home-footer').getByRole('link', { name: 'Photo & design credits' })).toHaveAttribute('href', '/credits');
   await expect(page.locator('.event-rail')).toHaveCount(0);
   await page.goto('/guest');
-  await expect(page.getByLabel('AMORA ticket code')).toHaveAttribute('type', 'password');
-  await expect(page.getByLabel('AMORA ticket code')).toHaveAttribute('maxlength', '64');
+  await expect(page.getByLabel('AMORA ticket code', { exact: true })).toHaveAttribute('type', 'password');
+  await expect(page.getByLabel('AMORA ticket code', { exact: true })).toHaveAttribute('maxlength', '64');
   await expect(page.getByRole('button', { name: 'Paste', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Check status', exact: true })).toBeVisible();
   await expect(page.locator('#guest-apply')).toContainText('Membership request submissions are currently closed.');

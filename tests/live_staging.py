@@ -485,7 +485,7 @@ def run():
                 application.get_by_label("Why do you want to join AMORA?").fill("Synthetic fixture application.")
                 application.get_by_label("What can you contribute apart from money?").fill("Synthetic volunteer offer.")
                 application.get_by_role("button",name="Send membership request").click()
-                expect(guest.get_by_text("Membership request sent to the administrator.",exact=False)).to_be_visible()
+                expect(guest.locator("#content > [role=status]").get_by_text("Membership request sent to the administrator.",exact=False)).to_be_visible()
                 must_succeed(settings(administrator, "guest", open=False), "Close isolated guest intake")
                 assert rpc(administrator, "intake_is_open").json() is False
 
@@ -578,7 +578,7 @@ def run():
                 with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.request.method == "POST") as duplicate:
                     payer.get_by_role("button",name="Submit proof").click()
                 must_succeed(duplicate.value, "Retry proof")
-                expect(payer.get_by_text("This proof is already in your submission history.",exact=True)).to_be_visible()
+                expect(payer.locator("#content > [role=status]").get_by_text("This proof is already in your submission history.",exact=True)).to_be_visible()
                 assert browser_request(payer, proof_path).json() == submitted_rows.json()
 
                 other_context, other = authenticate(browser, "/member", "AMR-OTHERTEST")
@@ -671,7 +671,7 @@ def run():
                 send_card = finance.locator(".am-treasury-detail:visible")
                 expect(send_card).to_contain_text("Fixture Sponsored Guest")
                 send_card.get_by_role("button",name=re.compile(r"Send 2 ticket")).click()
-                expect(finance.get_by_text("2 ticket(s) sent to the member’s My tickets.",exact=True)).to_be_visible()
+                expect(finance.locator("#content > [role=status]").get_by_text("2 ticket(s) sent to the member’s My tickets.",exact=True)).to_be_visible()
                 assert rpc(finance,"send_member_event_tickets",{"p_id":proof}).json()=={"count":2,"already_sent":True}
                 payer.reload()
                 expect(payer.get_by_text("Ticket issued",exact=True)).to_have_count(2,timeout=15000)
@@ -777,7 +777,7 @@ def run():
                 finance.get_by_role("button",name="Propose an expense",exact=True).click()
                 finance.get_by_label("Expense amount (TZS)").fill("2468")
                 finance.get_by_role("button",name="Send for approval",exact=True).click()
-                expect(finance.get_by_text("Expense sent for approval.",exact=True)).to_be_visible()
+                expect(finance.locator("#content > [role=status]").get_by_text("Expense sent for approval.",exact=True)).to_be_visible()
                 expense=finance.locator("tr").filter(has_text="Foundation expense").filter(has_text="2,468")
                 expect(expense).to_contain_text("Pending")
                 notices="/api/rest/v1/notifications?select=id,message&title=eq.Foundation%20expense%20approved"
@@ -804,7 +804,7 @@ def run():
                 payer.get_by_label("Subject",exact=True).fill("Fixture closed-intake support")
                 payer.get_by_label("Message",exact=True).fill("Synthetic account support question.")
                 payer.get_by_role("button",name="Send request",exact=True).click()
-                expect(payer.get_by_text("Support request submitted.",exact=True)).to_be_visible()
+                expect(payer.locator("#content > [role=status]").get_by_text("Support request submitted.",exact=True)).to_be_visible()
                 support_path = "/api/rest/v1/support_requests?select=id,subject&subject=eq.Fixture%20closed-intake%20support"
                 member_requests = browser_request(payer, support_path)
                 must_succeed(member_requests, "Read own support request")
