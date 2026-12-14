@@ -1,5 +1,6 @@
 // Offline test harness. Actual portal source runs against controlled in-memory DOM and API fixtures.
 // No production credentials, no network calls and no live writes.
+import {createUI,money} from "../src/live/ui/ui.mjs";
 export async function exercise(source, route, options={}) {
   const escape=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
   class Element {
@@ -53,7 +54,7 @@ export async function exercise(source, route, options={}) {
   const loc={pathname:route,search:"",href:route,origin:"http://fixture.invalid"};
   const win={matchMedia:q=>({matches:q.includes("min-width:900px")&&!!options.desktop}),scrollTo(){},confirm:()=>false};
   const safeSource=source.replace(/^import .*?;\n/gm,"").replace(/^export /gm,"").replace("  void start();","  return {start,signedIn,go,chooseWorkspace};");
-  const mount=new Function("document","window","location","navigator","localStorage","URLSearchParams","requestAnimationFrame","cancelAnimationFrame","history",safeSource+"\nreturn mountPortal;")(document,win,loc,{connection:{saveData:true}},{getItem:()=>null,setItem:()=>{}},class{get(){return null;}},()=>0,()=>{},{replaceState(){}});
+  const mount=new Function("document","window","location","navigator","localStorage","URLSearchParams","requestAnimationFrame","cancelAnimationFrame","history","createUI","money",safeSource+"\nreturn mountPortal;")(document,win,loc,{connection:{saveData:true}},{getItem:()=>null,setItem:()=>{}},class{get(){return null;}},()=>0,()=>{},{replaceState(){}},createUI,money);
   const control=mount(host,api,{intakeLocked:!options.intake,document:async()=>{}});
   await control.start();
   if(["/admin","/member","/members","/treasurer","/staff"].includes(route))await control.signedIn({id:"fixture-auth",factors:[]});
