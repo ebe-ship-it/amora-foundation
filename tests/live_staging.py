@@ -16,6 +16,7 @@ import subprocess
 import time
 import urllib.request
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from urllib.parse import urlparse
 
@@ -116,6 +117,17 @@ def mfa(page):
     expect(page.get_by_text("Authenticator verified.", exact=True)).to_be_visible(timeout=15000)
 
 
+def stage_camera_capture(ticket_png, path):
+    width, height = 960, 540
+    with Image.open(ticket_png) as receipt:
+        receipt.thumbnail((900, 480))
+        frame = Image.new("L", (width, height), "white")
+        frame.paste(receipt.convert("L"), ((width - receipt.width) // 2, (height - receipt.height) // 2))
+    pixels = frame.tobytes() + bytes([128]) * (width * height // 2)
+    header = f"YUV4MPEG2 W{width} H{height} F10:1 Ip A1:1 C420jpeg\n".encode()
+    path.write_bytes(header + (b"FRAME\n" + pixels) * 4)
+
+
 def run():
     owner = create_identity("AMR-OWNERTEST", "Fixture Owner", ["owner"])
     assert owner
@@ -129,7 +141,8 @@ def run():
       insert into public.event_staff_assignments (event_id,user_id) values ('{FIXTURE_EVENT}','{staff}');
     """)
     env = dict(os.environ, SUPABASE_URL=API, SUPABASE_PUBLISHABLE_KEY=ANON, AMORA_SESSION_KEY=secrets.token_urlsafe(32))
-    with subprocess.Popen(["node", "deploy/preview.mjs"], env=env) as server:
+    with TemporaryDirectory() as scratch, subprocess.Popen(["node", "deploy/preview.mjs"], env=env) as server:
+        camera_path = Path(scratch) / "ticket-camera.y4m"
         try:
             for _ in range(50):
                 try:
@@ -138,7 +151,10 @@ def run():
                 except OSError:
                     time.sleep(.2)
             with sync_playwright() as pw:
-                browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+                browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"), args=[
+                    "--use-fake-device-for-media-stream",
+                    "--use-file-for-fake-video-capture=" + str(camera_path),
+                ])
                 owner_context, administrator = authenticate(browser, "/admin", "AMR-OWNERTEST")
                 assert rpc(administrator, "member_payments_open").json() is False
                 assert not rpc(administrator, "set_member_payments", {"p_open": True}).ok
@@ -213,7 +229,7 @@ def run():
                 assert png_path
                 finance.get_by_role("button",name="Reports",exact=True).click()
                 finance.get_by_label("Report type").select_option("event")
-                finance.get_by_label("Record",exact=True).select_option(FIXTURE_EVENT)
+                finance.get_by_role("combobox",name="Event",exact=True).select_option(FIXTURE_EVENT)
                 with finance.expect_download() as report:
                     finance.get_by_role("button",name="Download PDF",exact=True).click()
                 assert Path(report.value.path()).read_bytes().startswith(b"%PDF")
@@ -222,11 +238,19 @@ def run():
                 scanner.get_by_label("Scan a saved QR image").set_input_files({
                     "name":"ticket.png","mimeType":"image/png","buffer":Path(png_path).read_bytes(),
                 })
-                expect(scanner.get_by_label("QR ticket identifier")).to_have_value(ticket, timeout=15000)
+                field = scanner.get_by_label("QR ticket identifier")
+                expect(field).to_have_value(ticket, timeout=15000)
+                stage_camera_capture(png_path, camera_path)
+                staff_context.grant_permissions(["camera"], origin=ORIGIN)
+                field.fill("")
+                scanner.get_by_role("button",name="Start camera").click()
+                expect(field).to_have_value(ticket, timeout=15000)
                 scanner.get_by_role("button",name="Verify ticket",exact=True).click()
                 scanner.get_by_role("button",name="Confirm admission").click()
                 scanner.get_by_role("button",name="Verify ticket",exact=True).click()
                 expect(scanner.get_by_text("Already admitted",exact=True)).to_be_visible(timeout=10000)
+                scanner.goto(ORIGIN + "/it")
+                expect(scanner.get_by_role("heading", name="IT workspace", exact=True)).to_be_visible()
 
                 assert rpc(administrator, "set_member_payments", {"p_open": False}).ok
                 payer.get_by_role("button",name="Sign out",exact=True).click()
@@ -236,7 +260,7 @@ def run():
                 for context in (staff_context, finance_context, payer_context, owner_context):
                     context.close()
                 browser.close()
-            print("Isolated Supabase checks completed for issued login, MFA, upload, duplicate prevention, RLS, verification, PDF, QR image fallback and sign-out.")
+            print("Isolated Supabase checks completed for issued login, MFA, upload, duplicate prevention, RLS, verification, PDF, QR image and simulated camera input, IT access and sign-out.")
             if os.getenv("AMORA_RUN_PUBLIC_MATRIX") == "1":
                 subprocess.run(["python", "tests/live_public_audit.py"], env=dict(os.environ, AMORA_BASE_URL=ORIGIN), check=True)
         finally:

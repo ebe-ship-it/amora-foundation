@@ -875,9 +875,9 @@ export function mountPortal(host, api, adapters = {}) {
     ]);
     const choices={
       payments:{label:"Payment register",table:"payments"},
-      member:{label:"Individual member contributions",table:"payments",key:"person_id",options:people.filter(p=>p.kind==="member").map(p=>opt(p.id,p.full_name))},
-      event:{label:"Event contributions",table:"payments",key:"event_id",options:events.map(ev=>opt(ev.id,ev.name))},
-      campaign:{label:"Campaign contributions",table:"payments",key:"campaign_id",options:campaigns.map(c=>opt(c.id,c.name))},
+      member:{label:"Individual member contributions",recordLabel:"Member",table:"payments",key:"person_id",options:people.filter(p=>p.kind==="member").map(p=>opt(p.id,p.full_name))},
+      event:{label:"Event contributions",recordLabel:"Event",table:"payments",key:"event_id",options:events.map(ev=>opt(ev.id,ev.name))},
+      campaign:{label:"Campaign contributions",recordLabel:"Campaign",table:"payments",key:"campaign_id",options:campaigns.map(c=>opt(c.id,c.name))},
       expenses:{label:"Expense report",table:"expenses"},
       ledger:{label:"Foundation ledger",table:"ledger"},
     };
@@ -914,11 +914,15 @@ export function mountPortal(host, api, adapters = {}) {
     },"Download PDF");
     const kind=reportForm.querySelector('[name="kind"]'),record=reportForm.querySelector('[name="record"]');
     function updateRecords(){
-      const options=choices[kind.value]?.options||[];
-      record.disabled=!choices[kind.value]?.key;
+      const selected=choices[kind.value];
+      const options=selected?.options||[];
+      const label=selected?.recordLabel||"Record";
+      record.setAttribute("aria-label",label);
+      record.parentElement.firstChild.textContent=label;
+      record.disabled=!selected?.key;
       record.parentElement.hidden=record.disabled;
       record.required=!record.disabled;
-      const placeholder=e("option","Choose a record");placeholder.value="";
+      const placeholder=e("option","Choose "+({Event:"an event",Campaign:"a campaign",Member:"a member"}[label]||"a record"));placeholder.value="";
       record.replaceChildren(placeholder,...options.map(item=>{const option=e("option",item.label);option.value=item.value;return option;}));
     }
     kind.addEventListener("change",updateRecords);updateRecords();
