@@ -1,0 +1,46 @@
+/* Treasury: two-pane queue, one scrollable receipt sheet on phones. */
+#app .am-treasury-panes{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s-4);min-width:0}
+#app .am-treasury-panes>.am-treasury-detail{display:none}
+#app .am-treasury-list{display:grid;align-content:start;gap:var(--s-2);min-width:0}
+#app .am-queue-item{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:var(--s-2);width:100%;min-height:44px;padding:var(--s-4);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-1);font:500 var(--t-14)/1.45 var(--font-ui);white-space:normal;overflow-wrap:anywhere}
+#app .am-queue-item strong{font-size:var(--t-16)}
+#app .am-queue-item small{font-size:var(--t-12);color:var(--ink-2)}
+#app .am-queue-item[aria-pressed=true]{background:var(--nav-active-bg);color:var(--nav-active-fg);border-color:var(--action)}
+.am-treasury-detail{min-width:0;display:grid;align-content:start;gap:var(--s-3);padding:var(--s-3);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-md);overflow-wrap:anywhere}
+.am-treasury-detail h2{font:600 var(--t-24)/1.2 var(--font-head)}
+.am-treasury-detail h3{font:700 var(--t-18)/1.35 var(--font-ui)}
+.am-treasury-detail .card,.am-treasury-detail .live-form{display:grid;gap:var(--s-3);min-width:0;max-width:100%;width:100%;box-sizing:border-box;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-3)}
+.am-inline-receipt{display:grid;justify-items:center;min-width:0}
+.am-receipt-image-button{display:block;min-width:44px;min-height:44px;width:100%;padding:0;border:0;background:var(--surface-2);border-radius:var(--r-sm);cursor:zoom-in}
+.am-inline-receipt img{display:block;width:100%;height:auto;max-height:60vh;object-fit:contain;border-radius:var(--r-sm)}
+.am-treasury-own,.am-duplicate-warning{padding:var(--s-3);border-radius:var(--r-sm);font:500 var(--t-14)/1.45 var(--font-ui)}
+.am-treasury-own{background:var(--info-bg);color:var(--info-fg)}
+.am-duplicate-warning{background:var(--bad-bg);color:var(--bad-fg)}
+.am-treasury-detail [hidden],.am-treasury-filters [hidden]{display:none!important}
+.am-treasury-detail .am-transfer-check{display:flex;align-items:center;gap:var(--s-3);min-height:44px;font-weight:700;cursor:pointer}
+.am-treasury-detail .am-transfer-check input{width:24px;height:24px;min-height:0;flex:none;accent-color:var(--action)}
+.am-treasury-detail :is(input:not([type=checkbox]),textarea),.am-treasury-filters input{min-width:0;width:100%;min-height:48px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface);color:var(--ink);font:400 var(--t-16)/1.5 var(--font-ui);box-sizing:border-box}
+.am-treasury-detail label,.am-treasury-filters label{font:700 var(--t-14)/1.45 var(--font-ui)}
+.am-treasury-detail label small{font:400 var(--t-12)/1.4 var(--font-ui);color:var(--ink-2)}
+.am-treasury-detail :is(button,a,summary){min-height:44px}
+.am-treasury-detail .primary{background:var(--action);color:var(--on-action);border:1px solid var(--action);border-radius:var(--r-sm);font:700 var(--t-14)/1.45 var(--font-ui)}
+.am-treasury-detail .primary:disabled{opacity:.5}
+.am-treasury-detail .form-feedback{color:var(--bad-fg)}
+.am-treasury-detail .am-mpesa-check{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s-3)}
+.am-treasury-filters{display:grid;gap:var(--s-3)}
+.am-treasury-filters label{display:grid;gap:var(--s-1)}
+.am-treasury-sheet .am-treasury-detail{padding:0;border:0}
+.am-treasury-sheet .am-ui-dialog-body{overflow:auto}
+.am-treasury-detail :is(button,a,summary,input,textarea):focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+#app .am-report-preview{min-width:0}
+@media (min-width:640px){
+ .am-treasury-detail .am-mpesa-check{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .am-treasury-detail .am-mpesa-check>:not(label){grid-column:1/-1}
+ .am-treasury-detail .am-mpesa-check .am-transfer-check{grid-column:1/-1}
+ .am-treasury-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (min-width:1024px){
+ #app .am-treasury-panes{grid-template-columns:minmax(0,360px) minmax(0,1fr);align-items:start}
+ #app .am-treasury-panes>.am-treasury-detail{display:grid}
+}
+@media (prefers-reduced-motion:reduce){.am-treasury-detail *,.am-queue-item{animation:none!important;transition:none!important}}
