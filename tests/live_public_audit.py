@@ -69,14 +69,26 @@ async def audit():
                         if route == "/":
                             await page.locator(".event-editorial").wait_for(timeout=10000)
                             toggle = page.get_by_role("button", name="Open navigation menu")
+                            skip=page.locator(".skip-link")
+                            assert await skip.evaluate("n => getComputedStyle(n).opacity === '0'")
+                            await skip.focus()
+                            assert await skip.evaluate("n => getComputedStyle(n).opacity === '1'")
+                            await skip.evaluate("n => n.blur()")
                             hero=page.locator(".amora-home-hero")
                             assert await page.locator(".live-header").get_by_role("link",name="Member sign-in",exact=True).is_visible()
                             assert await hero.get_by_role("link",name="My tickets",exact=True).get_attribute("href") == "/member#Tickets"
                             assert await hero.get_by_role("link",name="Guest access",exact=True).is_visible()
                             assert await hero.get_by_role("link",name="Explore events",exact=True).is_visible()
                             assert await page.locator(".amora-home-cards article").count() == 4
-                            assert await page.locator(".amora-home-footer").get_by_role("link",name="My tickets",exact=True).get_attribute("href") == "/member#Tickets"
-                            assert await page.locator(".amora-home-footer").get_by_role("link",name="Event staff",exact=True).get_attribute("href") == "/staff"
+                            footer=page.locator(".amora-home-footer")
+                            assert await footer.get_by_role("link",name="My tickets",exact=True).get_attribute("href") == "/member#Tickets"
+                            assert await hero.evaluate("""n => {const a=n.querySelector('.amora-home-actions').getBoundingClientRect();const b=n.querySelector('.amora-home-scene').getBoundingClientRect();return a.right <= b.left+1 || a.bottom <= b.top+1;}""")
+                            if width <= 430:
+                                assert await footer.evaluate("n => n.getBoundingClientRect().height < 225")
+                            access=footer.locator("summary").get_by_text("Portal access",exact=True)
+                            await access.click()
+                            assert await footer.get_by_role("link",name="Event staff",exact=True).get_attribute("href") == "/staff"
+                            await access.click()
                             assert await page.locator(".amora-home-scene img").evaluate("img => img.decode().then(() => img.naturalWidth > 0)")
                             await toggle.click()
                             menu_sign_in = page.locator("#workspace-navigation").get_by_role("link",name="Member sign-in",exact=True)

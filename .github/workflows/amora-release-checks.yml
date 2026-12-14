@@ -19,7 +19,7 @@ on:
       - 'vite.config.*'
       - 'tsconfig*.json'
   push:
-    branches: [main, chatgpt/amora-charity-operations, dot/amora-qa]
+    branches: [main, chatgpt/amora-charity-operations]
     paths:
       - 'src/**'
       - 'assets/**'

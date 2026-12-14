@@ -111,3 +111,70 @@ html[data-theme=dark] #app.home-editorial-mode{--home-paper:#171b17;--home-text:
 }
 @media(max-width:360px){#app .amora-home-cards{grid-template-columns:minmax(0,1fr)}#app.home-editorial-mode .amora-home-header-login{padding-inline:6px}}
 @media(prefers-reduced-motion:reduce){#app.home-editorial-mode *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* Compact landing: the photo and actions have separate layout space. */
+#app.home-editorial-mode>.live-header{position:relative;inset:auto;min-height:62px;padding-block:8px;background:#12251a}
+#app.home-editorial-mode>.live-header .amora-brand{min-width:0;flex:none}
+#app.home-editorial-mode>.live-header :is(.theme-control,.workspace-menu-toggle){flex:0 0 auto;min-width:44px;min-height:44px!important;display:inline-flex;justify-content:center;align-items:center;white-space:nowrap}
+#app.home-editorial-mode>.live-header .theme-control{width:44px;padding:2px;font-size:20px;font-family:system-ui;line-height:1}
+#app.home-editorial-mode .home-sign-in-short{display:none}
+#app.home-editorial-mode>.live-header .amora-home-header-login{flex:0 0 auto}
+#app .amora-home-hero{padding:0;min-height:0;display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);align-items:stretch;overflow:hidden;background:#142d22}
+#app .amora-home-hero::after{display:none}
+#app .amora-home-hero-copy{width:auto;margin:0;padding:clamp(28px,5vw,75px) clamp(22px,4.8vw,78px);align-content:center;gap:15px}
+#app .amora-home-hero h1{font-size:clamp(45px,5.7vw,82px)!important;max-width:13ch}
+#app .amora-home-scene{position:relative;display:block;z-index:auto;isolation:isolate;inset:auto;width:100%;height:auto;min-height:clamp(355px,36vw,585px);overflow:hidden;background:#304f36}
+#app .amora-home-scene img{position:absolute;inset:auto 0 0;width:100%;height:120%;object-fit:cover;object-position:56% 84%}
+#app .amora-home-scene figcaption{position:absolute;inset:auto 10px 10px auto;border-radius:3px;padding:6px 9px;background:#102317e8;color:#fffaf3;font:600 11px/1.25 system-ui}
+#app .amora-home-hero .amora-home-intro{margin-top:0}
+#app .amora-home-text-link{min-height:44px}
+#app .amora-home-footer{padding:20px 0 0}
+#app .amora-home-footer-grid{display:flex;align-items:center;flex-wrap:wrap;gap:8px clamp(12px,3vw,36px);padding-bottom:11px}
+#app .amora-home-footer-brand{display:inline-flex;min-height:44px;align-items:center;gap:9px;font-size:14px;color:white;text-decoration:none;margin-inline-end:auto}
+#app .amora-home-footer-brand img{width:30px;height:30px}
+#app .amora-home-footer-grid>nav,#app .amora-home-footer-portals{display:flex;align-items:center;flex-wrap:wrap;gap:4px 15px}
+#app .amora-home-footer-grid a{min-height:44px;font-size:13px}
+#app .amora-home-footer-access>summary{min-height:44px;align-content:center;cursor:pointer;font-size:13px;color:#fff8ed;padding-inline:8px}
+#app .amora-home-footer-access[open]{flex:1 0 100%;border-top:1px solid #fff5e044}
+#app .amora-home-attribution{min-height:52px;font-size:11px;gap:5px 16px;padding-block:0}
+#app .amora-home-attribution a{display:inline-flex;min-height:44px;align-items:center}
+@media(max-width:820px){
+ #app .amora-home-hero-copy{padding-inline:clamp(19px,4.5vw,36px)}
+ #app .amora-home-hero h1{font-size:clamp(38px,6.3vw,55px)!important}
+ #app .amora-home-scene{min-height:370px}
+}
+@media(max-width:600px){
+ #app.home-editorial-mode>.live-header{min-height:56px;gap:6px;justify-content:space-between}
+ #app.home-editorial-mode>.live-header .brand-words strong{font-size:19px}
+ #app.home-editorial-mode>.live-header .amora-brand img{width:30px;height:30px}
+ #app.home-editorial-mode>.live-header .live-actions{gap:4px}
+ #app.home-editorial-mode .home-sign-in-long{display:none}
+ #app.home-editorial-mode .home-sign-in-short{display:inline}
+ #app.home-editorial-mode .amora-home-header-login{padding-inline:9px}
+ #app.home-editorial-mode.menu-open #workspace-navigation{top:56px!important}
+ #app .amora-home-hero{grid-template-columns:1fr}
+ #app .amora-home-hero-copy{padding:20px 18px 17px;gap:9px}
+ #app .amora-home-hero h1{font-size:clamp(35px,9.3vw,53px)!important;max-width:13ch}
+ #app .amora-home-hero h1::after{margin-top:10px;width:52px}
+ #app .amora-home-hero .amora-home-intro{font-size:14px;line-height:1.44;max-width:41ch}
+ #app .amora-home-actions{margin-top:4px;gap:5px 8px}
+ #app .amora-home-actions :is(a,button){min-height:44px;font-size:12px}
+ #app .amora-home-button{padding-inline:10px}
+ #app .amora-home-scene{min-height:0;height:clamp(153px,42vw,240px)}
+ #app .amora-home-scene img{height:135%;object-position:58% 75%}
+ #app .amora-home-scene figcaption{bottom:7px;right:7px;font-size:10px}
+ #app .amora-home-footer{padding-top:11px}
+ #app .amora-home-footer-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:4px;row-gap:0;padding-bottom:5px}
+ #app .amora-home-footer-brand{grid-column:1;grid-row:1}
+ #app .amora-home-footer-access{grid-column:2;grid-row:1}
+ #app .amora-home-footer-grid>nav,#app .amora-home-footer-portals{gap:2px 13px}
+ #app .amora-home-footer-grid>nav{grid-column:1/-1}
+ #app .amora-home-footer-access[open]{grid-column:1/-1;grid-row:3}
+}
+@media(max-width:335px){
+ #app.home-editorial-mode>.live-header .amora-brand img{width:26px;height:26px}
+ #app.home-editorial-mode>.live-header .brand-words strong{font-size:17px}
+ #app.home-editorial-mode>.live-header .brand-words small{font-size:7px}
+ #app.home-editorial-mode>.live-header .amora-home-header-login{padding-inline:7px}
+}
+#app.home-editorial-mode.menu-open #workspace-navigation{top:var(--menu-top,62px)!important}
