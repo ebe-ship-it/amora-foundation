@@ -428,7 +428,7 @@ def run():
                 administrator.get_by_role("button",name="Events",exact=True).first.click()
                 for viewport in (320,390):
                     administrator.set_viewport_size({"width":viewport,"height":720})
-                    administrator.get_by_label("Choose event",exact=True).select_option(FIXTURE_EVENT)
+                    administrator.get_by_label("Choose event").select_option(FIXTURE_EVENT)
                     administrator.get_by_role("button",name="Attendance",exact=True).first.click()
                     modal=administrator.get_by_role("dialog",name="Attendance for Fixture event")
                     expect(modal.locator(".attendance-stat-list > div")).to_have_count(3)
