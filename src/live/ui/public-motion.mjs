@@ -15,7 +15,8 @@ export async function startPublicMotion(root,{e,reducedMotion,isCurrent}){
    const content=[];original.split(/\s+/).forEach((word,i)=>{if(i)content.push(" ");const span=e("span",word,"am-hero-word");words.push(span);content.push(span);});
    heading.replaceChildren(...content);heading.setAttribute("aria-label",original);
   }
-  context=gsap.context(()=>{
+  context=gsap.context(()=>{},root);
+  context.add(()=>{
    if(words.length)gsap.from(words,{y:24,opacity:0,duration:.6,stagger:.06,ease:"power2.out"});
    if(photo)gsap.fromTo(photo,{scale:1.08},{scale:1,duration:1.6,ease:"power2.out",clearProps:"scale"});
    const precise=window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
@@ -25,7 +26,7 @@ export async function startPublicMotion(root,{e,reducedMotion,isCurrent}){
    }
    const cards=root.querySelectorAll(".amora-home-card");
    if(cards.length)gsap.from(cards,{y:24,opacity:0,duration:.6,stagger:.08,ease:"power2.out",scrollTrigger:{trigger:root.querySelector(".amora-home-ways"),start:"top 85%",once:true}});
-  },root);
+  });
  }catch(error){context?.revert();restore();throw error;}
  return ()=>{context?.revert();restore();};
 }
