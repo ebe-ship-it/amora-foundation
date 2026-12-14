@@ -17,7 +17,7 @@ This is the persistent handoff checklist. Read REDESIGN-RULES.md, REDESIGN-DESIG
 - [x] Phase 4 follow-up: Gallery navigation locator updated without weakening the workflow; independent shell fixture tests added and all 17 assertions passed. Real staging execution remains pending under the build/browser task.
 - [x] Phase 4 follow-up: exact scheduler module verified in real Chromium with 15 controlled-clock assertions (visibility, connectivity, idle, overlap, cleanup). Repeatable Playwright test committed.
 - [ ] Verify the actual offline chip and page-level integration in the built application.
-- [ ] Phase 4 follow-up: data-only refresh wired in Home, Giving, Tickets and Updates (notifications, announcements and support requests). Table row updates preserve search/filter/sort; dialog/form and stale-session guards included. Verify actual page integration, scroll/focus and simultaneous notices; Treasury overview and Payment queue also wired in phase 5. Integrate Event staff and Admin in later phases.
+- [ ] Phase 4 follow-up: data-only refresh wired in Home, Giving, Tickets and Updates (notifications, announcements and support requests). Table row updates preserve search/filter/sort; dialog/form and stale-session guards included. Verify actual page integration, scroll/focus and simultaneous notices; Treasury overview and Payment queue also wired in phase 5. Event staff and Admin overview were wired in phases 6 and 7; verify all integrated refresh paths in the built candidate.
 - [ ] Complete bell data refresh and confirm read semantics. Baseline notifications schema has read_at; current bell uses unread counts from already-loaded Home/Updates rows only. Do not add an unauthorized Updates destination to Admin. Do not add database writes or queries that conflict with R2. Document conflicts rather than inventing a mark-read API.
 - [ ] Check old navigation CSS conflicts and existing onboarding storage against the redesign rules. Remove obsolete CSS at final cleanup only after replacement coverage. No new storage keys added in phase 2.
 - [ ] Review avatar close/focus behavior, menu active semantics, duplicate hidden navigation accessibility, and 200ms page-entry motion. Legacy page-entry animations remain pending migration.
@@ -71,8 +71,19 @@ Implemented: assigned-event title and conditional selector, two attendance count
 - [ ] Verify attendance dialog privacy, counter consistency and polling cleanup, admin attendance unchanged, search and real PDF export. Actual receipt/PDF and backend checks from earlier phases still pending.
 - [ ] Phase 6 prior-gap follow-up: treasury sticky action bar, Back control, reason counters, timed next-item transition and accessible replacements for all remaining native confirm/prompt calls implemented in source. Confirm actual behavior/position in built app, including destructive account confirmation and original staging checks. Exact Fraunces font remains blocked by DNS.
 
+## Phase 7 — administration (S6)
+
+Implemented: overview stat cards and data-only refresh; people directory filters and clickable counts; pending application actions; role-scoped account/duty sheets and exact-ID deletion dialog; event table and editor/staff assignment sheets; giving/expense, support, task, recognition and archived-message tables; owner settings sheets with existing password confirmation; gallery album grid/editor; updated admin tours and credentials focus return. Existing announcement ordering/archive/restore list retained to avoid breaking its workflow. No production writes.
+
+- [ ] Full exact-candidate checkout/build/typecheck and isolated staging. Retried git and npm; DNS still failed. 273 synthetic/unit assertions and 16 real Chromium checks on the exact confirmation-gate module passed. Run complete browser suites before release.
+- [ ] Verify all seven screen widths, light/dark themes, long names, filter/sort behavior, row-menu clipping, sheet focus, native keyboard, desktop/mobile admin layout and real screenshots. No full-app screenshots captured.
+- [ ] Verify actual account issue/reset, pending membership approval/rejection, role changes, exact-ID deletion, credential copy/clearing, event creation/update/publish/cancel/assignment, campaign/expense approvals, support responses, poll/task/gift/certificate actions and permission boundaries in isolated backend. No real writes made.
+- [ ] Verify album creation, upload, preview, publication/consent, reopening editor after changes and storage privacy. Album grid shows actual metadata and counts, not cover thumbnails. Add existing-data cover preview only if authorized by R2; no new query invented.
+- [ ] Finish any exact S6 polish: announcement custom list retained (not converted to shared table), application reason uses disclosure rather than two-line clamp, polls remain plain list, event status actions use original publish/unpublish/cancel (UNKNOWN separate postpone action), settings retain password sheet rather than a simple yes/no dialog. Preserve rules and all existing form fields.
+- [ ] Verify overview refresh under visibility/offline/session changes; all S1 named screens now have source-level refresh integration, but integrated browser behavior and bell data scope remain pending.
+- [ ] Prior-phase gaps: actual camera decoding, private receipt/PDF download, concurrent admission/payment verification and responsive tests remain blocked until isolated build. Font not installed; DNS still unavailable. Exact-ID input confirmation module independently tested; full dialog/role enforcement still needs real staging.
+
 ## Later phases — not started
-- [ ] Phase 7: administration (remaining admin screens).
 - [ ] Phase 8: final integration, legacy cleanup and full verification.
 
 ## Release gate
