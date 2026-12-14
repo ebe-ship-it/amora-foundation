@@ -58,7 +58,7 @@ export function createUI({e,navIcon,reducedMotion=()=>false,evidenceFile,private
  const pick=btn("Tap to choose your M-Pesa screenshot",()=>input.click()),preview=privateReceiptPreview?privateReceiptPreview(input):e("div","","receipt-file-preview am-ui-file-preview"),size=e("p","","am-ui-hint"),error=e("p","","am-ui-file-error");error.setAttribute("role","alert");
  let seq=0;
  input.addEventListener("change",async()=>{
-  const f=input.files?.[0];if(!f)return;const current=++seq;error.textContent="";size.textContent="";
+  const current=++seq,f=input.files?.[0];error.textContent="";size.textContent="";if(!f){preview.hidden=true;pick.textContent="Tap to choose your M-Pesa screenshot";return;}
   try{
    if(f.size>maxBytes)throw Error("File is too large.");
    let checked=f;
@@ -67,7 +67,7 @@ export function createUI({e,navIcon,reducedMotion=()=>false,evidenceFile,private
    if(current!==seq)return;
    await onFile(checked);
    if(current!==seq)return;
-   if(!privateReceiptPreview)preview.replaceChildren(e("span",checked.name));
+   if(!privateReceiptPreview)preview.replaceChildren(e("span",checked.name));preview.hidden=false;
    size.textContent=Math.ceil(checked.size/1024)+" KB";
    pick.textContent="Change";
   }catch(err){if(current!==seq)return;error.textContent=err?.message||"Unable to use this file.";input.value="";preview.hidden=true;pick.textContent="Tap to choose your M-Pesa screenshot";}
