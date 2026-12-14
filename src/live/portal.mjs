@@ -2,6 +2,7 @@
 import { mountPageGuide } from "./tours.mjs";
 import { signOutKey } from "./api.mjs";
 import { createUI, money } from "./ui/ui.mjs";
+import { startLiveRefresh } from "./ui/live-refresh.mjs";
 export function mountPortal(host, api, adapters = {}) {
   const routes={members:{label:"Member",home:"Home"},admin:{label:"Administrator",home:"Admin",roles:["admin","owner"]},treasurer:{label:"Treasurer",home:"Treasurer",roles:["treasurer"]},staff:{label:"Event staff",home:"Event staff",roles:["staff"]},guest:{label:"Guest",home:"Home"}};
   const path=location.pathname.replace(/\/+$/,"").split("/")[1]||"";
@@ -260,6 +261,13 @@ export function mountPortal(host, api, adapters = {}) {
     header.className="am-shell-header";const mobileBrand=brand();mobileBrand.classList.add("am-shell-mobile-brand");header.replaceChildren(mobileBrand,actions);
   }
   const publicPortalLinks=[["Member sign-in","/member"],["Guest ticket lookup","/guest"],["Administrator","/admin"],["Treasury","/treasurer"],["Event staff","/staff"],["Verify a document","/verify"],["Help","/guide"]];
+  function observeMemberData(refresh){
+    if(typeof document.visibilityState!=="string")return;
+    const version=sequence,owner=person?.id;
+    const current=()=>sequence===version&&person?.id===owner&&!!user;
+    const stop=startLiveRefresh(async()=>{if(!current()||busy||document.querySelector("dialog[open]")||document.activeElement?.closest?.("form"))return;await refresh(()=>current()&&!busy&&!document.querySelector("dialog[open]")&&!document.activeElement?.closest?.("form"));});cleanups.push(stop);
+  }
+  const proofChangeNotices=(before,after)=>{const old=new Map(before.map(p=>[p.id,p.status]));for(const p of after){if(!old.has(p.id)||old.get(p.id)===p.status)continue;const message={verified:"Your payment was verified.",clarification:"The treasurer has a question about your payment.",rejected:"Your payment was not approved."}[p.status];if(message)ui.toast(message,{kind:p.status==="verified"?"ok":"wait",action:{label:p.status==="clarification"?"Reply":p.status==="rejected"?"See why":"Open Giving",run:()=>go("Giving")}});}};
   function openMemberSheet(title,content){if(shellSheet?.open)shellSheet.close();const sheet=ui.sheet({title,content});shellSheet=sheet;sheet.classList.add("am-member-sheet");sheet.addEventListener("close",()=>{if(shellSheet===sheet)shellSheet=null;},{once:true});return sheet;}
   function drawShell(){
     if(shellSheet?.open){const old=shellSheet;shellSheet=null;old.close();}
@@ -590,7 +598,8 @@ export function mountPortal(host, api, adapters = {}) {
   async function homeView(){
     if(user){
       const noticeOwner=person.id,noticeVersion=sequence;
-      const [events,notifications,proofs,payments]=await Promise.all([getUpcoming(),own("notifications"),own("payment_proofs",proofColumns),own("payments")]);
+      const loadHome=()=>Promise.all([getUpcoming(),own("notifications"),own("payment_proofs",proofColumns),own("payments")]);
+      const [events,notifications,proofs,payments]=await loadHome();
       rememberNotifications(notifications,noticeOwner,noticeVersion);
       const head=ui.pageHeader({eyebrow:"MEMBER WORKSPACE",title:"Welcome, "+person.full_name+".",sub:"See what’s next, check your contributions, and save your event tickets."});head.classList.add("member-hero");
       head.append(e("span",person.login_id,"member-id-chip"));
@@ -609,6 +618,7 @@ export function mountPortal(host, api, adapters = {}) {
         news.replaceChildren(e("h2","Latest updates"),...list(notifications.slice().sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,2),"No new updates.",n=>row(n.title,n.message+" · "+date(n.created_at))),button("All updates",()=>go("Updates"),"section-link"));
       };
       paint(events,notifications,proofs,payments);
+      let priorProofs=proofs,previous=JSON.stringify([events,notifications,proofs,payments]);observeMemberData(async current=>{const next=await loadHome();if(!current())return;const serialized=JSON.stringify(next);if(serialized===previous)return;proofChangeNotices(priorProofs,next[2]);priorProofs=next[2];previous=serialized;rememberNotifications(next[1],noticeOwner,noticeVersion);paint(...next);});
       return content;
     }
 
@@ -878,9 +888,10 @@ export function mountPortal(host, api, adapters = {}) {
     return content;
   }
   async function ticketsView(){
-    const [ownTickets,events,sponsored,orders]=await Promise.all([own("event_tickets"),all("events",{select:"id,name,starts_at,venue"}),api.rpc("my_sponsored_event_tickets"),api.rpc("my_event_orders")]);
+    const loadTickets=()=>Promise.all([own("event_tickets"),all("events",{select:"id,name,starts_at,venue"}),api.rpc("my_sponsored_event_tickets"),api.rpc("my_event_orders")]);
+    const initial=await loadTickets();const [ownTickets,events,sponsored,orders]=initial;
     const tickets=[...ownTickets,...sponsored];
-    const content=e("div","","am-ticket-grid");if(!tickets.length)content.append(ui.emptyState({title:"No tickets yet",text:"When Treasury approves an event payment, your tickets appear here."}));content.append(...tickets.map(t=>{
+    const content=e("div","","am-ticket-grid");function paintCards(tickets,events){content.replaceChildren();if(!tickets.length)content.append(ui.emptyState({title:"No tickets yet",text:"When Treasury approves an event payment, your tickets appear here."}));content.append(...tickets.map(t=>{
       const event=events.find(x=>x.id===t.event_id)||(t.event_name?{name:t.event_name,starts_at:t.starts_at,venue:t.venue}:null);const label=event?.name||"Event";
       const attendee=t.attendee||person.full_name;
       const card=e("article","","card cinema-ticket am-ticket-card"),strip=e("div","","am-ticket-strip"),identity=e("div","","am-ticket-identity");strip.append(e("span","AMORA • EVENT ADMISSION","eyebrow"),e("h2",label),e("p",event?date(event.starts_at)+" EAT · "+(event.venue||"Venue pending"):""));identity.append(e("strong",attendee),...(t.attendee?[ui.statusBadge("neutral","Guest")]:[]),(()=>{const badge=ui.statusBadge(t.revoked_at?"bad":t.checked_in_at?"neutral":"info",t.revoked_at?"Revoked":t.checked_in_at?"Admitted":"Ticket issued");badge.classList.add("ticket-status");return badge;})());card.append(strip,identity);
@@ -897,11 +908,14 @@ export function mountPortal(host, api, adapters = {}) {
         card.append(disclosure("More",more,"form-disclosure"));
       }
       return card;
-    }));
-    const flow=orders.filter(o=>!["sent","reversed","rejected"].includes(o.status));
+    }));}
+    paintCards(tickets,events);
+    const bookingRegion=e("div","","am-booking-region");function paintBookings(orders){const flow=orders.filter(o=>!["sent","reversed","rejected"].includes(o.status));
     const pending=flow.length?section("Bookings in progress",...flow.map(o=>{const card=e("article","","am-booking-card");card.append(e("h3",o.event_name),e("p",o.seats+" ticket(s) · "+money(o.expected_total)),ui.stepper(["Payment sent","Approved","Tickets sent"],o.status==="ready"?1:0));if(o.status==="clarification")card.append(e("p","Treasury needs more information. Open Giving.","am-member-attention"),button("Open Giving",()=>go("Giving"),"section-link"));else card.append(e("p",o.status==="ready"?"Payment verified, waiting for Treasury to send tickets":"Awaiting confirmation","muted"));return card;})):null;
-    return box(ui.pageHeader({title:"Tickets",sub:"Save one pass for every person attending. Share guest passes only with the named guests."}),...(pending?[pending]:[]),content,
-      button("Browse events",()=>go("Member events"),"section-link"));
+    bookingRegion.replaceChildren(...(pending?[pending]:[]));bookingRegion.hidden=!pending;}
+    paintBookings(orders);const ticketAlert=e("div","","am-ticket-alert");ticketAlert.hidden=true;
+    let seen=new Set(tickets.map(t=>t.id)),prior=JSON.stringify(initial);observeMemberData(async current=>{const next=await loadTickets();if(!current()||content.querySelector("details[open]"))return;const snapshot=JSON.stringify(next);if(snapshot===prior)return;const updated=[...next[0],...next[2]],fresh=updated.some(t=>!seen.has(t.id)&&!t.revoked_at);seen=new Set(updated.map(t=>t.id));prior=snapshot;paintCards(updated,next[1]);paintBookings(next[3]);if(fresh){ticketAlert.hidden=false;ticketAlert.replaceChildren(e("strong","Your tickets are ready. Save each QR now."),e("p","Your payment has been verified. Download and save your QR ticket now. You will need to present it at the event entrance. Keep your ticket private and do not share it with anyone else."));ui.toast("Your tickets are ready.");}});
+    return box(ui.pageHeader({title:"Tickets",sub:"Save one pass for every person attending. Share guest passes only with the named guests."}),ticketAlert,bookingRegion,content,button("Browse events",()=>go("Member events"),"section-link"));
   }
   async function membershipView(){
     if(person.kind==="guest"){
@@ -987,8 +1001,9 @@ export function mountPortal(host, api, adapters = {}) {
       return line(n.title,length>220?n.message.slice(0,220).trimEnd()+"…":n.message,time(n.created_at),null,
         length>220?button("Read announcement",()=>showAnnouncement(n),"section-link"):null);
     }),announcements===null?"Announcements couldn’t be loaded. Use Refresh to try again.":"No announcements yet.");
-    const notices=group("Notifications",notifications.slice().sort(newest).map(n=>{const item=line(n.title,n.message,time(n.created_at));if(n.read_at==null){const dot=e("span","Unread","am-update-unread");item.prepend(dot);}return item;}),
-      "No notifications yet. Account and payment updates will appear here.");
+    const noticeItems=rows=>rows.slice().sort(newest).map(n=>{const item=line(n.title,n.message,time(n.created_at));if(n.read_at==null){const dot=e("span","Unread","am-update-unread");item.prepend(dot);}return item;});
+    const notices=group("Notifications",noticeItems(notifications),"No notifications yet. Account and payment updates will appear here.");
+    let previousNotices=JSON.stringify(notifications);observeMemberData(async current=>{const rows=await own("notifications");if(!current())return;const snapshot=JSON.stringify(rows);if(snapshot===previousNotices)return;previousNotices=snapshot;rememberNotifications(rows,noticeOwner,noticeVersion);const fresh=group("Notifications",noticeItems(rows),"No notifications yet. Account and payment updates will appear here.");notices.replaceChildren(...fresh.children);});
     let voting;
     if(person.kind==="member"){
       const [polls,ballots]=await Promise.all([all("polls"),own("ballots")]);
@@ -2168,7 +2183,7 @@ export function mountPortal(host, api, adapters = {}) {
   document.addEventListener?.("keydown",event=>{if(menuOpen&&event.key==="Escape"){event.preventDefault?.();menuOpen=false;menuSync?.();menuButton?.focus();}});
   window.addEventListener?.("resize",()=>{menuSync?.();});
   window.addEventListener?.("scroll",()=>{if(menuOpen)menuSync?.();},{passive:true});
-  window.addEventListener?.("focus",()=>{void (async()=>{await syncAssignedRoles();if(user&&!busy&&["Home","Tickets","Membership","Giving","Certificates","Updates","Tasks","Payment queue"].includes(page)&&!document.querySelector("dialog[open]")&&!document.activeElement?.closest("form"))await render();})();});
+  window.addEventListener?.("focus",()=>{void (async()=>{await syncAssignedRoles();if(user&&!busy&&["Membership","Giving","Certificates","Tasks","Payment queue"].includes(page)&&!document.querySelector("dialog[open]")&&!document.activeElement?.closest("form"))await render();})();});
   document.addEventListener?.("visibilitychange",()=>void syncAssignedRoles());
   void start();
 }
