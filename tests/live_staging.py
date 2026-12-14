@@ -204,7 +204,7 @@ def check_admission_race(browser, scanner, administrator, staff, paid_ticket):
 
 def check_gallery_review(browser, administrator):
     # All fixtures come from the isolated server and use a synthetic image.
-    administrator.get_by_role("button", name="Gallery management", exact=True).first.click()
+    administrator.locator("#workspace-navigation").get_by_role("button", name="Gallery", exact=True).click()
     administrator.locator("summary").get_by_text("Create album", exact=True).click()
     creation = administrator.locator("form").filter(has=administrator.get_by_role("heading", name="Create album", exact=True))
     creation.get_by_label("Album title").fill("Fixture photo album")
@@ -509,11 +509,13 @@ def run():
                 payer.reload()
                 expect(payer.get_by_role("heading", name="Welcome, Fixture Payer.")).to_be_visible()
                 payer.get_by_role("button", name="Giving", exact=True).click()
+                payer.get_by_role("button", name="Submit contribution", exact=True).click()
                 expect(payer.get_by_role("heading",name="How to pay with M-Pesa",exact=True)).to_be_visible()
                 expect(payer.get_by_role("heading",name="What happens next?",exact=True)).to_be_visible()
                 assert payer.locator(".proof-payment-instructions").evaluate("node => node.getBoundingClientRect().width") > 150
-                payer.get_by_label("Payment purpose").select_option("event:" + FIXTURE_EVENT)
-                guests_input = payer.get_by_label("Guest names (optional)", exact=True)
+                payer.locator('input[type="radio"][value="event:' + FIXTURE_EVENT + '"]').check()
+                payer.get_by_role("button", name="Add a guest", exact=True).click()
+                guests_input = payer.get_by_label("Guest full name", exact=True)
                 expect(guests_input).to_be_visible()
                 guests_input.fill("Fixture Sponsored Guest")
                 expect(payer.locator(".event-party-fields [role=status]")).to_contain_text("50,000")
@@ -526,9 +528,9 @@ def run():
                 preview=payer.locator(".receipt-file-preview")
                 expect(preview).to_contain_text("Not sent yet.")
                 expect(preview.get_by_role("img",name="Selected receipt preview")).to_be_visible()
-                payer.get_by_text("Add receipt details (optional)",exact=True).click()
-                payer.get_by_label("Amount in TZS",exact=True).fill("0")
-                payer.get_by_text("Add receipt details (optional)",exact=True).click()
+                hint = payer.locator('input[name="suggested_amount"]')
+                expect(hint).to_have_attribute("type", "hidden")
+                hint.evaluate("node => node.value = '0'")
                 with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.request.method == "POST") as submitted:
                     payer.get_by_role("button",name="Submit proof").click()
                 must_succeed(submitted.value, "Submit proof")
@@ -545,7 +547,8 @@ def run():
                 proof = submitted_rows.json()[0]["id"]
                 evidence_path = "/api/storage/v1/object/sign/payment-evidence/" + proof + "/evidence"
                 must_succeed(browser_request(payer, evidence_path, {"expiresIn":60}), "Read own evidence")
-                payer.get_by_label("Payment purpose").select_option("event:" + FIXTURE_EVENT)
+                payer.get_by_role("button", name="Submit contribution", exact=True).click()
+                payer.locator('input[type="radio"][value="event:' + FIXTURE_EVENT + '"]').check()
                 expect(payer.locator(".event-party-fields [role=status]")).to_contain_text("A booking is already in progress")
                 expect(payer.get_by_text("Do not send another transfer for this booking.",exact=True)).to_be_visible()
                 assert not payer.locator(".proof-payment-instructions .instruction-number").count()
@@ -754,7 +757,7 @@ def run():
                 assert rpc(administrator, "intake_is_open").json() is False
                 assert rpc(administrator, "member_payments_open").json() is False
                 payer.get_by_role("button",name="Updates",exact=True).first.click()
-                payer.locator("summary").get_by_text("Contact support",exact=True).click()
+                payer.get_by_role("button", name="Contact support", exact=True).click()
                 payer.get_by_label("Subject",exact=True).fill("Fixture closed-intake support")
                 payer.get_by_label("Message",exact=True).fill("Synthetic account support question.")
                 payer.get_by_role("button",name="Send request",exact=True).click()
