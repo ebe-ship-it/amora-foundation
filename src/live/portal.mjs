@@ -1099,7 +1099,7 @@ export function mountPortal(host, api, adapters = {}) {
     filters.value="all";
     const filterLabel=e("label","Previous conversation status");filterLabel.append(filters);
     const rows=section("Conversations"),detail=box(),cursors=[null];
-    detail.setAttribute("aria-label","Selected guest conversation");
+    detail.setAttribute("role","region");detail.setAttribute("aria-label","Selected guest conversation");
     const content=box(ui.pageHeader({title:"Guest message archive",sub:"View earlier messages. Replies are closed."}),filterLabel,button("Refresh archive",async()=>{cursors.length=1;detail.replaceChildren();await paint();},"section-link"),rows,detail);
     let listRequest=0,threadRequest=0;
     const notify=e("p","","muted"),listBody=box();notify.setAttribute("role","status");rows.append(notify,listBody);
@@ -1572,7 +1572,7 @@ export function mountPortal(host, api, adapters = {}) {
       tabsHost.replaceChildren(ui.tabs(groups().map(g=>({key:g.key,label:g.label,count:g.rows.length})),treasuryTab,key=>{if(busy){drawList();return;}operationVersion++;if(nextTimer!==null)clearTimeout(nextTimer);nextTimer=null;treasuryTab=key;selected=null;previewStop();drawList();detail.replaceChildren(queueEmpty());}));
       listHost.replaceChildren();const rows=rowsFor();if(!rows.length){listHost.append(queueEmpty());return;}
       listHost.append(e("h2",treasuryTab==="ready"?"Tickets ready to send":"Receipts"));
-      const buttons=rows.map(x=>{const id=keyOf(x),mine=(treasuryTab==="ready"?x.sponsor_id:x.person_id)===owner,party=treasuryTab==="ready"?x:partyFor(x);const item=button("",()=>select(x,true),"treasury-receipt-row proof-review-card am-queue-item");item.setAttribute("aria-pressed",String(selected===id));item.append(e("strong",labelOf(x)),e("span",x.purpose||x.event_name||"Payment"),...(treasuryTab==="earlier"?[e("span",x.reference||"")]:[]),...(party?[ui.moneyNode(party.expected_total),ui.statusBadge("info","Event booking")]:x.amount_tzs!=null?[ui.moneyNode(x.amount_tzs)]:x.suggested_amount_tzs?[ui.moneyNode(x.suggested_amount_tzs),e("small","Unverified")]:[]),e("small",date(x.created_at||x.paid_at)),...(mine?[ui.statusBadge("neutral","Yours"),e("small","Needs another treasurer")]:[]),...(duplicateMatches(x).length?[ui.statusBadge("bad","Possible duplicate")]:[]));return item;});
+      const buttons=rows.map(x=>{const id=keyOf(x),mine=(treasuryTab==="ready"?x.sponsor_id:x.person_id)===owner,party=treasuryTab==="ready"?x:partyFor(x);const item=button("",()=>select(x,true),"treasury-receipt-row proof-review-card am-queue-item");item.dataset.queueId=id;item.setAttribute("aria-pressed",String(selected===id));item.append(e("strong",labelOf(x)),e("span",x.purpose||x.event_name||"Payment"),...(treasuryTab==="earlier"?[e("span",x.reference||"")]:[]),...(party?[ui.moneyNode(party.expected_total),ui.statusBadge("info","Event booking")]:x.amount_tzs!=null?[ui.moneyNode(x.amount_tzs)]:x.suggested_amount_tzs?[ui.moneyNode(x.suggested_amount_tzs),e("small","Unverified")]:[]),e("small",date(x.created_at||x.paid_at)),...(mine?[ui.statusBadge("neutral","Yours"),e("small","Needs another treasurer")]:[]),...(duplicateMatches(x).length?[ui.statusBadge("bad","Possible duplicate")]:[]));return item;});
       buttons.forEach((b,i)=>b.addEventListener("keydown",ev=>{if(ev.key!=="ArrowDown"&&ev.key!=="ArrowUp")return;ev.preventDefault();buttons[(i+(ev.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length].focus();}));listHost.append(...buttons);
     }
     function booking(group){const n=section("Booking",e("p",group.seats+" ticket(s)"),ui.moneyNode(group.expected_total,{big:true}));if(group.includes_member)n.append(e("p","Member: "+personName(group.sponsor_id)));else n.append(e("p","Member already has a ticket"));for(const name of group.guest_names||[])n.append(e("p","Guest: "+name));return n;}
@@ -1594,7 +1594,19 @@ export function mountPortal(host, api, adapters = {}) {
     function responseForm(p,status,legacy=false){const denial=status==="rejected",label=denial?"Why are you denying this?":"What do you need to know?";const response=form(denial?"Deny payment":"Ask a question",[field("reason",label,"textarea",{maxLength:1000})],async f=>{const reason=value(f,"reason");if(!reason)throw Error("Enter a short reason.");if(legacy){await action("reject_payment",{p_id:p.id,p_reason:reason},"Payment rejected.");return;}await api.rpc("respond_payment_proof",{p_id:p.id,p_status:status,p_reason:reason});if(!current())return;const message=denial?"Payment denied. Member notified.":"Member notified.";report(message);await reload();nextPayment();},denial?"Send denial":"Send question");const input=response.elements.namedItem("reason"),counter=e("small","0 / 1000","am-reason-counter");counter.setAttribute("aria-live","polite");input.parentElement.append(counter);input.addEventListener("input",()=>counter.textContent=input.value.length+" / 1000");return response;}
     function select(p,openMobile=false){
       previewStop();operationVersion++;if(nextTimer!==null)clearTimeout(nextTimer);nextTimer=null;selected=keyOf(p);drawList();let panel=detail;const mobile=openMobile&&!window.matchMedia?.("(min-width:1024px)").matches;
-      if(mobile){panel=e("div","","am-treasury-detail");queueSheet=openMemberSheet("Payment review",panel);queueSheet.classList.add("am-treasury-sheet");const sheet=queueSheet;const back=sheet.querySelector(".am-ui-dialog-head")?.querySelector("button");if(back){back.textContent="← Back";back.setAttribute("aria-label","Back to payment list");}sheet.addEventListener("close",()=>{if(queueSheet===sheet){queueSheet=null;previewStop();if(nextTimer!==null)clearTimeout(nextTimer);nextTimer=null;}},{once:true});}activePanel=panel;panel.replaceChildren();panel.append(e("h2",labelOf(p)),e("p",p.purpose||p.event_name),e("p","Sent "+date(p.created_at||p.paid_at),"muted"));
+      if(mobile){
+        panel=e("div","","am-treasury-detail");queueSheet=openMemberSheet("Payment review",panel);queueSheet.classList.add("am-treasury-sheet");
+        const sheet=queueSheet,id=keyOf(p),back=sheet.querySelector(".am-ui-dialog-head")?.querySelector("button");
+        if(back){back.textContent="← Back";back.setAttribute("aria-label","Back to payment list");}
+        sheet.addEventListener("close",()=>{
+          if(queueSheet!==sheet)return;
+          queueSheet=null;previewStop();if(nextTimer!==null)clearTimeout(nextTimer);nextTimer=null;
+          if(current()){
+            const row=[...listHost.querySelectorAll(".am-queue-item")].find(item=>item.dataset.queueId===id);
+            (row||tabsHost.querySelector('[aria-selected="true"]'))?.focus({preventScroll:true});
+          }
+        },{once:true});
+      }activePanel=panel;panel.replaceChildren();panel.append(e("h2",labelOf(p)),e("p",p.purpose||p.event_name),e("p","Sent "+date(p.created_at||p.paid_at),"muted"));
       if(treasuryTab==="ready"){showApproved(panel,p,p);return;}
       const mine=p.person_id===owner,legacy=treasuryTab==="earlier",party=partyFor(p);
       if(party)panel.append(booking(party));if(legacy){panel.append(e("p",money(p.amount_tzs)+" · "+p.reference),button("View payment proof",()=>openPaymentEvidence(p.id,"Payment proof",p.purpose),"section-link"));}else receipt(panel,p);

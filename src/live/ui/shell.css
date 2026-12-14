@@ -43,8 +43,8 @@
  #app.redesign-shell #content{padding-top:var(--s-5)}
 }
 @media (min-width:1024px){
- #app.redesign-shell{padding-left:256px!important;box-sizing:border-box}
- #app.redesign-shell>.am-shell-header{height:64px;justify-content:flex-end;padding-inline:var(--s-5)}
+ #app.redesign-shell{display:grid;grid-template-columns:256px minmax(0,1fr);grid-template-rows:auto 1fr;box-sizing:border-box}
+ #app.redesign-shell>.am-shell-header{grid-column:2;height:64px;justify-content:flex-end;padding-inline:var(--s-5)}
  #app .am-shell-mobile-brand,#app .am-shell-mobile-controls,#app .am-shell-bottom{display:none}
  #app .am-shell-desktop-controls{display:flex}
  #app .am-shell-header .am-ui-avatar-menu .am-shell-desktop-controls{display:grid}
@@ -63,7 +63,7 @@
  #app .am-shell-admin-more[open] summary::after{content:"−"}
  #app .am-shell-end{margin-top:auto;padding-top:var(--s-4);display:grid;border-top:1px solid var(--line)}
  #app .am-shell-header .am-shell-switcher{width:auto;max-width:240px}
- #app.redesign-shell #content,#app.redesign-shell.am-shell-has-bottom #content{padding:var(--s-5);padding-bottom:var(--s-6)}
+ #app.redesign-shell #content,#app.redesign-shell.am-shell-has-bottom #content{grid-column:2;padding:var(--s-5);padding-bottom:var(--s-6)}
 }
 @media (prefers-reduced-motion:reduce){.am-shell-header *,.am-shell-navigation *,.am-shell-more-sheet *{animation:none!important;transition:none!important}}
 /* Public shell stays on existing layout until its own phase. */

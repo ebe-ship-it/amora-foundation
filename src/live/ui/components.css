@@ -72,7 +72,7 @@
 @keyframes am-ui-dialog-enter{from{opacity:0;transform:translateY(var(--s-3))}to{opacity:1;transform:translateY(0)}}
 .am-ui-dialog[data-static=true]{animation:none}
 .am-ui-dialog-head,.am-ui-dialog-footer{display:flex;align-items:center;gap:var(--s-2);padding:var(--s-4);background:var(--surface);justify-content:space-between;flex-shrink:0}
-.am-ui-dialog-head{border-bottom:1px solid var(--line)}
+.am-ui-dialog-head{position:static;height:auto;border-bottom:1px solid var(--line)}
 .am-ui-dialog-head h2{font:600 var(--t-24)/1.2 var(--font-head);margin:0}
 .am-ui-dialog-body{overflow:auto;padding:var(--s-4);display:grid;gap:var(--s-4)}
 .am-ui-dialog-footer{border-top:1px solid var(--line);justify-content:flex-end}
