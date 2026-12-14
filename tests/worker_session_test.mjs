@@ -22,7 +22,7 @@ test("issued login, rotation, MFA, media and logout pass through the Worker with
     if (path === "/auth/v1/user") return Response.json({id:"test-member"});
     if (path.endsWith("/verify")) return Response.json({...tokens,expires_in:3600});
     if (path === "/auth/v1/logout") return new Response(null,{status:204});
-    if (path.startsWith("/storage/v1/object/sign/")) return new Response("image", {headers:{"Content-Type":"image/png"}});
+    if (path.startsWith("/storage/v1/object/sign/")) return new Response("image", {headers:{"Content-Type":"image/png","Content-Length":"2"}});
     return Response.json([]);
   };
   const request = (path, {method="GET", cookie, payload, anonymous=false, from=origin}={}) =>
@@ -57,6 +57,8 @@ test("issued login, rotation, MFA, media and logout pass through the Worker with
     const media = await worker.fetch(new Request(origin+"/api/storage/v1/object/sign/amora-gallery/photo.png?token=temporary"),env);
     assert.equal(media.status,200);
     assert.equal(media.headers.get("cache-control"),"no-store");
+    assert.equal(media.headers.get("content-length"),null);
+    assert.equal(await media.text(),"image");
     assert.equal(captured.at(-1).options.headers.has("Authorization"),false);
     assert.equal((await request("/api/auth/v1/user",{cookie:secured + "bad"})).status,401);
     assert.equal((await request("/api/auth/v1/signup",{method:"POST",payload:{}})).status,404);

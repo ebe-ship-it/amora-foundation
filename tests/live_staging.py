@@ -164,19 +164,30 @@ def run():
                 with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.request.method == "POST") as submitted:
                     payer.get_by_role("button",name="Submit proof").click()
                 must_succeed(submitted.value, "Submit proof")
-                proof = submitted.value.json()["id"]
-                expect(payer.get_by_text("Proof submitted",exact=True)).to_be_visible()
+                try:
+                    expect(payer.get_by_text("Proof submitted",exact=True)).to_be_visible()
+                except AssertionError as error:
+                    feedback = payer.locator(".form-feedback:visible").all_text_contents()
+                    raise AssertionError(f"Proof response was successful but the portal did not confirm it: {feedback}") from error
+                proof_path = "/api/rest/v1/payment_proofs?select=id,status&event_id=eq." + FIXTURE_EVENT
+                submitted_rows = browser_request(payer, proof_path)
+                must_succeed(submitted_rows, "Read submitted proof")
+                assert len(submitted_rows.json()) == 1 and submitted_rows.json()[0]["status"] == "submitted"
+                proof = submitted_rows.json()[0]["id"]
+                evidence_path = "/api/storage/v1/object/sign/payment-evidence/" + proof + "/evidence"
+                must_succeed(browser_request(payer, evidence_path, {"expiresIn":60}), "Read own evidence")
                 payer.get_by_label("Payment purpose").select_option("event:" + FIXTURE_EVENT)
                 payer.get_by_label("Receipt file (up to 4 MB)").set_input_files(evidence)
                 with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.request.method == "POST") as duplicate:
                     payer.get_by_role("button",name="Submit proof").click()
                 must_succeed(duplicate.value, "Retry proof")
-                assert duplicate.value.json()["existing"] is True
-                assert duplicate.value.json()["id"] == proof
+                expect(payer.get_by_text("This proof is already in your submission history.",exact=True)).to_be_visible()
+                assert browser_request(payer, proof_path).json() == submitted_rows.json()
 
                 other_context, other = authenticate(browser, "/member", "AMR-OTHERTEST")
                 denied = browser_request(other, "/api/rest/v1/payment_proofs?select=id&id=eq."+proof)
                 assert denied.ok and denied.json() == []
+                assert not browser_request(other, evidence_path, {"expiresIn":60}).ok
                 other_context.close()
 
                 finance_context, finance = authenticate(browser, "/treasurer", "AMR-TREASTEST")

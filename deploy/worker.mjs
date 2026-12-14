@@ -81,7 +81,8 @@ function upstream(request, url, env, { session, body, contentType, origin } = {}
 
 function clean(response, media = false) {
   const headers = new Headers(privateHeaders);
-  for (const name of ['Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges']) {
+  // Fetch may have decoded the upstream body. Let the runtime frame the outgoing stream.
+  for (const name of ['Content-Type', 'Content-Range', 'Accept-Ranges']) {
     if (response.headers.has(name)) headers.set(name, response.headers.get(name));
   }
   if (media) {
