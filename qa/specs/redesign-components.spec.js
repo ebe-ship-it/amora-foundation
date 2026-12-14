@@ -61,3 +61,16 @@ test("existing finance PDF generator downloads valid multi-page files",async({pa
   const download=await ready,bytes=readFileSync(await download.path());expect(bytes.subarray(0,8).toString()).toBe("%PDF-1.4");expect(bytes.toString("latin1")).toContain("/Count "+pages+" >>");expect(download.suggestedFilename()).toBe("amora-synthetic-qa-report-"+n+".pdf");
  }
 });
+
+test("existing portal evidence validator checks size, magic bytes and MIME",async({page})=>{
+ await page.setContent("<main>Synthetic evidence QA</main>");
+ const portal=read("src/live/portal.mjs"),start=portal.indexOf("async function evidenceFile("),end=portal.indexOf("  const header=e(",start);expect(start).toBeGreaterThanOrEqual(0);expect(end).toBeGreaterThan(start);
+ const results=await page.evaluate(async source=>{
+  const url=URL.createObjectURL(new Blob([source,"\nexport {evidenceFile};"],{type:"text/javascript"}));const {evidenceFile}=await import(url);URL.revokeObjectURL(url);
+  const c=document.createElement("canvas");c.width=c.height=16;c.getContext("2d").fillRect(0,0,16,16);const image=type=>new Promise(r=>c.toBlob(r,type));
+  const png=await image("image/png"),jpg=await image("image/jpeg"),webp=await image("image/webp"),pdf=new Blob(["%PDF-1.4 synthetic"],{type:"application/pdf"});
+  const fixtures=[[png,"image/png","image/png"],[jpg,"image/jpeg","image/jpeg"],[webp,"image/webp","image/webp"],[pdf,"application/pdf","application/pdf"],[png,"application/octet-stream","image/png"],[pdf,"","application/pdf"],[png,"application/pdf",null],[pdf,"image/png",null],[new Blob(["not a receipt"]),"text/plain",null],[new Blob(["x"]),"image/png",null],[new Blob([new Uint8Array(4194305)]),"application/pdf",null],[null,"",null]];
+  const results=[];for(const [blob,mime,want] of fixtures){const f=new FormData();if(blob)f.set("evidence",new File([blob],"fixture",{type:mime}));let got=null;try{got=(await evidenceFile(f)).type}catch{}results.push(got===want)}return results;
+ },portal.slice(start,end));
+ expect(results).toEqual(Array(12).fill(true));
+});
