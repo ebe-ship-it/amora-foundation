@@ -1047,7 +1047,7 @@ export function mountPortal(host, api, adapters = {}) {
       name.append(input);wrap.append(name,button("Copy "+label.toLowerCase(),()=>copy(value,input),"section-link"));return wrap;
     }
     async function copy(text,input){try{await navigator.clipboard.writeText(text);statusLine.textContent="Copied. Share privately.";}catch{const fallback=e("textarea");fallback.readOnly=true;fallback.value=text;fallback.setAttribute("aria-label","Select credentials to copy");inputs.push(fallback);statusLine.replaceChildren(e("span","Select and copy the credentials below."),fallback);fallback.focus();fallback.select();}}
-    dialog.append(e("span","ACCOUNT ISSUED","eyebrow"),e("h2","Your new credentials"),e("p","The temporary password appears once. Give it directly to the account holder."),valueRow("ID",id),valueRow("Password",initial),button("Copy both credentials",()=>copy("AMORA ID: "+id+"\nTemporary password: "+initial,inputs[1]),"primary"),statusLine,button("Done & clear",()=>dialog.close(),"quiet-button"));
+    dialog.append(e("span","ACCOUNT ISSUED","eyebrow"),e("h2","Your new credentials"),e("p","The temporary password appears once. Give these credentials privately to the member."),valueRow("ID",id),valueRow("Password",initial),button("Copy both credentials",()=>copy("AMORA ID: "+id+"\nTemporary password: "+initial,inputs[1]),"primary"),statusLine,button("Done & clear",()=>dialog.close(),"quiet-button"));
     dialog.addEventListener("close",()=>{for(const input of inputs)input.value="";initial="";issued.password="";dialog.replaceChildren();dialog.remove();},{once:true});document.body.append(dialog);dialog.showModal();
   }
   async function settingsView() {
@@ -1223,7 +1223,7 @@ export function mountPortal(host, api, adapters = {}) {
     if(!admin())throw Error("Membership administrator privileges required.");
     const area=page;
     const load=(areas,table,query={})=>areas.includes(area)?all(table,query):Promise.resolve([]);
-    const [people,apps,events,campaigns,announcements,suggestions,expenses,support,polls,certificates,gifts,tasks]=await Promise.all([
+    const loadAdmin=()=>Promise.all([
       load(["People","Events","Communications","Recognition"],"people",{select:area==="Events"?"id,auth_id,login_id,full_name,kind,status":"id,login_id,full_name,kind,status"}),
       load(["Admin","People"],"membership_applications",area==="Admin"?{select:"id,status",status:"eq.pending"}:{}),load(["Events"],"events"),
       load(["Admin giving"],"campaigns"),load(["Communications"],"announcements",{order:announcementOrder}),
@@ -1231,6 +1231,7 @@ export function mountPortal(host, api, adapters = {}) {
       load(["Admin","Communications"],"support_requests",area==="Admin"?{select:"id,closed_at",closed_at:"is.null"}:{}),load(["Communications"],"polls"),
       load(["Recognition"],"issued_certificates"),load(["Recognition"],"member_gifts"),load(["Communications"],"assigned_tasks")
     ]);
+    const [people,apps,events,campaigns,announcements,suggestions,expenses,support,polls,certificates,gifts,tasks]=await loadAdmin();
     if(area==="Admin"){
       const cards=[
         ["People","People","Review applications and manage member accounts."],
@@ -1238,19 +1239,16 @@ export function mountPortal(host, api, adapters = {}) {
         ["Manage gallery","Gallery management","Organize and publish approved photos."],
       ];
       const attention=section("Needs attention");attention.classList.add("admin-attention");
-      const queue=[
-        ["People","Membership applications",apps.filter(x=>x.status==="pending").length,"Membership applications"],
-        ["Communications","Support requests",support.filter(x=>!x.closed_at).length,"Support inbox"],
-        ["Admin giving","Expenses to review",expenses.filter(x=>x.status==="pending").length,"Expense approvals"],
-      ];
-      for(const [target,title,count,sectionName] of queue.filter(([, ,n])=>n>0)){
-        const item=button("",async()=>{
-          await go(target);
-          const destination=main.querySelector('[data-admin-section="'+sectionName+'"] h2');if(!destination)return;
-          destination.tabIndex=-1;destination.focus({preventScroll:true});destination.scrollIntoView({block:"start",behavior:motionBehavior()});
-        },"queue-link");item.append(e("span",title),e("strong",String(count)),e("span","›","tile-arrow"));attention.append(item);
+      function paintAttention(apps,support,expenses){
+        const queue=[["People","Membership applications",apps.filter(x=>x.status==="pending").length,"Membership applications"],["Communications","Support requests",support.filter(x=>!x.closed_at).length,"Support inbox"],["Admin giving","Expenses to review",expenses.filter(x=>x.status==="pending").length,"Expense approvals"]];
+        attention.replaceChildren(e("h2","Needs attention"));
+        if(queue.every(x=>!x[2])){attention.append(e("p","Nothing needs review right now.","admin-clear-note"));return;}
+        const stats=e("div","","stat-row");
+        for(const [target,title,count,sectionName] of queue)stats.append(ui.statCard({label:title,value:count,kind:count?"wait":"ok",onClick:async()=>{await go(target);const destination=main.querySelector('[data-admin-section="'+sectionName+'"] h2');if(destination){destination.tabIndex=-1;destination.focus({preventScroll:true});destination.scrollIntoView({block:"start",behavior:motionBehavior()});}}}));
+        attention.append(stats);
       }
-      if(attention.children.length===1)attention.append(e("p","No applications, support requests or expenses need review right now.","admin-clear-note"));
+      paintAttention(apps,support,expenses);
+      let previous=JSON.stringify([apps,support,expenses]);observeMemberData(async current=>{const next=await loadAdmin();if(!current())return;const data=[next[1],next[7],next[6]],snapshot=JSON.stringify(data);if(snapshot===previous)return;previous=snapshot;paintAttention(...data);});
       const everyday=section("Everyday tools",groupGrid(cards.map(([target,title,desc])=>shortcut(target,title,desc))));
       everyday.classList.add("admin-everyday");
       const secondary=[
@@ -1261,10 +1259,13 @@ export function mountPortal(host, api, adapters = {}) {
         ...(can("owner")?[["Settings","Settings","Payment destination and submission switches."]]:[]),
       ];
       const more=disclosure("More admin tools",groupGrid(secondary.map(([target,title,desc])=>shortcut(target,title,desc))),"admin-overview-drawer");
-      const overview=box(workspaceHeading("Administration","Start here to see what needs your attention."),attention,everyday,more);
+      const overview=box(ui.pageHeader({title:"Administration",sub:"Start here to see what needs your attention."}),attention,everyday,more);
       overview.classList.add("admin-start");return overview;
     }
-    const content=box(e("h1","Administration"),section("Membership applications",...list(apps,"No applications yet.",a=>row(a.full_name,a.reason+" · Nonfinancial contribution: "+a.skills+" · "+a.status,...(a.status==="pending"?[confirmAction("Approve & issue member credentials",async()=>{const issued=await api.issueAccount({action:"approve_guest",application:a.id});await render();showCredentials(issued);report("Membership approved. Hand credentials to the member privately.");}),confirmAction("Reject application",()=>action("review_membership",{p_application:a.id,p_approve:false},"Application rejected."))]:[])))));
+    const content=box(e("h1","Administration"));
+    const pendingApps=apps.filter(a=>a.status==="pending");
+    const appTable=ui.dataTable({caption:"Membership applications",rows:pendingApps,columns:[{key:"date",label:"Date",type:"date",sort:true,value:a=>a.created_at},{key:"name",label:"Name",primary:true,value:a=>a.full_name},{key:"reason",label:"Why they want to join",value:a=>disclosure("Read reason",e("p",a.reason||"—"),"am-admin-text-detail")},{key:"skills",label:"What they can give",value:a=>a.skills||"—"},{key:"actions",label:"Actions",value:a=>box(confirmAction("Approve & issue credentials",async()=>{const issued=await api.issueAccount({action:"approve_guest",application:a.id});await render();showCredentials(issued);report("Membership approved. Hand credentials to the member privately.");}),confirmAction("Reject application",()=>action("review_membership",{p_application:a.id,p_approve:false},"Application rejected.")))}]});
+    const applications=section("Membership applications",appTable);applications.dataset.adminSection="Membership applications";applications.hidden=!pendingApps.length;content.append(applications);
     const directoryRoles=area==="People"||area==="Events"?await api.rpc("member_directory_roles"):[];
     const roleMap=new Map((directoryRoles||[]).map(r=>[r.person_id,(r.assigned_roles||[]).filter(role=>role!=="it")]));
     const assignable=[["staff","Event staff"],["treasurer","Treasurer"],...(can("owner")?[["admin","Administrator"]]:[])];
@@ -1274,15 +1275,15 @@ export function mountPortal(host, api, adapters = {}) {
     },"Generate membership ID & password");
     const choices=e("fieldset","","role-choices");choices.append(e("legend","Additional duties"),e("p","Every account is a member. Select any additional duties for this person.","muted"));
     for(const [id,label] of assignable){const l=e("label","","role-choice"),input=e("input");input.type="checkbox";input.name="roles";input.value=id;const check=e("span","","pack-checkmark");check.setAttribute("aria-hidden","true");l.append(input,check,e("span",label));choices.append(l);}
-    issue.dataset.guide="issue-account";issue.insertBefore(choices,issue.lastElementChild||issue.children[issue.children.length-1]);content.append(issue);
-    content.append(section("People",...list(people,"No profiles yet.",p=>{
+    issue.dataset.guide="issue-account";issue.insertBefore(choices,issue.lastElementChild||issue.children[issue.children.length-1]);
+    function personActions(p){
       const assigned=roleMap.get(p.id)||[];
-      const n=row(p.full_name,(p.login_id||"Unissued")+" · "+p.status+" · "+[p.kind==="member"?"Member":"Guest",...assigned].join(" / "));
+      const n=e("div","","am-admin-person-actions");
       if(admin()&&p.id!==person?.id&&p.status==="active"&&p.login_id)n.append(confirmAction("Reset ordinary account password",async()=>{const issued=await api.issueAccount({action:"reset",person:p.id});showCredentials(issued);report("New password issued. Previous sessions revoked.");}));
       if(p.id!==person?.id&&p.status!=="suspended")n.append(confirmAction("Suspend account",()=>action("set_portal_account_status",{p_person:p.id,p_status:"suspended"},"Account suspended.")));
       if(p.status==="suspended"){n.append(confirmAction("Activate account",()=>action("set_portal_account_status",{p_person:p.id,p_status:"active"},"Account activated.")));
         if(p.id!==person?.id&&p.kind==="member"&&p.login_id)n.append(button("Permanently delete unused account",async()=>{
-          const answer=await ui.confirmDialog({title:"Permanently delete unused account?",body:"Permanent deletion is allowed only for a suspended ordinary account with no dependent records. Permanently remove this account and revoke its sessions? This cannot be undone.",reasonLabel:"Type "+p.login_id+" to confirm.",confirmLabel:"Permanently delete",danger:true});const typed=answer.reason;
+          const answer=await ui.confirmDialog({title:"Permanently delete unused account?",body:"Permanent deletion is allowed only for a suspended ordinary account with no dependent records. Permanently remove this account and revoke its sessions? This cannot be undone.",reasonLabel:"Type "+p.login_id+" to confirm.",exactReason:p.login_id,confirmLabel:"Permanently delete",danger:true});const typed=answer.reason;
           if(!answer.confirmed||typed!==p.login_id)return;
           await action("delete_suspended_account",{p_person:p.id,p_confirm_id:typed},"Unused account permanently deleted.");
         },"danger-action"));
@@ -1290,10 +1291,15 @@ export function mountPortal(host, api, adapters = {}) {
       if(admin()&&p.kind==="member"&&p.login_id&&p.status==="active"&&p.id!==person?.id&&!assigned.includes("owner")&&(can("owner")||!assigned.includes("admin"))){
         const duties=e("div","","role-editor");duties.append(e("h3","Assigned duties"),e("p","Member access is always included.","muted"));
         for(const [id,label] of assignable){const enabled=assigned.includes(id),line=e("div","","role-editor-line");line.append(e("span",label+(enabled?" · assigned":" · not assigned")),confirmAction((enabled?"Remove ":"Assign ")+label,()=>action("set_portal_role",{p_person:p.id,p_role:id,p_assign:!enabled},"Role assignment updated.")));duties.append(line);}
-        n.append(duties);
+        n.append(button("Assign duties",()=>openMemberSheet("Assign duties",duties),"section-link"));
       }
-      return n;
-    })));
+      if(!n.children.length)return e("span","—");const menu=disclosure("⋯",n,"row-menu am-ui-row-menu");menu.firstElementChild.setAttribute("aria-label","Actions for "+p.full_name);return menu;
+    }
+    if(area==="People"){
+      const table=ui.dataTable({id:"people-directory",caption:"People directory",rows:people,columns:[{key:"name",label:"Name",primary:true,sort:true,filterValue:p=>p.full_name+" "+(p.login_id||""),value:p=>box(e("strong",p.full_name),e("small",p.login_id||"Unissued","muted"))},{key:"kind",label:"Type",filterValue:p=>p.kind,value:p=>p.kind==="member"?"Member":"Guest"},{key:"duty",label:"Duties",filterValue:p=>roleMap.get(p.id)||[],value:p=>{const roles=roleMap.get(p.id)||[];return roles.length?box(...roles.map(role=>ui.statusBadge("neutral",({staff:"Event staff",treasurer:"Treasurer",admin:"Administrator",owner:"Owner"})[role]||role))):e("span","—");}},{key:"status",label:"Status",type:"status",value:p=>p.status},{key:"actions",label:"Actions",value:personActions}],search:{placeholder:"Search name or AMORA ID",fields:["name"],always:true},filters:[{key:"kind",label:"Type",options:[["all","All people"],["member","Member"],["guest","Guest"]]},{key:"status",label:"Status",options:[["all","All statuses"],["active","Active"],["suspended","Suspended"]]},{key:"duty",label:"Duty",options:[["all","All duties"],["staff","Event staff"],["treasurer","Treasurer"],["admin","Administrator"],["owner","Owner"]]}],empty:{title:"No profiles yet",text:"Issued accounts will appear here."}});
+      const stats=e("div","","stat-row am-people-stats"),metric=(label,value,key="kind",filter="all",kind="neutral")=>ui.statCard({label,value,kind,onClick:()=>table.setFilter(key,filter)});stats.append(metric("Total people",people.length),metric("Members",people.filter(p=>p.kind==="member").length,"kind","member"),metric("Guests",people.filter(p=>p.kind==="guest").length,"kind","guest"),metric("Event staff",people.filter(p=>roleMap.get(p.id)?.includes("staff")).length,"duty","staff"),metric("Treasurers",people.filter(p=>roleMap.get(p.id)?.includes("treasurer")).length,"duty","treasurer"),metric("Suspended",people.filter(p=>p.status==="suspended").length,"status","suspended","bad"));
+      const add=button("Add a person",()=>openMemberSheet("Add a person",issue),"primary");return box(ui.pageHeader({title:"People",sub:"Review requests and manage member accounts.",actions:[add]}),stats,applications,section("People directory",table));
+    }
     function eventEditor(ev){
       const localTime=ev?.starts_at?new Date(Date.parse(ev.starts_at)+3*3600000).toISOString().slice(0,16):"";
       return form(ev?"Edit event":"Create event",[
