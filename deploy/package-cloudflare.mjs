@@ -22,6 +22,7 @@ await write(join(root, "config.json"), {
 await write(join(directory,"worker.config.json"), {
   name:"amora-foundation",
   compatibilityDate:"2026-12-13",
+  compatibilityFlags:["fetch_redirect_error"],
   workersDev:true,
   assets:{
     htmlHandling:"none",notFoundHandling:"none",
