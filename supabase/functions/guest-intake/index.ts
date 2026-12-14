@@ -40,10 +40,13 @@ Deno.serve(async req=>{
   const guestHash=await hash(code);
   // A repeat of an already recorded submission does not need another evidence upload.
   if(await rpc("guest_payment_status",{p_hash:guestHash}))return reply({submitted:true});
-  const payment=crypto.randomUUID();
+  const digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer())));
+  const fingerprint=await hash(JSON.stringify([name,event,amount,reference,date,file.type,digest]));
+  const payment=await rpc("reserve_guest_evidence",{p_hash:guestHash,p_payload:fingerprint});
+  if(!validId(payment))return reply({message:"Evidence upload could not be reserved."},409);
   const upload=await fetch(base+"/storage/v1/object/payment-evidence/"+payment+"/evidence",{method:"POST",headers:{apikey:service,Authorization:"Bearer "+service,"Content-Type":file.type,"x-upsert":"false"},body:file});
-  if(!upload.ok)return reply({message:"Evidence could not be uploaded"},409);
-  try{await rpc("guest_submit_payment",{p_name:name,p_amount:amount,p_reference:reference,p_paid_at:date,p_event:event,p_payment:payment,p_hash:guestHash});}
+  if(!upload.ok&&![400,409].includes(upload.status))return reply({message:"Evidence could not be uploaded"},409);
+  try{await rpc("finish_guest_evidence",{p_name:name,p_amount:amount,p_reference:reference,p_paid_at:date,p_event:event,p_payment:payment,p_hash:guestHash,p_payload:fingerprint});}
   catch{
    // Treat a committed response lost in transit as success. Never blindly delete private evidence.
    try{if(await rpc("guest_payment_status",{p_hash:guestHash}))return reply({submitted:true});}catch{/* Status may be temporarily unavailable. */}

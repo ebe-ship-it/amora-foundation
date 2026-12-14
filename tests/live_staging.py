@@ -252,6 +252,49 @@ def check_gallery_review(browser, administrator):
         visitor_context.close()
 
 
+def check_guest_evidence_cleanup():
+    fresh = "00000000-0000-4000-8000-00000000c001"
+    abandoned = "00000000-0000-4000-8000-00000000c002"
+    run_sql(f"""
+      insert into amora_private.guest_uploads(id,reference_hash,payload_hash,touched_at)
+      values ('{fresh}',repeat('1',64),repeat('3',64),now()),
+             ('{abandoned}',repeat('2',64),repeat('3',64),now()-interval '25 hours');
+      update amora_private.guest_uploads set touched_at=now()-interval '25 hours'
+        where id in (select id from public.payments where reference='AMORA-GUEST-01');
+    """)
+    photo = io.BytesIO()
+    Image.new("RGB",(10,10),"white").save(photo,format="PNG")
+    for identity in (fresh, abandoned):
+        req = urllib.request.Request(API + "/storage/v1/object/payment-evidence/" + identity + "/evidence",
+            data=photo.getvalue(),headers={"apikey":SERVICE,"Authorization":"Bearer "+SERVICE,
+            "Content-Type":"image/png","x-upsert":"false"},method="POST")
+        with urllib.request.urlopen(req, timeout=20) as response:
+            assert response.status == 200
+    environment = dict(os.environ,SUPABASE_URL=API,SUPABASE_SERVICE_ROLE_KEY=SERVICE)
+    command = ["python","scripts/reconcile_guest_evidence.py"]
+    def reconcile(*args):
+        return json.loads(subprocess.check_output(command+list(args),env=environment,text=True))
+    assert reconcile() == {"mode":"report-only","candidates":1,"removed":0}
+    assert reconcile() == {"mode":"report-only","candidates":1,"removed":0}
+    assert reconcile("--apply") == {"mode":"apply","candidates":1,"removed":1}
+    assert reconcile() == {"mode":"report-only","candidates":0,"removed":0}
+    def storage_status(identity):
+        request = urllib.request.Request(API+"/storage/v1/object/payment-evidence/"+identity+"/evidence",
+            headers={"apikey":SERVICE,"Authorization":"Bearer "+SERVICE})
+        try:
+            with urllib.request.urlopen(request,timeout=20) as response:
+                return response.status
+        except urllib.error.HTTPError as error:
+            return error.code
+    request = urllib.request.Request(API+"/rest/v1/payments?select=id&reference=eq.AMORA-GUEST-01",
+        headers={"apikey":SERVICE,"Authorization":"Bearer "+SERVICE})
+    with urllib.request.urlopen(request,timeout=20) as response:
+        linked = json.load(response)[0]["id"]
+    assert storage_status(linked)==200
+    assert storage_status(fresh)==200
+    assert storage_status(abandoned) in (400,404)
+
+ 
 def run():
     owner = create_identity("AMR-OWNERTEST", "Fixture Owner", ["owner"])
     assert owner
@@ -511,10 +554,10 @@ def run():
                     raise AssertionError(f"Camera could not decode the test frame: {status} {probe}") from error
                 scanner.get_by_role("button",name="Verify ticket",exact=True).click()
                 scanner.get_by_role("button",name="Confirm admission").click()
-                expect(scanner.get_by_text("Admission confirmed",exact=True)).to_be_visible()
+                expect(scanner.get_by_role("heading",name="Admission confirmed",exact=True)).to_be_visible()
                 expect(scanner.locator(".admitted-total")).to_have_text("1")
                 scanner.get_by_role("button",name="Verify ticket",exact=True).click()
-                expect(scanner.get_by_text("Already admitted",exact=True)).to_be_visible(timeout=10000)
+                expect(scanner.get_by_role("heading",name="Already admitted",exact=True)).to_be_visible(timeout=10000)
                 expect(scanner.locator(".admitted-total")).to_have_text("1")
                 totals = attendance(administrator, FIXTURE_EVENT)
                 assert totals["admitted"] == 1 and totals["duplicates"] == 1
@@ -524,6 +567,27 @@ def run():
 
                 must_succeed(settings(administrator, "member", open=False), "Close isolated member intake")
                 assert upload_fixture(payer, buffer.getvalue()) == 403
+                check_guest_evidence_cleanup()
+                assert rpc(administrator, "intake_is_open").json() is False
+                assert rpc(administrator, "member_payments_open").json() is False
+                payer.get_by_role("button",name="Updates",exact=True).first.click()
+                payer.locator("summary").get_by_text("Contact support",exact=True).click()
+                payer.get_by_label("Subject",exact=True).fill("Fixture closed-intake support")
+                payer.get_by_label("Message",exact=True).fill("Synthetic account support question.")
+                payer.get_by_role("button",name="Send request",exact=True).click()
+                expect(payer.get_by_text("Support request submitted.",exact=True)).to_be_visible()
+                support_path = "/api/rest/v1/support_requests?select=id,subject&subject=eq.Fixture%20closed-intake%20support"
+                member_requests = browser_request(payer, support_path)
+                must_succeed(member_requests, "Read own support request")
+                assert len(member_requests.json()) == 1
+                unrelated_context, unrelated = authenticate(browser, "/member", "AMR-OTHERTEST")
+                assert browser_request(unrelated, support_path).json() == []
+                unrelated_context.close()
+                must_succeed(rpc(administrator, "answer_support", {
+                    "p_request":member_requests.json()[0]["id"], "p_response":"Synthetic administrator reply.",
+                }), "Administrator replies while intake is closed")
+                payer.reload()
+                expect(payer.get_by_text("Synthetic administrator reply.",exact=True)).to_be_visible()
                 payer.get_by_role("button",name="Sign out",exact=True).click()
                 expect(payer.get_by_role("button",name="Sign in",exact=True)).to_be_visible()
                 assert browser_request(payer, "/api/auth/v1/user").status == 401

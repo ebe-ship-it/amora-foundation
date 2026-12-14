@@ -790,10 +790,10 @@ export function mountPortal(host, api, adapters = {}) {
     notices.prepend(statusArt(notifications.length?"notification-bell":"empty-notifications"));
     return box(workspaceHeading("Updates","Messages from the foundation."),notices,pollPanel,
       section("Support requests",...list(support,"No support requests.",s=>row(s.subject,s.response||"Awaiting response"))),
-      ...(intake?[form("Contact support",[field("subject","Subject","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{
+      form("Contact support",[field("subject","Subject","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{
         await api.insert("support_requests",{person_id:person.id,subject:value(f,"subject"),message:value(f,"message")});
         report("Support request submitted.");await render();
-      },"Send request")]:[e("p","New online support requests are paused. To start a new request, contact an AMORA administrator privately. Existing requests remain visible here.","muted")]));
+      },"Send request"));
   }
   function showCredentials(issued){
     if(!issued?.id||!issued?.password)throw Error("The account service returned no credentials.");
