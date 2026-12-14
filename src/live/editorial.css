@@ -181,3 +181,18 @@ html[data-theme="dark"] {
   #app .foundation-emblem::after { width: 175px; }
   #app .foundation-emblem img { width: 118px; }
 }
+
+/* Non-blocking first-use walkthrough. */
+#app .amora-tour, .guide-dialog .amora-tour {
+  display: grid; gap: 14px; padding: clamp(16px, 4vw, 28px);
+  border: 1px solid var(--amora-line); background: var(--amora-card);
+  color: var(--amora-ink); min-width: 0;
+}
+.amora-tour h2 { margin: 0; font-size: clamp(1.15rem, 4vw, 1.5rem); }
+.amora-tour p { margin: 0; line-height: 1.55; }
+.amora-tour .eyebrow { color: var(--amora-muted); }
+.amora-tour progress { width: 100%; height: .65rem; accent-color: #747d55; }
+.amora-tour .tour-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.amora-tour .tour-actions button { min-height: 44px; }
+.amora-tour .tour-actions button:last-child { margin-inline-start: auto; }
+.amora-tour button:disabled { opacity: .65; cursor: default; }
