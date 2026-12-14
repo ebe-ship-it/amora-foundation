@@ -29,7 +29,10 @@ jobs:
       - name: Start isolated Supabase
         run: |
           printf '%s\n' 'AMORA_ALLOWED_ORIGIN=http://127.0.0.1:3000' > supabase/functions/.env
-          npx --yes supabase@3.6.0 start -x realtime,studio,mailpit,postgres-meta,logflare,vector,supavisor,imgproxy
+          if ! npx --yes supabase@3.6.0 start -x realtime,studio,mailpit,postgres-meta,logflare,vector,supavisor,imgproxy > "$RUNNER_TEMP/amora-supabase-start.log" 2>&1; then
+            grep -Ei 'error|failed|unhealthy' "$RUNNER_TEMP/amora-supabase-start.log" | tail -20
+            exit 1
+          fi
       - name: Run bundled app against isolated Auth, Storage and PostgreSQL
         run: |
           npx --yes supabase@3.6.0 status -o json > "$RUNNER_TEMP/amora-local-supabase.json"

@@ -6,7 +6,8 @@ const uuid=(v:string)=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 const hex=(b:Uint8Array)=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 async function rpc(name:string,body:unknown,key:string,auth:string){
  const r=await fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:key,Authorization:auth,"Content-Type":"application/json"},body:JSON.stringify(body)});
- if(!r.ok)throw Error("Request rejected");return r.json();
+ if(!r.ok)throw Error("Request rejected");
+ return r.status===204?null:r.json();
 }
 Deno.serve(async req=>{
  if(req.headers.get("origin")!==origin)return reply({message:"Origin not allowed"},403);

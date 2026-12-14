@@ -161,14 +161,16 @@ def run():
                 image.save(buffer, format="PNG")
                 evidence = {"name":"fixture-proof.png","mimeType":"image/png","buffer":buffer.getvalue()}
                 payer.get_by_label("Receipt file (up to 4 MB)").set_input_files(evidence)
-                with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.ok) as submitted:
+                with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.request.method == "POST") as submitted:
                     payer.get_by_role("button",name="Submit proof").click()
+                must_succeed(submitted.value, "Submit proof")
                 proof = submitted.value.json()["id"]
                 expect(payer.get_by_text("Proof submitted",exact=True)).to_be_visible()
                 payer.get_by_label("Payment purpose").select_option("event:" + FIXTURE_EVENT)
                 payer.get_by_label("Receipt file (up to 4 MB)").set_input_files(evidence)
-                with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.ok) as duplicate:
+                with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.request.method == "POST") as duplicate:
                     payer.get_by_role("button",name="Submit proof").click()
+                must_succeed(duplicate.value, "Retry proof")
                 assert duplicate.value.json()["existing"] is True
                 assert duplicate.value.json()["id"] == proof
 
