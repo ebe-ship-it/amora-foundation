@@ -1465,6 +1465,14 @@ export function mountPortal(host, api, adapters = {}) {
     return box(workspaceHeading("Reports","Dates use Tanzania time. Contribution reports include only verified transfers. The payment register shows all statuses."),reportForm);
   }
 
+  async function loadEvidence(id,signal){
+    const link=await api.signedUrl("payment-evidence",id+"/evidence");
+    const response=await fetch(link,{signal,cache:"no-store"});
+    if(!response.ok)throw Error("Evidence unavailable.");
+    const file=await response.blob();
+    const signature=new TextDecoder().decode(await file.slice(0,5).arrayBuffer());
+    return {link,file,signature};
+  }
   async function openPaymentEvidence(id, title, detail=""){
     const opener=document.activeElement;
     const dialog=e("dialog","","guide-dialog payment-evidence-dialog");
@@ -1478,16 +1486,11 @@ export function mountPortal(host, api, adapters = {}) {
     dialog.addEventListener("close",()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);dialog.remove();if(opener?.isConnected)opener.focus();},{once:true});
     document.body.append(dialog);dialog.showModal();
     try{
-      const link=await api.signedUrl("payment-evidence",id+"/evidence");
+      const {link,file,signature}=await loadEvidence(id,controller.signal);
       if(!dialog.open)return;
       const original=href("Open original file",link,"section-link");
       original.target="_blank";original.rel="noopener noreferrer";original.referrerPolicy="no-referrer";
       tools.append(original);
-      const response=await fetch(link,{signal:controller.signal,cache:"no-store"});
-      if(!response.ok)throw Error("Evidence unavailable.");
-      const file=await response.blob();
-      const signature=new TextDecoder().decode(await file.slice(0,5).arrayBuffer());
-      if(!dialog.open)return;
       objectUrl=URL.createObjectURL(file);
       const download=href("Download receipt",objectUrl,"section-link");
       const suffix={"image/png":"png","image/jpeg":"jpg","image/webp":"webp","application/pdf":"pdf"}[file.type]||(signature==="%PDF-"?"pdf":"bin");
