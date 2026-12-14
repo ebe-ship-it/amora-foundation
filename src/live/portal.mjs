@@ -7,7 +7,7 @@ export function mountPortal(host, api, adapters = {}) {
   const scope=route&&route!=="guest"?routes[route]:null;
   const legacyHome=path==="staff"?"Event staff":path==="treasurer"?"Treasurer":path==="it"?"IT workspace":null;
   const portalName=({staff:"Event staff",treasurer:"Treasury",it:"IT"})[path]||scope?.label||"Member";
-  let workspaceHome=route==="admin"?"Admin":"Home",pendingWorkspace=null;
+  let workspaceHome=route==="admin"?"Admin":"Home";
   const workspaces=[["Home","Member",null],["Event staff","Event staff","staff"],["Treasurer","Treasury","treasurer"],["IT workspace","IT","it"]];
   const memberPages=["Home","Member events","Tickets","Giving","Membership","Certificates","Updates","Tasks","Gallery"];
   let user=null, person=null, roles=[], permitted=[], intake=false, page=scope?"Sign in":path==="guest"?"Guest":path==="events"?"Public events":path==="gallery"?"Gallery":path==="verify"?"Verify":path==="setup"?"Setup":path==="guide"?"Guide":path==="credits"?"Credits":"Home", sequence=0, busy=false;
@@ -40,10 +40,8 @@ export function mountPortal(host, api, adapters = {}) {
     await refreshIdentity();
     const role=workspaces.find(w=>w[0]===next)?.[2];
     if(role&&!roles.includes(role)){report("This role is no longer assigned.",true);workspaceHome="Home";await go("Home");return;}
-    if(role&&role!=="it"&&!can(role)){
-      pendingWorkspace=next;workspaceHome="Home";await go("Account");report("Your "+(role==="staff"?"event staff":"treasury")+" role is assigned. Verify your authenticator to unlock its protected actions.");return;
-    }
-    pendingWorkspace=null;workspaceHome=next;await go(next);
+    if(role&&!can(role)){report("This workspace is unavailable to your account.",true);return;}
+    workspaceHome=next;await go(next);
   }
   // This preference stores no identity, credentials, or financial data.
   try{const saved=localStorage.getItem("amora-appearance");if(saved==="dark"||saved==="light")document.documentElement.dataset.theme=saved;}catch{}
@@ -52,9 +50,9 @@ export function mountPortal(host, api, adapters = {}) {
   const guideSteps={
     members:[["Get your ID","Ask an AMORA administrator for your membership ID and temporary password. There is no self-registration or personal email requirement."],["Sign in and change your password","Use Member portal. Choose a new private password at first sign-in, then sign in again. Never share your password."],["Explore your workspace","Home shows upcoming events. Membership contains your card and rewards. Giving, Tickets and Updates contain your own records."],["Contributions and tickets","When intake is open, follow official treasurer instructions, submit evidence and wait for verification. Save issued QR tickets privately."],["Need help?","Use Updates to contact support when enabled, or contact the administrator for a password reset."]],
     guest:[["Open guest access","No membership ID, password or email is required."],["Submit payment","Choose an invited event, enter your name and submit evidence of a completed transfer when payments are open."],["Save your private reference","Use this reference to retrieve a verified receipt and issued ticket. Do not share it."],["Become a member","Submit the three-question request directly to the administrator."]],
-    admin:[["Activate the first owner","Only the authorized foundation owner uses the one-time setup page and a private activation code from the project administrator."],["Sign in securely","Use Administrator portal and verify your authenticator. Other users cannot access this workspace just by knowing its URL."],["Issue accounts","Use Generate membership ID & password for members and staff. Give the displayed temporary credentials directly and privately to the recipient."],["Manage the foundation","Review member applications, publish real events and approved photographs, assign staff, tasks and roles."],["Recover access","Use audited password resets for ordinary accounts. Never ask a user to reveal their current password."]],
-    treasurer:[["Receive your authorized account","The owner must assign your treasurer role. Change your initial password."],["Verify MFA","Sign in once as a member, then switch to Treasury and verify your authenticator."],["Review payments","Compare evidence with the actual foundation bank or mobile-money transaction. Never mark a payment verified just because an image was uploaded."],["Keep records","Use the ledger and PDF reports for reconciliation. Propose expenses for independent approval; do not approve your own expense."]],
-    staff:[["Receive staff access","Ask an administrator to assign staff duties and an event to your existing member account."],["Verify MFA","Sign in and complete authenticator verification."],["Check admission","Select your assigned event. Scan the ticket or enter its code manually. Confirm admission only after the server accepts it."],["Protect attendee data","Do not share ticket codes or admit people based only on a screenshot."]],
+    admin:[["Activate the first owner","Only the authorized foundation owner uses the one-time setup page and a private activation code from the project administrator."],["Sign in securely","Sign in to Administration with your AMORA ID and password. Other users cannot access this workspace just by knowing its URL."],["Issue accounts","Use Generate membership ID & password for members and staff. Give the displayed temporary credentials directly and privately to the recipient."],["Manage the foundation","Review member applications, publish real events and approved photographs, assign staff, tasks and roles."],["Recover access","Use audited password resets for ordinary accounts. Never ask a user to reveal their current password."]],
+    treasurer:[["Receive your authorized account","The owner must assign your treasurer role. Change your initial password."],["Open Treasury","Sign in with your AMORA ID and switch to Treasury."],["Review payments","Compare evidence with the actual foundation bank or mobile-money transaction. Never mark a payment verified just because an image was uploaded."],["Keep records","Use the ledger and PDF reports for reconciliation. Propose expenses for independent approval; do not approve your own expense."]],
+    staff:[["Receive staff access","Ask an administrator to assign staff duties and an event to your existing member account."],["Open Event Staff","Sign in with your AMORA ID and choose your assigned event."],["Check admission","Select your assigned event. Scan the ticket or enter its code manually. Confirm admission only after the server accepts it."],["Protect attendee data","Do not share ticket codes or admit people based only on a screenshot."]],
     public:[["Choose your workspace","Open Member, Guest or Administrator. Additional duties are available from the member workspace switcher."],["Get an issued account","Members and staff receive IDs and temporary passwords. Guests can pay for invited events and request membership without logging in."],["View public information","Browse published events and approved photographs. Document verification checks a current foundation record."],["Need assistance?","Contact AMORA leadership directly if you do not yet have an account."]]
   };
   const e=(tag,text="",cls="")=>{const n=document.createElement(tag);n.textContent=String(text??"");if(cls)n.className=cls;return n;};
@@ -71,7 +69,6 @@ export function mountPortal(host, api, adapters = {}) {
   const admin=()=>can("admin")||can("owner");
   const active=()=>!!person&&person.status==="active"&&!!person.login_id;
   const inScope=()=>active()&&!person.must_change_password&&(!scope||(scope.roles?scope.roles.some(can):route==="members"?person.kind==="member":route==="guest"?person.kind==="guest":true));
-  const pendingMfa=()=>!!scope?.roles?.some(role=>roles.includes(role))&&!scope.roles.some(can);
   const href=(name,url,cls="")=>{const link=e("a",name,cls);link.href=url;return link;};
   const iconPaths={Home:"M3 10l9-7 9 7v10h-6v-6H9v6H3z",Gallery:"M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.01",Giving:"M12 20S3 15 3 8a5 5 0 019-3 5 5 0 019 3c0 7-9 12-9 12z",Tickets:"M3 7h18v4a2 2 0 000 4v4H3v-4a2 2 0 000-4z M13 7v12",Membership:"M3 5h18v14H3z M8 10h.01 M6 15h4 M13 10h5 M13 14h5",Updates:"M18 8a6 6 0 00-12 0v5l-2 3h16l-2-3z M10 20h4",Account:"M12 3a4 4 0 100 8 4 4 0 000-8z M4 21v-2a8 8 0 0116 0v2",Admin:"M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M9 12l2 2 4-4",Treasurer:"M3 6h18v14H3z M3 6l12-3 3 3 M16 12h5", "Event staff":"M4 8V4h4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4 M8 8h3v3H8z M13 13h3v3h-3z","Manage gallery":"M4 4h16v16H4z M12 8v8 M8 12h8","Sign in":"M11 4h9v16h-9 M3 12h12 M11 8l4 4-4 4"};
   function navIcon(name){const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("width","22");svg.setAttribute("height","22");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.65");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");svg.setAttribute("aria-hidden","true");const p=document.createElementNS(svg.namespaceURI,"path");p.setAttribute("d",iconPaths[adminIcons[name]||name]||iconPaths.Home);svg.append(p);return svg;}
@@ -164,7 +161,7 @@ export function mountPortal(host, api, adapters = {}) {
     permitted=(await Promise.all(roles.map(async role=>await api.rpc("has_role",{wanted:role})===true?role:null))).filter(Boolean);
     try{memberPayments=await api.rpc("member_payments_open")===true;}catch{memberPayments=false;}
   }
-  async function signedIn(nextUser){user=nextUser;person=null;roles=[];permitted=[];page=scope?.home||"Home";workspaceHome=route==="admin"?"Admin":"Home";try{await refreshIdentity();if(route==="admin"&&person.kind==="member"&&!roles.some(r=>r==="owner"||r==="admin")&&!person.must_change_password){location.replace?.("/member#Home");if(!location.replace)location.href="/member#Home";return;}if(scope&&!inScope())page="Account";else if(scope){try{const dest=decodeURIComponent((location.hash||"").slice(1))||legacyHome;if(allowedTabs().includes(dest)){page=dest;workspaceHome=workspaceFor(page);}else if(dest&&workspaces.some(w=>w[0]===dest&&roles.includes(w[2]))){pendingWorkspace=dest;page="Account";}history.replaceState({amoraPage:page},"",(route==="members"?"/member":location.pathname)+"#"+encodeURIComponent(page));}catch{}}await render();}catch(error){api.clearSession();user=null;person=null;roles=[];permitted=[];page="Sign in";await render();throw error;}}
+  async function signedIn(nextUser){user=nextUser;person=null;roles=[];permitted=[];page=scope?.home||"Home";workspaceHome=route==="admin"?"Admin":"Home";try{await refreshIdentity();if(route==="admin"&&person.kind==="member"&&!roles.some(r=>r==="owner"||r==="admin")&&!person.must_change_password){location.replace?.("/member#Home");if(!location.replace)location.href="/member#Home";return;}if(scope&&!inScope())page="Account";else if(scope){try{const dest=decodeURIComponent((location.hash||"").slice(1))||legacyHome;if(allowedTabs().includes(dest)){page=dest;workspaceHome=workspaceFor(page);}else if(dest&&workspaces.some(w=>w[0]===dest&&roles.includes(w[2]))){page="Account";}history.replaceState({amoraPage:page},"",(route==="members"?"/member":location.pathname)+"#"+encodeURIComponent(page));}catch{}}await render();}catch(error){api.clearSession();user=null;person=null;roles=[];permitted=[];page="Sign in";await render();throw error;}}
   async function signOut(){menuOpen=false;sequence++;try{history.replaceState(null,"",location.pathname);}catch{}try{await api.signOut();report("Signed out.");}catch{report("Local session cleared. Server sign-out could not be confirmed.",true);}finally{api.clearSession();user=null;person=null;roles=[];permitted=[];page=scope?"Sign in":"Home";await render();}}
   async function action(name,args,message){await api.rpc(name,args);report(message);await refreshIdentity();await render();}
   const confirmAction=(label,fn)=>button(label,async()=>{if(window.confirm(label+"?"))await fn();});
@@ -287,34 +284,11 @@ export function mountPortal(host, api, adapters = {}) {
       await api.changeId(person.login_id,next,String(f.get("current")||""));await signOut();report("ID changed. Sign in again using "+next+". Your records have been retained.");
     },"Change login ID"));
     if(person?.must_change_password){content.prepend(e("p","First sign-in: change your temporary password before accessing any member or staff features.","notice"));return content;}
-    if(scope&&!inScope()){content.prepend(e("p",pendingMfa()?"Verify your authenticator before entering this workspace.":"This account does not have access to this workspace.","notice"));if(person?.kind==="member")content.prepend(href("Continue to your member workspace","/member","primary portal-link"));}
-    if(roles.length){
-      content.append(e("h3","Account security"),e("p","Assigned duties: "+roles.join(", ")),e("p",roles.some(r=>r!=="it"&&!can(r))?"Some protected duties require authenticator verification.":"Your assigned workspaces are available."));
-      const factors=(user.factors||[]).filter(f=>f.factor_type==="totp"&&f.status==="verified");
-      if(roles.some(role=>role!=="it"&&!can(role))||roles.includes("owner")||roles.includes("treasurer")){
-        const finishAuthenticator=async (id,code)=>{
-          user=await api.mfaVerify(id,code);
-          await refreshIdentity();
-          if(scope&&inScope()){
-            const target=pendingWorkspace||legacyHome||scope.home;
-            pendingWorkspace=null;
-            await go(allowedTabs().includes(target)?target:scope.home);
-          }else await render();
-          report("Authenticator verified.");
-        };
-        for(const factor of factors)content.append(form("Authenticator verification",[
-          field("code","Six-digit authenticator code","text",{autocomplete:"one-time-code",maxLength:6}),
-        ],f=>finishAuthenticator(factor.id,value(f,"code")),"Verify"));
-        if(!factors.length)content.append(button("Set up authenticator",async()=>{
-          const factor=await api.enroll();
-          if(!factor?.totp?.secret)throw Error("Authenticator setup failed.");
-          content.append(e("p","Enter this secret in your authenticator app. Keep it private."),
-            e("code",factor.totp.secret),form("Confirm authenticator",[
-              field("code","Six-digit code","text",{autocomplete:"one-time-code",maxLength:6}),
-            ],f=>finishAuthenticator(factor.id,value(f,"code")),"Confirm"));
-        }));
-      }
+    if(scope&&!inScope()){
+      content.prepend(e("p","This account does not have access to this workspace.","notice"));
+      if(person?.kind==="member")content.prepend(href("Continue to your member workspace","/member","primary portal-link"));
     }
+    if(roles.length)content.append(e("h3","Assigned workspaces"),e("p",roles.join(", ")));
     if(active()&&!person.must_change_password)content.append(button("Replay introduction",()=>{try{localStorage.removeItem("amora.firststeps.v2:"+person.id);}catch{}if(route==="admin"){location.href="/member#Home";return;}return chooseWorkspace("Home");},"section-link"));
     return content;
   }
@@ -339,8 +313,26 @@ export function mountPortal(host, api, adapters = {}) {
     const suggest=e("article","","event-slide suggestion-slide");suggest.append(e("span","YOUR IDEAS MATTER","eyebrow"),e("h3",events.length?"Suggest the next event":"The next chapter starts with you."),e("p",events.length?"Help shape the foundation's next gathering.":"No events have been published yet. Check back for new gatherings."),user?button("Suggest an event",()=>{const form=[...document.querySelectorAll("form")].find(f=>f.querySelector("h2")?.textContent==="Suggest an event");if(form){form.closest("details").open=true;form.querySelector("input")?.focus();}},"primary"):href("Explore events","/events","portal-link"));items.push(suggest);
     rail.append(...items);rail.setAttribute("role","region");rail.setAttribute("aria-label","Upcoming event carousel");rail.tabIndex=0;const controls=e("div","","event-controls");const prev=button("←",()=>rail.scrollBy({left:-rail.clientWidth*.75,behavior:motionBehavior()})),next=button("→",()=>rail.scrollBy({left:rail.clientWidth*.75,behavior:motionBehavior()}));prev.setAttribute("aria-label","Previous event");next.setAttribute("aria-label","Next event");controls.append(prev,next);block.append(rail,controls);return block;
   }
+  function paymentInstruction(destination, purpose, amount, proofLink) {
+    const ticket=e("article","","payment-instruction");
+    const emblem=e("img");emblem.src="/assets/amora-emblem.svg";emblem.alt="";emblem.width=42;emblem.height=42;
+    const heading=e("header");heading.append(emblem,e("span","AMORA FOUNDATION","eyebrow"));
+    const stub=e("div","","payment-instruction-stub");
+    ticket.append(heading,e("p","PAYMENT INSTRUCTIONS","eyebrow"),e("h3",purpose),e("p",amount,"instruction-amount"),stub);
+    if(destination?.confirmed&&destination.number&&destination.recipient){
+      stub.append(e("p",destination.provider||"M-Pesa Lipa","eyebrow"),e("strong",destination.number,"instruction-number"),
+        e("p",destination.recipient),button("Copy number",async()=>{
+          await navigator.clipboard.writeText(destination.number);report("Payment number copied.");
+        },"section-link"),e("p","Send your payment through M-Pesa, then upload your receipt. This is not an admission ticket.","muted"));
+      if(destination.instructions)stub.append(e("p",destination.instructions));
+      if(proofLink)stub.append(href("Continue to payment proof",proofLink,"section-link"));
+    }else stub.append(e("strong","Submissions closed"),e("p","Wait for AMORA to open submissions before sending money.","muted"));
+    return ticket;
+  }
+
   async function guestView(){
     const events=await all("events",{select:"id,name,venue,starts_at,price_tzs,description",status:"eq.published",guests_allowed:"eq.true",order:"starts_at.asc.nullslast"},false);
+    const destination=intake?await api.rpc("guest_payment_destination",{},false):null;
     const available=events.filter(ev=>ev.price_tzs>0&&(!ev.starts_at||Date.parse(ev.starts_at)>Date.now()));
     const content=box(),hero=e("section","","guest-hero");hero.append(e("span","YOU ARE INVITED","eyebrow"),e("h1","Come as you are."),e("p",intake?"Join an AMORA event or request membership. No account needed.":"New submissions are closed. You can still check an existing payment or ticket without an account."));content.append(hero);
     const actions=e("div","","guest-actions");
@@ -349,7 +341,7 @@ export function mountPortal(host, api, adapters = {}) {
     pay.id="guest-pay";
     if(!intake)pay.append(e("p","Payment submissions are currently closed. Do not send money until AMORA provides official payment details.","notice"));
     if(!available.length)pay.append(e("p","No paid guest events are currently published.","empty"));
-    if(intake&&available.length){const pf=form("Submit payment information",[field("name","Full name","text",{maxLength:150}),field("event","Invited event","text",{options:available.map(ev=>opt(ev.id,ev.name+" · "+money(ev.price_tzs)))}),field("reference","Transaction reference","text",{maxLength:100}),field("paid","Payment date and time (Tanzania)","datetime-local"),fileInput()],async(f,n)=>{
+    if(intake&&destination?.confirmed&&available.length){const instructions=e("div");pay.append(instructions);const pf=form("Submit payment information",[field("name","Full name","text",{maxLength:150}),field("event","Invited event","text",{options:available.map(ev=>opt(ev.id,ev.name+" · "+money(ev.price_tzs)))}),field("reference","Transaction reference","text",{maxLength:100}),field("paid","Payment date and time (Tanzania)","datetime-local"),fileInput()],async(f,n)=>{
       const ev=available.find(x=>x.id===value(f,"event"));if(!ev)throw Error("Choose a valid event.");
       const paid=new Date(value(f,"paid")+"+03:00");if(Number.isNaN(paid.getTime()))throw Error("Enter a valid payment date.");
       const file=evidenceFile(f);if(!window.confirm("Confirm you have already paid the correct amount to the official AMORA treasurer."))return;
@@ -360,7 +352,10 @@ export function mountPortal(host, api, adapters = {}) {
       const data=new FormData();for(const [k,v] of Object.entries({action:"payment",code,name:value(f,"name"),event:ev.id,amount:String(ev.price_tzs),reference:value(f,"reference"),paid:paid.toISOString()}))data.append(k,v);data.append("evidence",file);
       const result=await api.guestRequest(data);if(result?.submitted!==true)throw Error("Submission not confirmed. Save the reference and check status before retrying.");
       n.reset();report("Payment submitted. Wait for treasurer verification.");pay.append(e("p","Awaiting verification. Save your private reference.","notice"));
-    },"Submit completed transfer",!intake);pay.append(pf);}
+    },"Submit completed transfer",!intake);pf.id="guest-proof";
+      const eventPicker=pf.querySelector('select[name="event"]');
+      const paint=()=>{const ev=available.find(item=>item.id===eventPicker.value);if(ev)instructions.replaceChildren(paymentInstruction(destination,ev.name,money(ev.price_tzs),"#guest-proof"));};
+      eventPicker.addEventListener("change",paint);paint();pay.append(pf);}
     const statusPanel=section("Retrieve payment, receipt & ticket");statusPanel.id="guest-status";
     const result=e("div","","guest-result");
     statusPanel.append(form("Check your submission",[field("code","Private payment reference","password",{maxLength:64,autocomplete:"off"})],async f=>{
@@ -369,7 +364,7 @@ export function mountPortal(host, api, adapters = {}) {
       if(record.receipt&&adapters.document)for(const format of ["pdf","png"])result.append(button("Receipt "+format.toUpperCase(),()=>adapters.document({kind:"receipt",title:record.event,name:record.name,serial:record.receipt,token:record.receipt,date:date(record.date),amount:record.amount},format)));
       if(record.ticket&&adapters.document){result.append(e("p","Save your QR ticket privately before the event."));for(const format of ["pdf","png"])result.append(button("Ticket "+format.toUpperCase(),()=>adapters.document({kind:"ticket",title:record.event,name:record.name,serial:record.ticket_id,token:record.ticket,date:date(record.date)},format)));}
     },"Check status"),result);content.append(statusPanel);
-    if(!intake){content.append(e("p","AMORA verifies transfers made separately. Do not send new payments while submissions are closed.","inline-hint"),href("Explore AMORA gallery","/gallery","portal-link"));return content;}
+    if(!intake){content.append(paymentInstruction(null,"Guest event payments",""),href("Explore AMORA gallery","/gallery","portal-link"));return content;}
     content.append(pay);
     const membership=section("Want to become an AMORA member?",e("p","Your answers go directly to the membership administrator, not the treasurer. If approved, the administrator will privately give you a membership ID and temporary password."));
     membership.id="guest-apply";if(!intake)membership.append(e("p","Membership request submissions are currently closed.","notice"));
@@ -463,7 +458,7 @@ export function mountPortal(host, api, adapters = {}) {
 
     const copy=e("div","","hero-copy");
     copy.append(e("p","AMORA FOUNDATION","editorial-kicker"),e("h1","For the youth. For the future."),
-      e("p","We bring young people together through community service, giving and shared experiences.","hero-summary"));
+      e("p","A youth-led charity bringing people together through community service, giving and shared experiences.","hero-summary"));
     const links=e("div","","hero-ctas");
     links.append(href("Upcoming events","/events","portal-link"),href("About AMORA","#our-purpose","secondary-cta"));
     copy.append(links);
@@ -479,11 +474,11 @@ export function mountPortal(host, api, adapters = {}) {
       box(e("p","AMORA is a place for young people to give, volunteer, meet and contribute their ideas. Everyone can take part, whether they offer time, skills or resources."),
       e("p","Compassion · Giving · Community · Service · Togetherness","foundation-values")));
     const values=e("div","","foundation-activities");
-    for(const [title,detail] of [
-      ["Give with purpose","Support foundation initiatives and contribute to a community that values accountability."],
-      ["Show up","Take part in gatherings, volunteer your time and build connections."],
-      ["Grow together","Share skills and ideas and help shape the foundation’s future."],
-    ]){const item=e("article");item.append(e("h3",title),e("p",detail));values.append(item);}
+    for(const [icon,title,detail] of [
+      ["Giving","Give with purpose","Support foundation initiatives and contribute to a community that values accountability."],
+      ["Events","Show up","Take part in gatherings, volunteer your time and build connections."],
+      ["People","Grow together","Share skills and ideas and help shape the foundation’s future."],
+    ]){const item=e("article");item.append(navIcon(icon),e("h3",title),e("p",detail));values.append(item);}
     purpose.append(values);
 
     const gallery=e("section","","public-gallery-feature foundation-gallery");
@@ -563,7 +558,7 @@ export function mountPortal(host, api, adapters = {}) {
     if(!active())throw Error("An active account is required.");
     const destination=memberPayments?await api.rpc("member_payment_destination"):null;
     const paymentOpen=!!(destination?.confirmed&&destination.number&&destination.recipient);
-    const [proofs,payments,contributions,receipts,events,campaigns]=await Promise.all([own("payment_proofs",proofColumns),own("payments"),own("contributions"),all("receipts",{select:"id,contribution_id,issued_at"}),all("events",{select:"id,name",status:"eq.published"}),all("campaigns",{select:"id,name",published:"eq.true"})]);
+    const [proofs,payments,contributions,receipts,events,campaigns]=await Promise.all([own("payment_proofs",proofColumns),own("payments"),own("contributions"),all("receipts",{select:"id,contribution_id,issued_at"}),all("events",{select:"id,name,price_tzs",status:"eq.published"}),all("campaigns",{select:"id,name",published:"eq.true"})]);
     const verified=payments.filter(p=>p.status==="verified"),pending=payments.filter(p=>p.status==="pending");
     const currentMonth=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Dar_es_Salaam",year:"numeric",month:"2-digit"});
     const monthKey=v=>currentMonth.format(new Date(v));
@@ -579,11 +574,15 @@ export function mountPortal(host, api, adapters = {}) {
     const picker=e("select");picker.setAttribute("aria-label","Payment purpose");
     for(const o of [opt("general","General giving"),...events.map(x=>opt("event:"+x.id,"Event: "+x.name)),...campaigns.map(x=>opt("campaign:"+x.id,"Campaign: "+x.name))]){const op=e("option",o.label);op.value=o.value;picker.append(op);}picker.value=selected; if(!picker.value)picker.value="general";picker.disabled=!paymentOpen;first.append(picker);
     const second=step(2,"Pay with M-Pesa","Confirm the recipient name on your phone before paying.");
+    const instructionSlot=e("div");
     if(paymentOpen){
-      const account=e("div","","payment-destination");
-      account.append(e("span","Lipa number"),e("strong",destination.number),e("p",destination.recipient),
-        button("Copy number",async()=>{await navigator.clipboard.writeText(destination.number);report("Lipa number copied.");},"section-link"));
-      second.append(account);
+      const paint=()=>{
+        const event=events.find(item=>"event:"+item.id===picker.value);
+        const campaign=campaigns.find(item=>"campaign:"+item.id===picker.value);
+        instructionSlot.replaceChildren(paymentInstruction(destination,event?.name||campaign?.name||"General giving",
+          event?money(event.price_tzs):"Choose your amount","#member-proof"));
+      };
+      picker.addEventListener("change",paint);paint();second.append(instructionSlot);
     }
     const third=step(3,"Upload payment proof","Choose your M-Pesa screenshot or PDF.");
     const proof=form("Upload payment proof",[field("evidence","Receipt file (up to 4 MB)","file",{accept:"image/png,image/jpeg,image/webp,application/pdf"})],async f=>{
@@ -600,11 +599,12 @@ export function mountPortal(host, api, adapters = {}) {
       if(!result.existing&&result.status==="submitted")lastSubmittedProof=result.id;
       await render();report(result.existing?"This proof is already in your submission history.":"Proof received. Track its status below.");
     },"Submit proof",!paymentOpen);
+    proof.id="member-proof";
     const fileField=proof.querySelector('input[name="evidence"]');
     if(fileField)proof.insertBefore(receiptHints(fileField),proof.querySelector('[type="submit"]'));
     third.append(proof);
     if(paymentOpen)guide.append(first,second,third);
-    else guide.replaceChildren(e("h2","New payments are closed"),e("p","You can still track existing proofs and download verified receipts.","muted"));
+    else guide.replaceChildren(paymentInstruction(null,"Member contributions",""),e("p","You can still track existing proofs and download verified receipts.","muted"));
     content.insertBefore(guide,pendingPanel);
     const submissions=section("Payment submissions",...list(proofs.filter(p=>p.status!=="verified"),"Your submitted proofs will appear here.",p=>{
       const item=row(p.purpose,proofLabel(p)+" · "+date(p.created_at));if(p.review_reason)item.append(e("p",p.review_reason,"notice"));if(p.status==="clarification")item.append(formDisclosure(form("Reply to treasurer",[field("message","Your reply","textarea",{maxLength:1000})],f=>action("reply_payment_proof",{p_id:p.id,p_message:value(f,"message")},"Reply sent to treasury."),"Send reply"),"Reply"));if(p.member_reply)item.append(e("p","Your reply: "+p.member_reply,"muted"));if(p.status==="uploading")item.append(e("p","Retry the same file using the upload form.","muted"));return item;
@@ -749,24 +749,34 @@ export function mountPortal(host, api, adapters = {}) {
     const content=box(workspaceHeading("Settings","Manage security and member payment availability."),
       section("Account security",button("Open security settings",()=>go("Account"),"section-link")));
     if(!can("owner"))return content;
-    const destination=await api.rpc("member_payment_destination");
-    const payment=section("Member payments",
-      e("p",memberPayments?"Open for member proof submissions.":"Closed for new submissions."),
-      e("p",destination?.confirmed?"Destination confirmed by an authorized owner.":"Confirm the recipient details before opening member payments.","muted"));
-    if(destination?.confirmed)payment.append(row("M-Pesa Lipa "+destination.number,destination.recipient));
-    if(!memberPayments){
-      const setup=form("Confirm M-Pesa destination",[
-        field("number","Lipa number","tel",{maxLength:15,value:destination?.number||"354598474"}),
-        field("recipient","Recipient name","text",{maxLength:150,value:destination?.recipient||"Alwi Ahmed Shariff"}),
-      ],async f=>{
-        if(!window.confirm("Have you independently confirmed these payment details with foundation leadership?"))return;
-        await action("confirm_member_payment_destination",{p_number:value(f,"number"),p_recipient:value(f,"recipient")},"Destination confirmed. Member payments are still closed.");
-      },"Confirm destination");
-      payment.append(formDisclosure(setup));
+    const [destination, guestOpen]=await Promise.all([
+      api.rpc("member_payment_destination"),api.rpc("intake_is_open",{},false),
+    ]);
+    async function savePaymentSettings(data, message){
+      const result=await api.issueAccount({action:"payment_settings",...data});
+      if(!result?.updated)throw Error("The settings change could not be confirmed.");
+      await refreshIdentity();await render();report(message);
     }
-    if(destination?.confirmed)payment.append(confirmAction(memberPayments?"Close member payments":"Open member payments",
-      ()=>action("set_member_payments",{p_open:!memberPayments},memberPayments?"Payments closed.":"Member payments opened.")));
+    const passwordField=()=>field("password","Current AMORA password","password",{autocomplete:"current-password"});
+    const payment=section("Official payment destination",
+      e("p",destination?.confirmed?"Confirmed by an authorized owner.":"Confirmation needed before either intake can open.","muted"));
+    if(destination?.confirmed)payment.append(row(destination.provider+" "+destination.number,destination.recipient));
+    if(!memberPayments&&!guestOpen)payment.append(formDisclosure(form("Confirm payment destination",[
+      field("number","M-Pesa Lipa number","tel",{maxLength:15,value:destination?.number||""}),
+      field("recipient","Registered recipient","text",{maxLength:150,value:destination?.recipient||""}),
+      field("instructions","Payment instructions","textarea",{maxLength:500,value:destination?.instructions||"",required:false}),
+      field("reason","Reason for confirmation or change","text",{maxLength:300}),
+      passwordField(),
+    ],f=>savePaymentSettings({operation:"destination",number:value(f,"number"),recipient:value(f,"recipient"),
+      instructions:value(f,"instructions"),reason:value(f,"reason"),current:f.get("password")},"Destination confirmed. Both intake switches are closed."),"Confirm destination")));
     content.append(payment);
+    for(const [operation,title,open] of [["member","Member payment submissions",memberPayments],["guest","Guest admission and applications",guestOpen]]){
+      const label=open?"Close intake":"Open intake";
+      const panel=section(title,e("p",open?"Open":"Closed","notice"));
+      if(open||destination?.confirmed)panel.append(formDisclosure(form(label,[passwordField()],f=>
+        savePaymentSettings({operation,open:!open,current:f.get("password")},title+(open?" closed.":" opened.")),label),label));
+      content.append(panel);
+    }
     return content;
   }
 
@@ -1044,13 +1054,13 @@ export function mountPortal(host, api, adapters = {}) {
   }
   function setupView(){
     const content=box(e("h1","Activate foundation ownership"),e("p","This page is only for the first authorized owner, not ordinary members.","muted"),
-      section("Before you start",e("p","1. Obtain the private, one-use activation code from the authorized project administrator in Supabase. It is not your password or your AMORA ID."),e("p","2. Enter that code here, choose an AMORA ID and create a private password. Do not share the code or password."),e("p","3. Sign in to Administration and set up your authenticator. You can then issue member and staff accounts."),href("Already activated? Open administration","/admin","back-link")));
+      section("Before you start",e("p","1. Obtain the private, one-use activation code from the authorized project administrator in Supabase. It is not your password or your AMORA ID."),e("p","2. Enter that code here, choose an AMORA ID and create a private password. Do not share the code or password."),e("p","3. Sign in to Administration with your AMORA ID. You can then issue member and staff accounts."),href("Already activated? Open administration","/admin","back-link")));
     content.append(form("Create the first owner account",[field("code","One-time activation code","password",{maxLength:64,autocomplete:"off"}),field("id","Choose an AMORA ID","text",{value:"AMR-OWNER",maxLength:24,autocomplete:"username"}),field("name","Your name","text",{maxLength:150}),field("password","Private password (14 or more characters)","password",{maxLength:72,autocomplete:"new-password"}),field("confirm","Repeat private password","password",{maxLength:72,autocomplete:"new-password"})],async(f,n)=>{
       const pwd=String(f.get("password")||"");if(pwd!==String(f.get("confirm")||""))throw Error("The passwords do not match.");
       const id=value(f,"id").toUpperCase();if(!/^AMR-[A-Z0-9]{4,20}$/.test(id))throw Error("Use AMR- followed by 4 to 20 letters or digits.");
       const result=await api.issueAccount({action:"bootstrap",code:value(f,"code"),id,name:value(f,"name"),password:pwd});
       if(result?.created!==true)throw Error("Owner activation was not confirmed.");
-      n.reset();content.replaceChildren(e("h1","Owner account created"),e("p","Your ID is "+id+". Sign in to the admin workspace and set up your authenticator before managing accounts."),href("Open administration","/admin","portal-link"));
+      n.reset();content.replaceChildren(e("h1","Owner account created"),e("p","Your ID is "+id+". Sign in to the admin workspace to manage accounts."),href("Open administration","/admin","portal-link"));
     },"Activate owner"));
     return content;
   }

@@ -5,13 +5,10 @@ All writes are restricted to the local AMORA stack.
 """
 import base64
 import datetime
-import hashlib
-import hmac
 import io
 import json
 import os
 import secrets
-import struct
 import subprocess
 import time
 import urllib.request
@@ -82,15 +79,6 @@ def must_succeed(result, name):
         raise AssertionError(f"{name} failed with HTTP {result.status} {message[:220]}")
 
 
-def totp(secret):
-    if time.time() % 30 > 27:
-        time.sleep(4)
-    key = base64.b32decode(secret.upper().ljust((len(secret) + 7) // 8 * 8, "="))
-    mac = hmac.new(key, struct.pack(">Q", int(time.time()) // 30), hashlib.sha1).digest()
-    offset = mac[-1] & 15
-    return str((int.from_bytes(mac[offset:offset + 4], "big") & 0x7fffffff) % 1_000_000).zfill(6)
-
-
 def authenticate(browser, path, login):
     permissions = ["camera"] if path == "/staff" else []
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", permissions=permissions)
@@ -106,16 +94,10 @@ def authenticate(browser, path, login):
     return context, page
 
 
-def mfa(page):
-    page.get_by_role("button", name="Profile & settings", exact=True).click()
-    with page.expect_response(lambda r: r.url.endswith("/api/auth/v1/factors") and r.request.method == "POST") as response:
-        page.get_by_role("button", name="Set up authenticator").click()
-    secret = response.value.json()["totp"]["secret"]
-    page.get_by_label("Six-digit code").fill(totp(secret))
-    with page.expect_response(lambda r: "/api/auth/v1/factors/" in r.url and r.url.endswith("/verify")) as verified:
-        page.get_by_role("button", name="Confirm", exact=True).click()
-    assert verified.value.ok, f"Auth factor verification failed with HTTP {verified.value.status}"
-    expect(page.get_by_text("Authenticator verified.", exact=True)).to_be_visible(timeout=15000)
+def settings(page, operation, **details):
+    return browser_request(page, "/api/functions/v1/issued-accounts", {
+        "action": "payment_settings", "operation": operation, "current": PASSWORD, **details
+    })
 
 
 def stage_camera_capture(qr_png, path):
@@ -156,11 +138,26 @@ def run():
                 owner_context, administrator = authenticate(browser, "/admin", "AMR-OWNERTEST")
                 assert rpc(administrator, "member_payments_open").json() is False
                 assert not rpc(administrator, "set_member_payments", {"p_open": True}).ok
-                mfa(administrator)
-                must_succeed(rpc(administrator, "confirm_member_payment_destination", {
-                    "p_number":"000001", "p_recipient":"Fixture recipient"
-                }), "Confirm payment destination")
-                must_succeed(rpc(administrator, "set_member_payments", {"p_open": True}), "Open isolated member intake")
+                assert not settings(administrator, "member", open=True).ok
+                assert not settings(administrator, "destination", current="incorrect", number="000001",
+                                    recipient="Fixture recipient", reason="Fixture confirmation").ok
+                administrator.get_by_role("button", name="Settings", exact=True).click()
+                administrator.locator("summary").filter(has_text="Confirm payment destination").click(timeout=8000)
+                administrator.get_by_label("M-Pesa Lipa number").fill("000001")
+                administrator.get_by_label("Registered recipient").fill("Fixture recipient")
+                administrator.get_by_label("Reason for confirmation or change").fill("Fixture confirmation")
+                administrator.get_by_label("Current AMORA password", exact=True).fill(PASSWORD)
+                with administrator.expect_response(lambda r: r.url.endswith("/api/functions/v1/issued-accounts") and r.request.method == "POST") as confirmed:
+                    administrator.get_by_role("button", name="Confirm destination", exact=True).click()
+                must_succeed(confirmed.value, "Confirm payment destination")
+                expect(administrator.get_by_text("Fixture recipient",exact=True)).to_be_visible()
+                must_succeed(settings(administrator, "member", open=True), "Open isolated member intake")
+                must_succeed(settings(administrator, "guest", open=True), "Open isolated guest intake")
+                guest = browser.new_page()
+                guest.goto(ORIGIN + "/guest")
+                expect(guest.get_by_text("Fixture recipient", exact=True)).to_be_visible()
+                guest.close()
+                must_succeed(settings(administrator, "guest", open=False), "Close isolated guest intake")
                 assert rpc(administrator, "intake_is_open").json() is False
 
                 payer_context, payer = authenticate(browser, "/member", "AMR-PAYERTEST")
@@ -205,7 +202,7 @@ def run():
                 other_context.close()
 
                 finance_context, finance = authenticate(browser, "/treasurer", "AMR-TREASTEST")
-                mfa(finance)
+                assert not settings(finance, "member", open=False).ok
                 assert rpc(finance, "start_payment_proof_review", {"p_id":proof}).ok
                 args = {"p_id":proof,"p_amount":25000,"p_reference":"AMORA-TEST-01",
                         "p_paid_at":datetime.datetime.now(datetime.timezone.utc).isoformat()}
@@ -273,7 +270,7 @@ def run():
                 scanner.goto(ORIGIN + "/it")
                 expect(scanner.get_by_role("heading", name="IT workspace", exact=True)).to_be_visible()
 
-                assert rpc(administrator, "set_member_payments", {"p_open": False}).ok
+                must_succeed(settings(administrator, "member", open=False), "Close isolated member intake")
                 payer.get_by_role("button",name="Sign out",exact=True).click()
                 expect(payer.get_by_role("button",name="Sign in",exact=True)).to_be_visible()
                 payer.go_back()
@@ -282,7 +279,7 @@ def run():
                     context.close()
                 camera_browser.close()
                 browser.close()
-            print("Isolated Supabase checks completed for issued login, MFA, upload, duplicate prevention, RLS, verification, PDF, QR image and simulated camera input, IT access and sign-out.")
+            print("Isolated Supabase checks completed for issued login, password-confirmed settings, upload, duplicate prevention, RLS, verification, PDF, QR image and simulated camera input, IT access and sign-out.")
             if os.getenv("AMORA_RUN_PUBLIC_MATRIX") == "1":
                 subprocess.run(["python", "tests/live_public_audit.py"], env=dict(os.environ, AMORA_BASE_URL=ORIGIN), check=True)
         finally:

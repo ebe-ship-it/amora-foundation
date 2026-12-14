@@ -6,7 +6,7 @@ function check(x,m){if(!x)throw Error(m);passed++;}
 for(const empty of [true,false])for(const desktop of [true,false]){
 const member=await exercise(source,"/member",{empty,desktop,memberPayments:!empty,long:true,clarify:true,roles:["treasurer","staff","it"]});
 check(member.main().textContent.includes("Your updates"),"home notifications");
-await member.go("Giving");check(member.main().textContent.includes(empty?"New payments are closed":"Give in three simple steps"),"payment flow");
+await member.go("Giving");check(member.main().textContent.includes(empty?"Submissions closed":"Give in three simple steps"),"payment flow");
 check(!member.main().querySelectorAll("input").some(x=>["reference","amount","paid"].includes(x.name)),"no manual details");
 check(member.main().querySelectorAll("input").some(x=>x.name==="evidence")===!empty,"intake gate");
 check(member.main().textContent.includes("Payment submissions"),"status");

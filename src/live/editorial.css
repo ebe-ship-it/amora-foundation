@@ -137,3 +137,47 @@ html[data-theme="dark"] {
 }
 #app .event-slide.suggestion-slide { background: #293e57; color: #fff5e7; }
 #app .event-slide.suggestion-slide :is(p, .eyebrow, strong) { color: #f8e5cd; }
+
+#app .foundation-hero {
+  --hero-ground: #222821;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .83fr);
+  min-height: min(790px, calc(100svh - 72px));
+  border-block-end: 0;
+}
+#app .foundation-hero .hero-copy { padding-inline: clamp(24px, 8vw, 112px) clamp(24px, 3vw, 44px); }
+#app .foundation-hero h1 { font-size: clamp(50px, 7.2vw, 118px); }
+#app .foundation-hero .hero-summary { color: #e4dace; }
+#app .foundation-hero .portal-link { background: #eddfc8; color: #272b22; }
+#app .foundation-emblem { background: #4a4136; border-inline-start: 1px solid #92836c; }
+#app .foundation-emblem img { width: min(53%, 280px); }
+#app .foundation-emblem::before { border-radius: 50% 50% 3px 3px; aspect-ratio: .79; width: min(72%, 360px); }
+#app .foundation-emblem::after { border-radius: 50% 50% 3px 3px; aspect-ratio: .79; width: min(82%, 410px); }
+#app .foundation-activities article svg { margin-block-end: 18px; }
+#app .payment-instruction {
+  padding: clamp(14px, 4vw, 30px);
+  background: #efe2ca;
+  color: #26271f;
+  border: 1px solid #b29a74;
+  border-inline-start: 5px solid #635641;
+  margin-block: 10px;
+  overflow-wrap: anywhere;
+}
+#app[data-theme="dark"] .payment-instruction, [data-theme="dark"] #app .payment-instruction {
+  background: #322d25;
+  color: #f7e8d4;
+  border-color: #a18b67;
+}
+#app .payment-instruction :is(.muted, .eyebrow) { color: inherit; }
+#app .payment-instruction header { display: flex; align-items: center; gap: 12px; margin-block-end: 24px; }
+#app .payment-instruction h3 { font: 2rem/1.1 Georgia, serif; margin-block: 8px; }
+#app .payment-instruction-stub { border-block-start: 1px dashed currentColor; padding-block-start: 16px; }
+#app .instruction-amount { font-size: 1.2rem; font-weight: 700; }
+#app .instruction-number { font-size: clamp(1.25rem, 5vw, 2rem); font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  #app .foundation-hero { grid-template-columns: 1fr; min-height: auto; }
+  #app .foundation-hero .hero-copy { padding: 36px 23px; }
+  #app .foundation-emblem { border-inline-start: 0; min-height: 246px; }
+  #app .foundation-emblem::before { width: 150px; }
+  #app .foundation-emblem::after { width: 175px; }
+  #app .foundation-emblem img { width: 118px; }
+}
