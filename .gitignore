@@ -11,3 +11,7 @@ supabase/.temp/
 !.dev.vars.example
 .wrangler/
 .cloudflare/
+qa-results/
+test-results/
+playwright-report/
+playwright/.auth/

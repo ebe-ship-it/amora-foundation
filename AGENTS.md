@@ -1,5 +1,15 @@
 # AMORA Foundation — Codex working instructions
 
+## Current AMORA development and QA — applies before the historical import notes
+
+AMORA already has a deployed production application and completed release checks. Continue from the latest verified integration/release revision; do not restart the prototype or re-import its archive. The early import and design notes below are historical where they contradict the current application and approved homepage. Preserve production records, declared roles, payment destinations, intake settings and ticket behavior.
+
+- Read [docs/AMORA-QA.md](docs/AMORA-QA.md) and the [coverage register](docs/AMORA-QA-COVERAGE.md) before touching production paths.
+- Reproduce defects through a browser in disposable loopback staging with synthetic accounts and files. Use the checked-in Playwright planner → generator flow; the healer may repair stale locator or fixture assumptions only and cannot weaken a valid assertion. Chrome DevTools MCP is loopback-only and uses a disposable anonymous browser profile.
+- For corrective work, separate diagnosis, source repair, and independent verification. Require the exact candidate's green tests before any separately authorized deployment. No CI or QA agent can deploy, spend money, change production data or send real messages. Never use exploit development or offensive testing.
+- Run the targeted browser regression and the hosted isolated suite after changes to routes, styling, forms, state, API calls, database rules, deployments, or packages. Record new gaps and failures explicitly, including physical Android checks not performed.
+
+
 ## First task: finish importing the original development archive
 
 This repository is a PARTIAL import of the actual v0.1 prototype. The original source files already committed have been checked against the local Git blob hashes. Do not start a redesign or claim the import is complete before restoring the original archive.

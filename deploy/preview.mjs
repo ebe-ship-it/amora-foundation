@@ -68,4 +68,4 @@ createServer(async (req, res) => {
     res.writeHead(500);
     res.end('Preview unavailable');
   }
-}).listen(port, '0.0.0.0', () => process.stdout.write(`AMORA preview running on port ${port}\n`));
+}).listen(port, process.env.AMORA_LISTEN_HOST || '0.0.0.0', () => process.stdout.write(`AMORA preview running on port ${port}\n`));
