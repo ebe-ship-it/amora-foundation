@@ -7,7 +7,7 @@ export async function startPublicMotion(root,{e,reducedMotion,isCurrent}){
  gsap.registerPlugin(ScrollTrigger);
  const heading=root.querySelector(".amora-home-hero h1"),photo=root.querySelector(".amora-home-scene img");
  const original=heading?.textContent||"";
- let context,words=[];
+ let context,observer,words=[];
  function restore(){if(heading&&original){heading.replaceChildren(original);heading.removeAttribute("aria-label");}root.classList.remove("js-reveal");}
  try{
   root.classList.add("js-reveal");
@@ -27,6 +27,9 @@ export async function startPublicMotion(root,{e,reducedMotion,isCurrent}){
    const cards=root.querySelectorAll(".amora-home-card");
    if(cards.length)gsap.from(cards,{y:24,opacity:0,duration:.6,stagger:.08,ease:"power2.out",scrollTrigger:{trigger:root.querySelector(".amora-home-ways"),start:"top 85%",once:true}});
   });
- }catch(error){context?.revert();restore();throw error;}
- return ()=>{context?.revert();restore();};
+  const news=[...root.querySelectorAll(".amora-home-news")],seen=new WeakSet();
+  const reveal=()=>{if(!isCurrent()||reducedMotion())return;for(const region of news){if(region.hidden||seen.has(region))continue;seen.add(region);context.add(()=>gsap.from(region,{y:16,opacity:0,duration:.45,ease:"power2.out",scrollTrigger:{trigger:region,start:"top 90%",once:true}}));}};
+  if(typeof MutationObserver==="function"){observer=new MutationObserver(reveal);for(const region of news)observer.observe(region,{attributes:true,attributeFilter:["hidden"],childList:true});}reveal();
+ }catch(error){observer?.disconnect();context?.revert();restore();throw error;}
+ return ()=>{observer?.disconnect();context?.revert();restore();};
 }
