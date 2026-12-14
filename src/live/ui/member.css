@@ -83,3 +83,8 @@ body:has(#app.am-shell-has-bottom) .am-ui-toast{bottom:calc(64px + env(safe-area
 #app .am-proof-progress .am-ui-step{display:flex;align-items:center;gap:var(--s-1);text-align:left}
 #app .am-proof-progress .am-ui-step::after{content:none}
 @media (min-width:640px){#app .am-member-more .am-event-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#app .am-proof-progress{display:none}}
+
+.am-payment-copy-row{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2);flex-wrap:wrap;padding:var(--s-2);border:1px solid var(--line);border-radius:var(--r-sm)}
+.am-payment-copy-row>div{min-width:0;flex:1}
+.am-payment-copy-row button{min-height:44px}
+.am-payment-copy-row .instruction-number{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
