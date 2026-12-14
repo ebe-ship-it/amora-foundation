@@ -1004,7 +1004,7 @@ export function mountPortal(host, api, adapters = {}) {
         const article=e("article","","guest-chat-message");
         article.append(e("strong",msg.sender==="admin"?"AMORA Administration":"Guest"),e("p",msg.body),e("small",date(msg.created_at)+" EAT"));thread.append(article);
       }
-      thread.append(e("p","These earlier messages are archived. New guest enquiries use the published administration contact.","muted"));
+      thread.append(e("p","These earlier messages are archived. For new enquiries, see the Guest contact page.","muted"));
       detail.replaceChildren(thread);
       if(moveFocus){const h=thread.firstElementChild;h.tabIndex=-1;h.focus({preventScroll:true});h.scrollIntoView({behavior:motionBehavior(),block:"start"});}
     }
