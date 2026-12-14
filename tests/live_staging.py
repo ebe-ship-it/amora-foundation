@@ -117,12 +117,12 @@ def mfa(page):
     expect(page.get_by_text("Authenticator verified.", exact=True)).to_be_visible(timeout=15000)
 
 
-def stage_camera_capture(ticket_png, path):
+def stage_camera_capture(qr_png, path):
     width, height = 960, 540
-    with Image.open(ticket_png) as receipt:
-        receipt.thumbnail((900, 480))
+    with Image.open(io.BytesIO(qr_png)) as qr:
+        qr = qr.convert("L").resize((384, 384), Image.Resampling.NEAREST)
         frame = Image.new("L", (width, height), "white")
-        frame.paste(receipt.convert("L"), ((width - receipt.width) // 2, (height - receipt.height) // 2))
+        frame.paste(qr, ((width - qr.width) // 2, (height - qr.height) // 2))
     pixels = frame.tobytes() + bytes([128]) * (width * height // 2)
     header = f"YUV4MPEG2 W{width} H{height} F10:1 Ip A1:1 C420jpeg\n".encode()
     path.write_bytes(header + (b"FRAME\n" + pixels) * 4)
@@ -151,10 +151,7 @@ def run():
                 except OSError:
                     time.sleep(.2)
             with sync_playwright() as pw:
-                browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"), args=[
-                    "--use-fake-device-for-media-stream",
-                    "--use-file-for-fake-video-capture=" + str(camera_path),
-                ])
+                browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
                 owner_context, administrator = authenticate(browser, "/admin", "AMR-OWNERTEST")
                 assert rpc(administrator, "member_payments_open").json() is False
                 assert not rpc(administrator, "set_member_payments", {"p_open": True}).ok
@@ -234,19 +231,31 @@ def run():
                     finance.get_by_role("button",name="Download PDF",exact=True).click()
                 assert Path(report.value.path()).read_bytes().startswith(b"%PDF")
 
-                staff_context, scanner = authenticate(browser, "/staff", "AMR-STAFFTEST")
+                qr_canvas = payer.locator(".cinema-ticket .live-qr")
+                assert qr_canvas.count() == 1
+                qr_data = qr_canvas.evaluate("canvas => canvas.toDataURL('image/png').split(',')[1]")
+                stage_camera_capture(base64.b64decode(qr_data), camera_path)
+                camera_browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"), args=[
+                    "--use-fake-device-for-media-stream",
+                    "--use-file-for-fake-video-capture=" + str(camera_path),
+                ])
+                staff_context, scanner = authenticate(camera_browser, "/staff", "AMR-STAFFTEST")
                 scanner.get_by_label("Scan a saved QR image").set_input_files({
                     "name":"ticket.png","mimeType":"image/png","buffer":Path(png_path).read_bytes(),
                 })
                 field = scanner.get_by_label("QR ticket identifier")
                 expect(field).to_have_value(ticket, timeout=15000)
-                stage_camera_capture(png_path, camera_path)
                 staff_context.grant_permissions(["camera"], origin=ORIGIN)
                 field.fill("")
                 scanner.get_by_role("button",name="Start camera").click()
-                expect(field).to_have_value(ticket, timeout=15000)
+                try:
+                    expect(field).to_have_value(ticket, timeout=15000)
+                except AssertionError as error:
+                    status = scanner.locator(".scanner-stage [role=status]").inner_text()
+                    raise AssertionError(f"Camera could not decode the test frame: {status}") from error
                 scanner.get_by_role("button",name="Verify ticket",exact=True).click()
                 scanner.get_by_role("button",name="Confirm admission").click()
+                expect(scanner.get_by_text("Admission confirmed",exact=True)).to_be_visible()
                 scanner.get_by_role("button",name="Verify ticket",exact=True).click()
                 expect(scanner.get_by_text("Already admitted",exact=True)).to_be_visible(timeout=10000)
                 scanner.goto(ORIGIN + "/it")
@@ -259,6 +268,7 @@ def run():
                 expect(payer.get_by_role("button",name="Sign in",exact=True)).to_be_visible()
                 for context in (staff_context, finance_context, payer_context, owner_context):
                     context.close()
+                camera_browser.close()
                 browser.close()
             print("Isolated Supabase checks completed for issued login, MFA, upload, duplicate prevention, RLS, verification, PDF, QR image and simulated camera input, IT access and sign-out.")
             if os.getenv("AMORA_RUN_PUBLIC_MATRIX") == "1":
