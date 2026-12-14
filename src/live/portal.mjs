@@ -13,10 +13,11 @@ export function mountPortal(host, api, adapters = {}) {
   const memberPages=["Home","Member events","Tickets","Giving","Membership","Certificates","Updates","Tasks","Gallery"];
   let user=null, person=null, roles=[], permitted=[], intake=false, page=scope?"Sign in":path==="guest"?"Guest":path==="events"?"Public events":path==="gallery"?"Gallery":path==="verify"?"Verify":path==="setup"?"Setup":path==="guide"?"Guide":path==="credits"?"Credits":"Home", sequence=0, busy=false;
   let cleanups=[];
-  let menuOpen=false,menuButton=null,menuSync=null,memberPayments=false,paymentDestination="general",lastSubmittedProof=null;
+  let menuOpen=false,menuButton=null,menuSync=null,memberPayments=false,paymentDestination="general",lastSubmittedProof=null,selectedAdminEvent=null;
   const adminPages=["Admin","People","Events","Admin giving","Communications","Guest inbox","Recognition","Manage gallery","Settings"];
+  const dailyAdminTabs=["Admin","People","Events","Manage gallery"];
   const treasuryPages=["Treasurer","Payment queue","Ledger","Finance history","Expenses","Finance reports"];
-  const pageLabels={"Public events":"Events",Admin:"Overview","Admin giving":"Giving",Treasurer:"Overview","Event staff":"Check-in","Member events":"Events",Tickets:"Tickets",Account:"Profile & settings",Home:"Home","Manage gallery":"Gallery management","Payment queue":"Payment verification","Finance history":"Payment history","Finance reports":"Reports"};
+  const pageLabels={"Public events":"Events",Admin:"Overview","Admin giving":"Giving & expenses","Guest inbox":"Guest message archive",Treasurer:"Overview","Event staff":"Check-in","Member events":"Events",Tickets:"Tickets",Account:"Profile & settings",Home:"Home","Manage gallery":"Gallery management","Payment queue":"Payment verification","Finance history":"Payment history","Finance reports":"Reports"};
   const labelFor=name=>pageLabels[name]||name;
   const workspaceFor=name=>treasuryPages.includes(name)?"Treasurer":name==="Event staff"?"Event staff":name==="IT workspace"?"IT workspace":adminPages.includes(name)?"Admin":memberPages.includes(name)?"Home":workspaceHome;
   const workspaceLabel=()=>workspaceHome==="Admin"?"Administration":workspaces.find(x=>x[0]===workspaceHome)?.[1]||"Member";
@@ -106,7 +107,7 @@ export function mountPortal(host, api, adapters = {}) {
     const find=(name,tag)=>parts.find(node=>node.tagName===tag&&heading(node)===name);
     const result=box(workspaceHeading(title,description));
     for(const [listTitle,...formTitles] of groups){
-      const panel=find(listTitle,"SECTION");if(!panel)continue;
+      const panel=find(listTitle,"SECTION");if(!panel)continue;panel.dataset.adminSection=listTitle;
       listWithForm(panel,formTitles.map(name=>find(name,"FORM")));compactRows(panel);result.append(panel);
     }
     return result;
@@ -228,9 +229,18 @@ export function mountPortal(host, api, adapters = {}) {
     header.replaceChildren(brand,...(homeNav?[homeNav]:[]),actions);syncMenu();
     nav.id="workspace-navigation";nav.hidden=!tabs.length;
     const label=e("div",scope?(user?workspaceLabel():scope.label)+" workspace":"Explore AMORA","nav-heading");
-    nav.replaceChildren(label,...tabs.map(name=>{const b=button("",()=>go(name),"nav-item");b.append(navIcon(name),e("span",labelFor(name)));if(name===page)b.setAttribute("aria-current","page");return b;}));
+    const navButton=name=>{const b=button("",()=>go(name),"nav-item");b.append(navIcon(name),e("span",labelFor(name)));if(name===page)b.setAttribute("aria-current","page");return b;};
+    const compactAdmin=route==="admin"&&!!user&&inScope();
+    if(compactAdmin){
+      const primary=tabs.filter(name=>dailyAdminTabs.includes(name));
+      const secondary=tabs.filter(name=>!dailyAdminTabs.includes(name)&&(name!=="Settings"||can("owner")||page==="Settings"));
+      const tools=e("div","","admin-menu-extra");tools.append(...secondary.map(navButton));
+      const extra=disclosure("More admin tools",tools,"admin-nav-drawer");
+      extra.open=secondary.includes(page);
+      nav.replaceChildren(label,...primary.map(navButton),extra);
+    }else nav.replaceChildren(label,...tabs.map(navButton));
     if(user){
-      if(inScope()){const links=e("div","","portal-switch");links.append(e("span","SWITCH WORKSPACE","eyebrow"));
+      if(inScope()&&!compactAdmin){const links=e("div","","portal-switch");links.append(e("span","SWITCH WORKSPACE","eyebrow"));
         for(const [id,label,role] of workspaces.filter(w=>!w[2]||roles.includes(w[2])))links.append(button(label+(role&&role!=="it"&&!can(role)?" · locked":""),()=>chooseWorkspace(id),"quiet-button"));
         if(admin()&&route!=="admin")links.append(href("Administration","/admin"));nav.append(links);
       }
@@ -925,7 +935,7 @@ export function mountPortal(host, api, adapters = {}) {
   }
   async function settingsView() {
     if(!admin())throw Error("Administrator access required.");
-    const content=box(workspaceHeading("Settings","Manage security and member payment availability."),
+    const content=box(workspaceHeading("Settings","Manage account security and owner-only submission settings."),
       section("Account security",button("Open security settings",()=>go("Account"),"section-link")));
     if(!can("owner"))return content;
     const [destination, guestOpen]=await Promise.all([
@@ -949,9 +959,9 @@ export function mountPortal(host, api, adapters = {}) {
     ],f=>savePaymentSettings({operation:"destination",number:value(f,"number"),recipient:value(f,"recipient"),
       instructions:value(f,"instructions"),reason:value(f,"reason"),current:f.get("password")},"Destination confirmed. Both intake switches are closed."),"Confirm destination")));
     payment.dataset.guide="official-destination";content.append(payment);
-    for(const [operation,title,open] of [["member","Member payment submissions",memberPayments],["guest","Guest admission and applications",guestOpen]]){
-      const label=(open?"Close ":"Open ")+(operation==="member"?"member payment intake":"guest intake");
-      const panel=section(title,e("p",open?"Open":"Closed","notice"));
+    for(const [operation,title,open] of [["member","Member payment submissions",memberPayments],["guest","Membership applications & free-event registration",guestOpen]]){
+      const label=(open?"Close ":"Open ")+(operation==="member"?"member payment submissions":"applications & free-event registration");
+      const panel=section(title,e("p",open?"Open":"Closed","notice"),e("p",operation==="member"?"Members can upload proof of an external M-Pesa transfer when open.":"This does not open public guest payments or restore guest chat.","muted"));
       if(open||destination?.confirmed)panel.append(formDisclosure(form(label,[passwordField()],f=>
         savePaymentSettings({operation,open:!open,current:f.get("password")},title+(open?" closed.":" opened.")),label),label));
       panel.dataset.guide=operation+"-intake";content.append(panel);
@@ -961,14 +971,14 @@ export function mountPortal(host, api, adapters = {}) {
 
   async function guestInboxView(){
     if(!admin()||!inScope())throw Error("Administrator access required.");
-    const labels={awaiting_admin:"Needs a reply",awaiting_guest:"Waiting for guest",closed:"Closed",all:"All conversations"};
+    const labels={awaiting_admin:"Was awaiting AMORA",awaiting_guest:"Was awaiting guest",closed:"Closed",all:"All archived conversations"};
     const filters=e("select");
     for(const key of Object.keys(labels)){const option=e("option",labels[key]);option.value=key;filters.append(option);}
     filters.value="all";
     const filterLabel=e("label","Previous conversation status");filterLabel.append(filters);
     const rows=section("Conversations"),detail=box(),cursors=[null];
     detail.setAttribute("aria-label","Selected guest conversation");
-    const content=box(workspaceHeading("Guest inbox","View earlier messages. This inbox is archived and cannot send or receive replies."),filterLabel,button("Refresh guest inbox",async()=>{cursors.length=1;detail.replaceChildren();await paint();},"section-link"),rows,detail);
+    const content=box(workspaceHeading("Guest message archive","View earlier messages. Replies are closed."),filterLabel,button("Refresh archive",async()=>{cursors.length=1;detail.replaceChildren();await paint();},"section-link"),rows,detail);
     let listRequest=0,threadRequest=0;
     const notify=e("p","","muted"),listBody=box();notify.setAttribute("role","status");rows.append(notify,listBody);
     async function paint(){
@@ -983,7 +993,7 @@ export function mountPortal(host, api, adapters = {}) {
         if(cursors.length>1)nav.append(button("Previous conversations",async()=>{cursors.pop();await paint();}));
         if(records.length===40)nav.append(button("More conversations",async()=>{cursors.push(records.at(-1));await paint();}));
         listBody.append(nav);
-      }catch{if(request===listRequest)notify.textContent="Couldn’t load the inbox. Choose Refresh guest inbox to retry.";}
+      }catch{if(request===listRequest)notify.textContent="Couldn’t load the inbox. Choose Refresh archive to retry.";}
     }
     async function show(id,moveFocus=false){
       const request=++threadRequest,record=await api.rpc("admin_guest_contact_get",{p_id:id});
@@ -1007,25 +1017,45 @@ export function mountPortal(host, api, adapters = {}) {
     const area=page;
     const load=(areas,table,query={})=>areas.includes(area)?all(table,query):Promise.resolve([]);
     const [people,apps,events,campaigns,announcements,suggestions,expenses,support,polls,certificates,gifts,tasks]=await Promise.all([
-      load(["Admin","People","Events","Communications","Recognition"],"people",{select:area==="Events"?"id,auth_id,login_id,full_name,kind,status":"id,login_id,full_name,kind,status"}),
-      load(["Admin","People"],"membership_applications"),load(["Admin","Events"],"events"),
+      load(["People","Events","Communications","Recognition"],"people",{select:area==="Events"?"id,auth_id,login_id,full_name,kind,status":"id,login_id,full_name,kind,status"}),
+      load(["Admin","People"],"membership_applications",area==="Admin"?{select:"id,status",status:"eq.pending"}:{}),load(["Events"],"events"),
       load(["Admin giving"],"campaigns"),load(["Communications"],"announcements"),
-      load(["Admin","Events"],"event_suggestions"),load(["Admin","Admin giving"],"expenses"),
-      load(["Admin","Communications"],"support_requests"),load(["Communications"],"polls"),
+      load(["Events"],"event_suggestions"),load(["Admin","Admin giving"],"expenses",area==="Admin"?{select:"id,status",status:"eq.pending"}:{}),
+      load(["Admin","Communications"],"support_requests",area==="Admin"?{select:"id,closed_at",closed_at:"is.null"}:{}),load(["Communications"],"polls"),
       load(["Recognition"],"issued_certificates"),load(["Recognition"],"member_gifts"),load(["Communications"],"assigned_tasks")
     ]);
     if(area==="Admin"){
-      const pendingApps=apps.filter(a=>a.status==="pending").length,pendingExpenses=expenses.filter(x=>x.status==="pending").length,openSupport=support.filter(x=>!x.closed_at).length;
-      const metrics=e("div","","metrics-grid overview-metrics");
-      for(const [label,value] of [["Active members",people.filter(p=>p.kind==="member"&&p.status==="active").length],["Pending applications",pendingApps],["Published events",events.filter(ev=>ev.status==="published").length],["Expense proposals",pendingExpenses]]){const tile=e("div","","metric-tile");tile.append(e("p",label),e("strong",value));metrics.append(tile);}
-      const attention=section("Awaiting action");
-      const queue=[["People","Membership applications",pendingApps],["Events","Event suggestions",suggestions.length],["Admin giving","Expense proposals",pendingExpenses],["Communications","Support requests",openSupport]];
-      for(const [target,title,count] of queue.filter(x=>x[2]>0)){const item=button("",()=>go(target),"queue-link");item.append(e("span",title),e("strong",count),e("span","›","tile-arrow"));attention.append(item);}
-      if(attention.children.length===1)attention.append(e("p","No pending work in these queues.","empty"));
-      const tiles=[shortcut("People","People","Applications, directory & credentials"),shortcut("Events","Events","Drafts, publishing & suggestions"),shortcut("Admin giving","Giving","Campaigns & expense approvals"),shortcut("Communications","Communications","Announcements, support, polls & tasks"),shortcut("Guest inbox","Guest inbox","Archived guest messages"),shortcut("Recognition","Recognition","Certificates & gifts"),shortcut("Manage gallery","Gallery","Approved photos & albums"),shortcut("Settings","Settings","Security and payment availability")];
-      if(roles.includes("staff"))tiles.push(button("Switch to event staff",()=>chooseWorkspace("Event staff"),"section-link"));
-      if(roles.includes("treasurer"))tiles.push(button("Switch to Treasury",()=>chooseWorkspace("Treasurer"),"section-link"));
-      return box(workspaceHeading("Administration","Manage your community, one action at a time."),metrics,attention,e("h2","Workspaces"),groupGrid(tiles),e("p","Start in People to issue credentials. Open the three-dot menu to switch workspaces.","inline-hint"));
+      const cards=[
+        ["People","People","Review applications and manage member accounts."],
+        ["Events","Events","Plan events, assign staff and view attendance."],
+        ["Manage gallery","Gallery management","Organize and publish approved photos."],
+      ];
+      const attention=section("Needs attention");attention.classList.add("admin-attention");
+      const queue=[
+        ["People","Membership applications",apps.filter(x=>x.status==="pending").length,"Membership applications"],
+        ["Communications","Support requests",support.filter(x=>!x.closed_at).length,"Support inbox"],
+        ["Admin giving","Expenses to review",expenses.filter(x=>x.status==="pending").length,"Expense approvals"],
+      ];
+      for(const [target,title,count,sectionName] of queue.filter(([, ,n])=>n>0)){
+        const item=button("",async()=>{
+          await go(target);
+          const destination=main.querySelector('[data-admin-section="'+sectionName+'"] h2');if(!destination)return;
+          destination.tabIndex=-1;destination.focus({preventScroll:true});destination.scrollIntoView({block:"start",behavior:motionBehavior()});
+        },"queue-link");item.append(e("span",title),e("strong",String(count)),e("span","›","tile-arrow"));attention.append(item);
+      }
+      if(attention.children.length===1)attention.append(e("p","No applications, support requests or expenses need review right now.","admin-clear-note"));
+      const everyday=section("Everyday tools",groupGrid(cards.map(([target,title,desc])=>shortcut(target,title,desc))));
+      everyday.classList.add("admin-everyday");
+      const secondary=[
+        ["Communications","Communications","Announcements, support, polls and tasks."],
+        ["Admin giving","Giving & expenses","Fundraising campaigns and expense approvals."],
+        ["Recognition","Recognition","Certificates and gifts."],
+        ["Guest inbox","Guest message archive","Read old conversations. Replies are closed."],
+        ...(can("owner")?[["Settings","Settings","Payment destination and submission switches."]]:[]),
+      ];
+      const more=disclosure("More admin tools",groupGrid(secondary.map(([target,title,desc])=>shortcut(target,title,desc))),"admin-overview-drawer");
+      const overview=box(workspaceHeading("Administration","Start here to see what needs your attention."),attention,everyday,more);
+      overview.classList.add("admin-start");return overview;
     }
     const content=box(e("h1","Administration"),section("Membership applications",...list(apps,"No applications yet.",a=>row(a.full_name,a.reason+" · Nonfinancial contribution: "+a.skills+" · "+a.status,...(a.status==="pending"?[confirmAction("Approve & issue member credentials",async()=>{const issued=await api.issueAccount({action:"approve_guest",application:a.id});await render();showCredentials(issued);report("Membership approved. Hand credentials to the member privately.");}),confirmAction("Reject application",()=>action("review_membership",{p_application:a.id,p_approve:false},"Application rejected."))]:[])))));
     const directoryRoles=area==="People"||area==="Events"?await api.rpc("member_directory_roles"):[];
@@ -1040,7 +1070,7 @@ export function mountPortal(host, api, adapters = {}) {
     issue.dataset.guide="issue-account";issue.insertBefore(choices,issue.lastElementChild||issue.children[issue.children.length-1]);content.append(issue);
     content.append(section("People",...list(people,"No profiles yet.",p=>{
       const assigned=roleMap.get(p.id)||[];
-      const n=row(p.full_name,(p.login_id||"Unissued")+" · "+p.status+" · "+["Member",...assigned].join(" / "));
+      const n=row(p.full_name,(p.login_id||"Unissued")+" · "+p.status+" · "+[p.kind==="member"?"Member":"Guest",...assigned].join(" / "));
       if(admin()&&p.id!==person?.id&&p.status==="active"&&p.login_id)n.append(confirmAction("Reset ordinary account password",async()=>{const issued=await api.issueAccount({action:"reset",person:p.id});showCredentials(issued);report("New password issued. Previous sessions revoked.");}));
       if(p.id!==person?.id&&p.status!=="suspended")n.append(confirmAction("Suspend account",()=>action("set_portal_account_status",{p_person:p.id,p_status:"suspended"},"Account suspended.")));
       if(p.status==="suspended"){n.append(confirmAction("Activate account",()=>action("set_portal_account_status",{p_person:p.id,p_status:"active"},"Account activated.")));
@@ -1084,7 +1114,7 @@ export function mountPortal(host, api, adapters = {}) {
         await render();report(ev?"Event details saved.":"Event created as draft.");
       },ev?"Save event":"Create draft");
     }
-    content.append(eventEditor());
+    const newEvent=eventEditor();newEvent.dataset.guide="admin-create-event";content.append(newEvent);
     const eventAssignments=area==="Events"?await all("event_staff_assignments",{select:"event_id,user_id"}):[];
     const staffNames=new Map(people.map(p=>[p.auth_id,p.full_name]));
     const assignedStaff=new Map();
@@ -1093,26 +1123,12 @@ export function mountPortal(host, api, adapters = {}) {
       names.push(staffNames.get(assignment.user_id)||"Staff member");
       assignedStaff.set(assignment.event_id,names);
     }
-    content.append(section("Events",...list(events,"Create a draft to plan your first event.",ev=>{
-      const names=assignedStaff.get(ev.id)||[];
-      const details=[ev.status,date(ev.starts_at),names.length+" assigned staff",names.join(", ")].filter(Boolean);
-      const actions=[button("Attendance",()=>showAttendance(ev.id,ev.name))];
-      if(ev.status!=="cancelled"){
-        const published=ev.status==="published";
-        actions.push(confirmAction(published?"Unpublish event":"Publish event",async()=>{
-          await api.patch("events",ev.id,{status:published?"draft":"published"});
-          await render();report(published?"Event unpublished.":"Event published.");
-        }),confirmAction("Cancel event",async()=>{
-          await api.patch("events",ev.id,{status:"cancelled"});
-          await render();report("Event cancelled.");
-        }));
-      }
-      return row(ev.name,details.join(" · "),...actions);
-    })));
+    content.append(section("Plan and manage events"));
     content.append(form("Create fundraising campaign",[field("name","Campaign name","text",{maxLength:120}),field("amount","Goal in TZS","number",{min:"1",max:"1000000000",step:"1"})],async f=>{await api.insert("campaigns",{name:value(f,"name"),goal_tzs:amount(f),published:false});report("Campaign draft created.");await render();},"Create campaign"),section("Campaigns",...list(campaigns,"No campaigns.",c=>row(c.name,money(c.goal_tzs),confirmAction(c.published?"Unpublish campaign":"Publish campaign",async()=>{await api.patch("campaigns",c.id,{published:!c.published});report("Campaign updated.");await render();})))));
     content.append(form("Publish announcement",[field("title","Title","text",{maxLength:120}),field("message","Message","textarea",{maxLength:2000})],async f=>{await api.insert("announcements",{title:value(f,"title"),message:value(f,"message"),published:true});report("Announcement published.");await render();},"Publish"),section("Announcements",...list(announcements,"No announcements.",a=>row(a.title,a.message,confirmAction(a.published?"Unpublish":"Publish",async()=>{await api.patch("announcements",a.id,{published:!a.published});report("Announcement updated.");await render();})))));
     content.append(section("Event suggestions",...list(suggestions,"No suggestions.",s=>row(s.title,s.description))));
-    if(people.length&&events.length)content.append(form("Assign event staff",[field("person","Person","text",{options:people.filter(p=>p.status==="active"&&roleMap.get(p.id)?.includes("staff")).map(p=>opt(p.id,p.full_name))}),field("event","Event","text",{options:events.map(ev=>opt(ev.id,ev.name))}),field("assign","Assign","text",{options:yesNo})],f=>action("assign_event_staff",{p_event:value(f,"event"),p_person:value(f,"person"),p_assign:value(f,"assign")==="true"},"Event staff assignment updated."),"Apply assignment"));
+    const staffOptions=people.filter(p=>p.status==="active"&&roleMap.get(p.id)?.includes("staff"));
+    if(staffOptions.length&&events.length)content.append(form("Assign event staff",[field("person","Staff member","text",{options:staffOptions.map(p=>opt(p.id,p.full_name))}),field("event","Event","text",{options:events.map(ev=>opt(ev.id,ev.name))}),field("assign","Assign","text",{options:yesNo})],f=>action("assign_event_staff",{p_event:value(f,"event"),p_person:value(f,"person"),p_assign:value(f,"assign")==="true"},"Event staff assignment updated."),"Apply assignment"));
     if(can("owner")){const members=people.filter(p=>p.status==="active"&&p.kind==="member");if(members.length)content.append(form("Issue approved certificate",[field("person","Member","text",{options:members.map(p=>opt(p.id,p.full_name))}),field("title","Certificate title","text",{maxLength:120}),field("signer","Authorized signer","text",{maxLength:120})],async f=>{if(window.confirm("Confirm this recognition has been approved."))await action("issue_certificate",{p_person:value(f,"person"),p_title:value(f,"title"),p_signer:value(f,"signer")},"Certificate issued.");},"Issue certificate"));}
     content.append(section("Assigned tasks",...list(tasks,"No tasks assigned.",t=>row(t.title,(people.find(p=>p.id===t.person_id)?.full_name||"Member")+" · "+(t.done_at?"Completed":"Pending")))));
     content.append(section("Expense approvals",...list(expenses,"No expense proposals.",x=>row(x.title,money(x.amount_tzs)+" · "+x.status,...(x.status==="pending"?[confirmAction("Approve expense",()=>action("review_expense",{p_id:x.id,p_approve:true},"Expense approved.")),confirmAction("Reject expense",()=>action("review_expense",{p_id:x.id,p_approve:false},"Expense rejected."))]:[])))));
@@ -1131,7 +1147,7 @@ export function mountPortal(host, api, adapters = {}) {
     },"Create poll"),section("Polls",...list(polls,"No polls.",p=>row(p.question,"Closes "+date(p.closes_at)))));
     const layouts={
       People:["People","Review requests and manage member accounts.",[["Membership applications"],["People","Issue AMORA credentials"]]],
-      Events:["Events","Manage event drafts, published events and suggestions.",[["Events","Create event","Assign event staff"],["Event suggestions"]]],
+      Events:["Events","Choose an event to manage it, or create a new draft.",[["Plan and manage events","Create event","Assign event staff"],["Event suggestions"]]],
       "Admin giving":["Giving","Manage campaigns and independently approve proposed expenses.",[["Campaigns","Create fundraising campaign"],["Expense approvals"]]],
       Communications:["Communications","Publish updates and manage your community inbox.",[["Announcements","Publish announcement"],["Support inbox"],["Polls","Create poll"],["Assigned tasks","Assign a task"]]],
       Recognition:["Recognition","Manage approved recognition and gifts.",[["Certificates","Issue approved certificate"],["Gifts","Allocate approved gift"]]]
@@ -1139,33 +1155,43 @@ export function mountPortal(host, api, adapters = {}) {
     const layout=layouts[area];if(!layout)throw Error("Unknown administrative section");
     const result=arrangeSections(content,...layout);
     if(area==="Events"){
-      const metrics=e("div","","metrics-grid");
-      for(const [label,count] of [["Draft events",events.filter(ev=>ev.status==="draft").length],["Published events",events.filter(ev=>ev.status==="published").length],["Cancelled events",events.filter(ev=>ev.status==="cancelled").length],["Unstaffed published events",events.filter(ev=>ev.status==="published"&&!eventAssignments.some(a=>a.event_id===ev.id)).length]]){
-        const tile=e("div","","metric-tile");tile.append(e("p",label),e("strong",count));metrics.append(tile);
-      }
-      const planner=section("Event overview",metrics,e("p","Select an event to review its venue, price, capacity and gallery. Capacity is not an attendance count.","muted"));
+      const planner=result.children[1];
       if(events.length){
-        const details=e("div");details.setAttribute("aria-live","polite");
-        const select=e("select"),label=e("label","Choose event");label.append(select);
-        for(const ev of events.slice().sort((a,b)=>String(b.starts_at).localeCompare(String(a.starts_at)))){const option=e("option",ev.name);option.value=ev.id;select.append(option);}
+        const details=e("div","","admin-event-details");
+        const select=e("select"),label=e("label","Choose event");select.setAttribute("aria-label","Choose event");label.append(select);
+        const ordered=events.slice().sort((a,b)=>String(b.starts_at).localeCompare(String(a.starts_at)));
+        for(const ev of ordered){const option=e("option",ev.name);option.value=ev.id;select.append(option);}
+        if(ordered.some(ev=>ev.id===selectedAdminEvent))select.value=selectedAdminEvent;
         const update=()=>{
-          const ev=events.find(x=>x.id===select.value);
-          if(!ev)return;
+          const ev=events.find(x=>x.id===select.value);if(!ev)return;
+          selectedAdminEvent=ev.id;
+          const summary=e("dl","","admin-event-summary");
+          const names=assignedStaff.get(ev.id)||[];
+          for(const [title,detail] of [["Status",ev.status==="draft"?"Draft · not public":ev.status==="published"?"Published":"Cancelled"],["When and where",date(ev.starts_at)+" · "+(ev.venue||"Venue pending")],["Admission",Number(ev.price_tzs)===0?"Free · Capacity "+ev.capacity:money(ev.price_tzs)+" · Capacity "+ev.capacity],["Staff assigned",names.length?names.join(", "):"No staff assigned"]]){
+            const cell=e("div");cell.append(e("dt",title),e("dd",detail));summary.append(cell);
+          }
           const actions=e("div","","live-actions");
-          actions.append(button("Attendance",()=>showAttendance(ev.id,ev.name),"primary"),
-            button("Manage event photographs",()=>openEventGallery(ev.id),"section-link"));
-          details.replaceChildren(row("Event status",ev.status),
-            row("Date and venue",date(ev.starts_at)+" · "+(ev.venue||"Venue pending")),
-            row("Admission",money(ev.price_tzs)+" · Capacity "+ev.capacity),
-            row("Staff assigned",String(assignedStaff.get(ev.id)?.length||0)),actions);
-          if(ev.status!=="cancelled")details.append(formDisclosure(eventEditor(ev)));
+          actions.append(button("Attendance",()=>showAttendance(ev.id,ev.name),"primary"),button("Manage event photographs",()=>openEventGallery(ev.id),"section-link"));
+          const content=[summary,actions];
+          if(ev.status!=="cancelled"){
+            const published=ev.status==="published",options=e("div","","admin-event-options");
+            options.append(confirmAction(published?"Unpublish event":"Publish event",async()=>{
+              await api.patch("events",ev.id,{status:published?"draft":"published"});
+              await render();report(published?"Event unpublished.":"Event published.");
+            }),confirmAction("Cancel event",async()=>{
+              await api.patch("events",ev.id,{status:"cancelled"});
+              await render();report("Event cancelled.");
+            }));
+            content.push(formDisclosure(eventEditor(ev)),disclosure("Publishing options",options,"form-disclosure"));
+          }
+          details.replaceChildren(...content);
         };
-        select.addEventListener("change",update);update();planner.append(label,details);
-      }
-      result.insertBefore(planner,result.children[1]||null);
-      if(can("staff"))result.append(section("Assigned ticket check-in",button("Open check-in",()=>chooseWorkspace("Event staff"),"section-link")));
+        select.addEventListener("change",update);update();
+        const picker=e("div","","admin-event-picker");picker.append(label,details);
+        planner.insertBefore(picker,planner.children[1]||null);
+        if(!staffOptions.length)planner.append(e("p","No active members have the Event staff duty. Open People to give someone that duty first.","muted"),button("Open People",()=>go("People"),"section-link"));
+      }else planner.append(e("p","No events yet. Open Create event to save your first draft.","empty"));
     }
-    if(area==="Admin giving"&&can("treasurer"))result.append(section("Treasurer operations",button("Open treasury workspace",()=>chooseWorkspace("Treasurer"),"section-link")));
     return result;
   }
   async function financialReportsView() {

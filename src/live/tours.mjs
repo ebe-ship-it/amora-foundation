@@ -25,7 +25,7 @@ const guides = {
     [".empty", "No ticket yet", "Check Giving for pending proof. Browse events for future opportunities."],
   ],
   Admin: [
-    [".overview-metrics", "Review activity", "Check current totals before choosing what needs attention."],
+    [".admin-attention", "See what needs attention", "Open a queue to review pending applications, support requests or expenses."],
     ['[data-guide-destination="People"]', "People", "Issue accounts and review membership applications here."],
     ['[data-guide-destination="Events"]', "Events", "Create a draft, check the details and assign staff."],
   ],
@@ -38,7 +38,7 @@ const guides = {
     ["h1", "Manage settings", "Only authorized owners can change where payments go or open intake."],
     ['[data-guide="official-destination"]', "Confirm the payment recipient", "Verify the official number and recipient before changing it. You will confirm the change with your current AMORA password."],
     ['[data-guide="member-intake"]', "Member submissions", "This switch controls whether signed-in members can submit payment proof. It does not open guest intake."],
-    ['[data-guide="guest-intake"]', "Guest submissions", "This separate switch controls new guest submissions and applications."],
+    ['[data-guide="guest-intake"]', "Applications and free-event registration", "This separate switch does not open public guest payments or restart guest chat."],
   ],
   Treasurer: [
     ["h1", "Treasury overview", "Start with the outstanding payment queue, then check the ledger and reports."],
@@ -55,10 +55,10 @@ const guides = {
     ['input[name=password][autocomplete="new-password"]', "Choose a new password", "Use 12 or more characters. You will sign in again after saving the change."],
   ],
   Events: [
-    ['form input[name=name]', "Name your event", "Create a draft with a clear name, description and venue."],
-    ['form input[name=starts]', "Set a date", "Enter the local date and time in Tanzania."],
-    ['form input[name=price]', "Set admission", "Enter whole Tanzanian shillings or zero for a free event. Check capacity before saving."],
-    ['form button[type=submit]', "Review your draft", "Saving creates a draft. Check it before publishing to visitors."],
+    ['form[data-guide="admin-create-event"] input[name=name]', "Name your event", "Create a draft with a clear name, description and venue."],
+    ['form[data-guide="admin-create-event"] input[name=starts]', "Set a date", "Enter the local date and time in Tanzania."],
+    ['form[data-guide="admin-create-event"] input[name=price]', "Set admission", "Enter whole Tanzanian shillings or zero for a free event. Check capacity before saving."],
+    ['form[data-guide="admin-create-event"] button[type=submit]', "Review your draft", "Saving creates a draft. Check it before publishing to visitors."],
     ['select[name=person]', "Assign a staff member", "Choose an eligible person and confirm the correct event before assigning them."],
   ],
   "Manage gallery": [
@@ -79,8 +79,8 @@ const guides = {
     ['#guest-status input[name="code"]', "Find an existing ticket", "Use this only if you already have an AMORA ticket code."],
   ],
   "Guest inbox": [
-    ["h1", "Private guest inbox", "Only authorized administrators can review and reply to guest messages."],
-    ["select", "Start with Needs a reply", "Every new guest message and follow-up is queued here. Waiting for guest and Closed are separate filters."],
+    ["h1", "Private guest inbox", "Only authorized administrators can view these earlier messages. New replies are disabled."],
+    ["select", "Filter archived messages", "Choose who sent the last message or show all archived conversations. Replies are closed."],
   ],
   "Payment queue": [
     ["h1", "Review a payment", "Compare the receipt with the actual incoming transfer before approving."],

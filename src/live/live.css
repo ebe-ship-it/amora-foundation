@@ -654,3 +654,34 @@ html[data-theme=dark] #app .form-feedback:not([hidden]){background:#4e2928;color
 .attendance-dialog .attendance-panel summary{display:list-item;align-content:center;cursor:pointer}
 /* Global utility buttons deliberately use 38px; modal actions need a larger touch target. */
 .event-details .event-details-actions :is(a,button),.attendance-dialog .attendance-dialog-head button{min-height:44px!important}
+
+/* Administration: one starting point, task-first queues and optional tools. */
+#app[data-workspace=admin] .admin-nav-drawer{min-width:0;grid-column:1/-1;width:100%;border-block-start:1px solid var(--amora-line)}
+#app[data-workspace=admin] .admin-nav-drawer>summary{min-height:44px;align-content:center;padding:7px 11px;color:var(--amora-ink);font-weight:700;font-size:13px;cursor:pointer}
+#app[data-workspace=admin] .admin-menu-extra{display:grid;gap:4px;padding:0 0 6px}
+#app[data-workspace=admin] .admin-start>.card{margin:0;min-width:0}
+#app[data-workspace=admin] .admin-start :is(.admin-everyday,.admin-attention) h2{font-size:clamp(19px,3vw,25px);margin:0 0 12px}
+#app[data-workspace=admin] .admin-clear-note{margin:0;color:var(--amora-muted)}
+#app[data-workspace=admin] .admin-start .workspace-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:9px}
+#app[data-workspace=admin] .admin-start .workspace-tile{min-height:0;padding:12px 14px;gap:4px}
+#app[data-workspace=admin] .admin-start .workspace-tile strong{font-size:15px}
+#app[data-workspace=admin] .admin-overview-drawer{border:1px solid var(--amora-line);background:var(--amora-card);border-radius:12px}
+#app[data-workspace=admin] .admin-overview-drawer>summary{min-height:48px;align-content:center;cursor:pointer;padding:8px 14px;font-weight:700}
+#app[data-workspace=admin] .admin-overview-drawer>.workspace-grid{padding:0 10px 10px}
+#app[data-workspace=admin] .admin-event-picker{display:grid;gap:12px;min-width:0;padding:10px 0 15px}
+#app[data-workspace=admin] .admin-event-picker>label{display:grid;gap:5px;max-width:440px;font-weight:700}
+#app[data-workspace=admin] .admin-event-picker select{width:100%;min-width:0;min-height:44px}
+#app[data-workspace=admin] .admin-event-details{display:grid;gap:10px;min-width:0}
+#app[data-workspace=admin] .admin-event-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:9px;margin:0}
+#app[data-workspace=admin] .admin-event-summary>div{min-width:0;border:1px solid var(--amora-line);border-radius:9px;padding:10px 12px;background:var(--amora-paper)}
+#app[data-workspace=admin] .admin-event-summary dt{font-size:12px;font-weight:700;color:var(--amora-muted)}
+#app[data-workspace=admin] .admin-event-summary dd{margin:3px 0 0;overflow-wrap:anywhere}
+#app[data-workspace=admin] .admin-event-options{display:flex;gap:8px;flex-wrap:wrap}
+#app[data-workspace=admin] .admin-event-options button{min-height:44px}
+@media(max-width:550px){
+ #app[data-workspace=admin] .admin-start .workspace-tile{grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:10px;justify-content:start;justify-items:start}
+ #app[data-workspace=admin] .admin-start .workspace-tile-top{grid-row:1/3;align-self:center}
+ #app[data-workspace=admin] .admin-start .workspace-tile-top .tile-arrow{display:none}
+ #app[data-workspace=admin] .admin-start .workspace-tile :is(strong,small){grid-column:2;text-align:left}
+}
+#app[data-workspace=admin] [data-admin-section] h2{scroll-margin-top:88px}

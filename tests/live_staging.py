@@ -339,7 +339,15 @@ def run():
                 assert not settings(administrator, "member", open=True).ok
                 assert not settings(administrator, "destination", current="incorrect", number="000001",
                                     recipient="Fixture recipient", reason="Fixture confirmation").ok
-                administrator.get_by_role("button", name="Settings", exact=True).click()
+                start = administrator.locator(".admin-start")
+                expect(start.get_by_role("heading",name="Needs attention",exact=True)).to_be_visible()
+                expect(start.get_by_role("heading",name="Everyday tools",exact=True)).to_be_visible()
+                expect(start.locator(".admin-everyday .workspace-tile")).to_have_count(3)
+                nav_tools = administrator.locator("#workspace-navigation .admin-nav-drawer")
+                expect(nav_tools.get_by_role("button",name="Settings",exact=True)).not_to_be_visible()
+                nav_tools.locator("summary").click()
+                nav_tools.get_by_role("button", name="Settings", exact=True).click()
+                expect(administrator.get_by_text("This does not open public guest payments or restore guest chat.",exact=True)).to_be_visible()
                 launch = administrator.get_by_role("button", name="Show me around", exact=True)
                 launch.click()
                 guide = administrator.get_by_role("dialog", name="Page tour")
@@ -415,7 +423,7 @@ def run():
                 run_sql(f"select public.guest_contact_start('{contact_code}','Fixture archived guest','A historical enquiry');")
                 assert not rpc(guest,"guest_contact_get",{"p_reference":contact_code}).ok
                 assert not rpc(guest,"guest_contact_send",{"p_reference":contact_code,"p_request_id":str(uuid.uuid4()),"p_message":"New text"}).ok
-                administrator.get_by_role("button",name="Guest inbox",exact=True).first.click()
+                administrator.locator("#workspace-navigation").get_by_role("button",name="Guest message archive",exact=True).click()
                 invite=administrator.locator("article").filter(has_text="Fixture archived guest")
                 invite.get_by_role("button",name="Open conversation",exact=True).click()
                 expect(administrator.get_by_text("A historical enquiry",exact=True).last).to_be_visible()
@@ -428,8 +436,10 @@ def run():
                 administrator.get_by_role("button",name="Events",exact=True).first.click()
                 for viewport in (320,390):
                     administrator.set_viewport_size({"width":viewport,"height":720})
-                    administrator.get_by_label("Choose event").select_option(FIXTURE_EVENT)
-                    administrator.get_by_role("button",name="Attendance",exact=True).first.click()
+                    administrator.get_by_label("Choose event",exact=True).select_option(FIXTURE_EVENT)
+                    expect(administrator.get_by_role("button",name="Attendance",exact=True)).to_have_count(1)
+                    expect(administrator.get_by_role("button",name="Cancel event",exact=True)).not_to_be_visible()
+                    administrator.get_by_role("button",name="Attendance",exact=True).click()
                     modal=administrator.get_by_role("dialog",name="Attendance for Fixture event")
                     expect(modal.locator(".attendance-stat-list > div")).to_have_count(3)
                     assert modal.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
