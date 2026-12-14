@@ -1360,7 +1360,7 @@ export function mountPortal(host, api, adapters = {}) {
     const layouts={
       People:["People","Review requests and manage member accounts.",[["Membership applications"],["People","Issue AMORA credentials"]]],
       Events:["Events","Choose an event to manage it, or create a new draft.",[["Plan and manage events","Create event","Assign event staff"],["Event suggestions"]]],
-      "Admin giving":["Giving","Manage campaigns and independently approve proposed expenses.",[["Campaigns","Create fundraising campaign"],["Expense approvals"]]],
+      "Admin giving":["Giving & expenses","Manage campaigns and independently approve proposed expenses.",[["Campaigns","Create fundraising campaign"],["Expense approvals"]]],
       Communications:["Communications","Publish updates and manage your community inbox.",[["Announcements","Publish announcement"],["Support inbox"],["Polls","Create poll"],["Assigned tasks","Assign a task"]]],
       Recognition:["Recognition","Manage approved recognition and gifts.",[["Certificates","Issue approved certificate"],["Gifts","Allocate approved gift"]]]
     };
