@@ -18,7 +18,7 @@ export function mountPortal(host, api, adapters = {}) {
   const adminPages=["Admin","People","Events","Admin giving","Communications","Guest inbox","Recognition","Manage gallery","Settings"];
   const dailyAdminTabs=["Admin","People","Events","Manage gallery"];
   const treasuryPages=["Treasurer","Payment queue","Ledger","Finance history","Expenses","Finance reports"];
-  const pageLabels={"Public events":"Events",Admin:"Overview","Admin giving":"Giving & expenses","Guest inbox":"Guest message archive",Treasurer:"Overview","Event staff":"Check-in","Member events":"Events",Tickets:"Tickets",Account:"Profile & settings",Home:"Home","Manage gallery":"Gallery management","Payment queue":"Payment verification","Finance history":"Payment history","Finance reports":"Reports"};
+  const pageLabels={"Public events":"Events",Admin:"Overview","Admin giving":"Giving & expenses","Guest inbox":"Guest message archive",Treasurer:"Overview","Event staff":"Check-in","Member events":"Events",Tickets:"Tickets",Account:"Profile & settings",Home:"Home","Manage gallery":"Gallery","Payment queue":"Payment verification","Finance history":"Payment history","Finance reports":"Reports"};
   const labelFor=name=>pageLabels[name]||name;
   const workspaceFor=name=>treasuryPages.includes(name)?"Treasurer":name==="Event staff"?"Event staff":adminPages.includes(name)?"Admin":memberPages.includes(name)?"Home":workspaceHome;
   const workspaceLabel=()=>workspaceHome==="Admin"?"Administration":workspaces.find(x=>x[0]===workspaceHome)?.[1]||"Member";
@@ -72,7 +72,7 @@ export function mountPortal(host, api, adapters = {}) {
   const active=()=>!!person&&person.status==="active"&&!!person.login_id;
   const inScope=()=>active()&&!person.must_change_password&&(!scope||(scope.roles?scope.roles.some(can):route==="members"?person.kind==="member":route==="guest"?person.kind==="guest":true));
   const href=(name,url,cls="")=>{const link=e("a",name,cls);link.href=url;return link;};
-  const iconPaths={"Status ok":"M5 12l4 4L19 6","Status wait":"M12 2a10 10 0 100 20 10 10 0 000-20z M12 6v6l4 2","Status bad":"M6 6l12 12 M18 6L6 18","Status info":"M12 2a10 10 0 100 20 10 10 0 000-20z M12 11v5 M12 7h.01","Theme sun":"M12 8a4 4 0 100 8 4 4 0 000-8z M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5L19 19 M19 5l-1.5 1.5 M6.5 17.5L5 19","Theme moon":"M20 15a8 8 0 01-11-11 9 9 0 1011 11z",Home:"M3 10l9-7 9 7v10h-6v-6H9v6H3z",Gallery:"M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.01",Giving:"M12 20S3 15 3 8a5 5 0 019-3 5 5 0 019 3c0 7-9 12-9 12z",Tickets:"M3 7h18v4a2 2 0 000 4v4H3v-4a2 2 0 000-4z M13 7v12",Membership:"M3 5h18v14H3z M8 10h.01 M6 15h4 M13 10h5 M13 14h5",Updates:"M18 8a6 6 0 00-12 0v5l-2 3h16l-2-3z M10 20h4",Account:"M12 3a4 4 0 100 8 4 4 0 000-8z M4 21v-2a8 8 0 0116 0v2",Admin:"M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M9 12l2 2 4-4",Treasurer:"M3 6h18v14H3z M3 6l12-3 3 3 M16 12h5", "Event staff":"M4 8V4h4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4 M8 8h3v3H8z M13 13h3v3h-3z","Manage gallery":"M4 4h16v16H4z M12 8v8 M8 12h8","Sign in":"M11 4h9v16h-9 M3 12h12 M11 8l4 4-4 4"};
+  const iconPaths={More:"M5 12h.01 M12 12h.01 M19 12h.01","Status ok":"M5 12l4 4L19 6","Status wait":"M12 2a10 10 0 100 20 10 10 0 000-20z M12 6v6l4 2","Status bad":"M6 6l12 12 M18 6L6 18","Status info":"M12 2a10 10 0 100 20 10 10 0 000-20z M12 11v5 M12 7h.01","Theme sun":"M12 8a4 4 0 100 8 4 4 0 000-8z M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5L19 19 M19 5l-1.5 1.5 M6.5 17.5L5 19","Theme moon":"M20 15a8 8 0 01-11-11 9 9 0 1011 11z",Home:"M3 10l9-7 9 7v10h-6v-6H9v6H3z",Gallery:"M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.01",Giving:"M12 20S3 15 3 8a5 5 0 019-3 5 5 0 019 3c0 7-9 12-9 12z",Tickets:"M3 7h18v4a2 2 0 000 4v4H3v-4a2 2 0 000-4z M13 7v12",Membership:"M3 5h18v14H3z M8 10h.01 M6 15h4 M13 10h5 M13 14h5",Updates:"M18 8a6 6 0 00-12 0v5l-2 3h16l-2-3z M10 20h4",Account:"M12 3a4 4 0 100 8 4 4 0 000-8z M4 21v-2a8 8 0 0116 0v2",Admin:"M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M9 12l2 2 4-4",Treasurer:"M3 6h18v14H3z M3 6l12-3 3 3 M16 12h5", "Event staff":"M4 8V4h4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4 M8 8h3v3H8z M13 13h3v3h-3z","Manage gallery":"M4 4h16v16H4z M12 8v8 M8 12h8","Sign in":"M11 4h9v16h-9 M3 12h12 M11 8l4 4-4 4"};
   function navIcon(name){const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("width","22");svg.setAttribute("height","22");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.65");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");svg.setAttribute("aria-hidden","true");const p=document.createElementNS(svg.namespaceURI,"path");p.setAttribute("d",iconPaths[adminIcons[name]||name]||iconPaths.Home);svg.append(p);return svg;}
   const row=(title,detail,...actions)=>{const n=e("article","","line live-line");const copy=box(e("strong",title),e("p",detail,"muted"));n.append(copy);if(actions.length){const group=e("div","","live-actions");group.append(...actions);n.append(group);}return n;};
   function statusArt(name){const node=e("span","","status-art");node.dataset.animation=name;node.setAttribute("aria-hidden","true");return node;}
@@ -192,11 +192,83 @@ export function mountPortal(host, api, adapters = {}) {
     });
     headerSize.observe(header);
   }
+  // The shell is presentation-only. All destinations are intersected with the existing role checks.
+  let shellSheet=null, notificationOwner=null, unreadCount=null, shellBell=null, offlineChip=null;
+  const shellGroups={
+    Home:[["Main",["Home","Member events","Tickets","Giving"]],["Me",["Membership","Certificates","Tasks","Updates"]],["More",["Gallery","Account"]]],
+    Treasurer:[["Main",["Treasurer","Payment queue","Finance history","Ledger"]],["More",["Expenses","Finance reports","Account"]]],
+    "Event staff":[["Main",["Event staff","Account"]]],
+    Admin:[["Main",["Admin","People","Events","Manage gallery"]],["More",["Admin giving","Communications","Guest inbox","Recognition","Settings","Account"]]]
+  };
+  function paintBell(){
+    if(!shellBell)return;
+    const count=notificationOwner===person?.id?unreadCount:null;
+    const old=shellBell.querySelector(".am-shell-count");old?.remove();
+    shellBell.setAttribute("aria-label",count?"Updates, "+count+" unread":"Updates");
+    if(count)shellBell.append(e("span",String(count),"am-shell-count"));
+  }
+  function rememberNotifications(rows,owner,version){
+    if(!owner||person?.id!==owner||sequence!==version)return;
+    notificationOwner=owner;unreadCount=rows.filter(n=>n.read_at==null).length;paintBell();
+  }
+  function updateOffline(){if(offlineChip)offlineChip.hidden=navigator.onLine!==false;}
+  window.addEventListener?.("offline",updateOffline);
+  window.addEventListener?.("online",updateOffline);
+  function drawSignedShell(){
+    menuOpen=false;menuButton=null;menuSync=null;host.classList.remove("menu-open");nav.dataset.menuOpen="false";nav.onfocusout=null;nav.onkeydown=null;
+    const tabs=visibleTabs().filter(name=>name!=="Settings"||can("owner")||page==="Settings");
+    const allowed=new Set(tabs),groups=(shellGroups[workspaceHome]||shellGroups.Home).map(([label,keys])=>[label,keys.filter(k=>allowed.has(k))]).filter(([,keys])=>keys.length);
+    const known=new Set(groups.flatMap(([,keys])=>keys));
+    const extra=tabs.filter(k=>!known.has(k));if(extra.length)groups.push(["More",extra]);
+    const isStaff=workspaceHome==="Event staff",hasBottom=inScope()&&!isStaff&&tabs.length>1;
+    host.classList.toggle("am-shell-has-bottom",hasBottom);
+    const brand=()=>{const link=href("","/","am-shell-brand"),img=e("img");img.src="/assets/amora-emblem.svg";img.alt="";img.width=36;img.height=36;link.setAttribute("aria-label","AMORA Foundation home");const words=e("span","","am-shell-brand-words");words.append(e("strong","AMORA"),e("small","FOUNDATION"));link.append(img,words);return link;};
+    const entries=user&&active()&&!person.must_change_password&&person.kind==="member"?workspaces.filter(([,label,role])=>!role||roles.includes(role)):[];
+    if(entries.length&&admin())entries.push(["Admin","Administration",null]);
+    const makeSwitcher=()=>{if(entries.length<2)return null;const select=e("select","","role-switcher am-shell-switcher");select.setAttribute("aria-label","Switch workspace");for(const [id,label,role] of entries){const o=e("option",label+(role&&!can(role)?" · locked":""));o.value=id;select.append(o);}select.value=workspaceHome;select.addEventListener("change",()=>{const next=select.value;void chooseWorkspace(next).catch(error=>{report(error.message,true);drawShell();});});return select;};
+    const help=()=>button("Help",()=>openPageHelp(),"am-shell-quiet");
+    const logout=()=>button("Sign out",signOut,"am-shell-quiet");
+    const theme=()=>{const dark=document.documentElement.dataset.theme==="dark",b=button("",()=>{document.documentElement.dataset.theme=dark?"light":"dark";try{localStorage.setItem("amora-appearance",document.documentElement.dataset.theme);}catch{}for(const t of header.querySelectorAll(".am-shell-theme")){const nextDark=document.documentElement.dataset.theme==="dark";t.replaceChildren(navIcon(nextDark?"Theme sun":"Theme moon"));t.setAttribute("aria-pressed",String(nextDark));t.title=nextDark?"Use light appearance":"Use dark appearance";}}, "am-shell-icon am-shell-theme theme-control");b.append(navIcon(dark?"Theme sun":"Theme moon"));b.setAttribute("aria-label","Toggle light and dark appearance");b.setAttribute("aria-pressed",String(dark));b.title=dark?"Use light appearance":"Use dark appearance";return b;};
+    const navButton=(name,shortLabel)=>{const b=button("",()=>go(name),"nav-item am-shell-nav-item");b.append(navIcon(name),e("span",shortLabel||labelFor(name)));if(name===page)b.setAttribute("aria-current","page");return b;};
+    const sidebar=e("div","","am-shell-sidebar");
+    sidebar.append(brand(),e("p",workspaceLabel(),"am-shell-workspace"));
+    for(const [label,keys] of groups){const group=e("section","","am-shell-group");group.append(e("p",label,"am-shell-group-label"),...keys.map(k=>navButton(k)));if(workspaceHome==="Admin"&&label==="More"){const details=disclosure("More",group,"admin-nav-drawer am-shell-admin-more");details.open=keys.includes(page);sidebar.append(details);}else sidebar.append(group);}
+    const end=e("div","","am-shell-end");end.append(help(),logout());sidebar.append(end);
+    const mobile=e("div","","am-shell-bottom");
+    const primary=(groups.find(([label])=>label==="Main")?.[1]||[]).slice(0,4);
+    const rest=tabs.filter(k=>!primary.includes(k));
+    const short={"Payment queue":"Verify","Finance history":"History"};
+    if(hasBottom){
+      mobile.append(...primary.map(k=>navButton(k,short[k])));
+      const more=button("",()=>{if(shellSheet?.open)return;const content=e("div","","am-shell-more-content"),tiles=e("div","","am-shell-more-grid");if(workspaceHome==="Admin")tiles.classList.add("admin-nav-drawer");tiles.append(...rest.map(k=>navButton(k)));content.append(tiles);const sw=makeSwitcher();if(sw)content.append(sw);content.append(help(),logout());shellSheet=ui.sheet({title:"More",content});shellSheet.classList.add("am-shell-more-sheet");more.setAttribute("aria-expanded","true");shellSheet.addEventListener("close",()=>{more.setAttribute("aria-expanded","false");shellSheet=null;},{once:true});},"nav-item am-shell-nav-item am-shell-more-button");
+      more.append(navIcon("More"),e("span","More"));more.setAttribute("aria-haspopup","dialog");more.setAttribute("aria-expanded","false");if(rest.includes(page))more.setAttribute("aria-current","page");mobile.append(more);
+    }
+    nav.className="am-shell-navigation";nav.id="workspace-navigation";nav.hidden=false;nav.replaceChildren(sidebar,mobile);
+    const actions=e("div","","am-shell-actions"),desktop=e("div","","am-shell-desktop-controls");
+    const sw=makeSwitcher();if(sw)desktop.append(sw);desktop.append(theme());actions.append(desktop);
+    offlineChip=e("span","Offline","am-shell-offline");actions.append(offlineChip);updateOffline();
+    shellBell=null;if(allowedTabs().includes("Updates")){shellBell=button("",()=>go("Updates"),"am-shell-icon am-shell-bell");shellBell.append(navIcon("Updates"));actions.append(shellBell);paintBell();}
+    const avatar=ui.avatarMenu({name:person?.full_name,id:person?.login_id,items:[]});const panel=avatar.querySelector(".am-ui-avatar-menu");
+    if(panel){
+      if(allowedTabs().includes("Account"))panel.append(navButton("Account"));
+      if(isStaff&&allowed.has("Event staff"))panel.append(navButton("Event staff"));
+      if(allowedTabs().includes("Updates")&&!allowed.has("Updates"))panel.append(navButton("Updates"));
+      const mobileControls=e("div","","am-shell-mobile-controls"),switcher=makeSwitcher();if(switcher)mobileControls.append(switcher);mobileControls.append(theme(),help(),logout());panel.append(mobileControls);
+      const desktopControls=e("div","","am-shell-desktop-controls");desktopControls.append(help(),logout());panel.append(desktopControls);
+    }
+    actions.append(avatar);
+    header.className="am-shell-header";const mobileBrand=brand();mobileBrand.classList.add("am-shell-mobile-brand");header.replaceChildren(mobileBrand,actions);
+  }
   function drawShell(){
+    if(shellSheet?.open){const old=shellSheet;shellSheet=null;old.close();}
+    if(!user){shellBell=null;offlineChip=null;notificationOwner=null;unreadCount=null;}
+    host.classList.toggle("redesign-shell",!!user);
     host.dataset.workspace=page==="Guest"?"guest":workspaceHome==="Admin"?"admin":workspaceHome==="Treasurer"?"treasury":workspaceHome==="Event staff"?"staff":user?"member":"public";
     host.classList.toggle("signed-in",!!user);host.classList.toggle("workspace-layout",!!user);
     host.classList.toggle("public-mode",!user&&!scope);host.classList.toggle("login-mode",!user&&!!scope);
     const editorialHome=!user&&!scope&&page==="Home";host.classList.toggle("home-editorial-mode",editorialHome);
+    if(user){drawSignedShell();return;}
+    host.classList.remove("am-shell-has-bottom");header.className="app-header live-header";nav.className="live-nav";
     const brand=href("","/","amora-brand"),emblem=e("img");emblem.src="/assets/amora-emblem.svg";emblem.alt="";emblem.width=42;emblem.height=42;
     brand.setAttribute("aria-label","AMORA Foundation home");
     const words=e("span","","brand-words");words.append(e("strong","AMORA."),e("small","FOUNDATION"));brand.append(emblem,words);
@@ -217,10 +289,7 @@ export function mountPortal(host, api, adapters = {}) {
       host.classList.toggle("menu-open",menuOpen);nav.dataset.menuOpen=String(menuOpen);
       menu.setAttribute("aria-expanded",String(menuOpen));menu.setAttribute("aria-label",menuOpen?"Close navigation menu":"Open navigation menu");
       menu.textContent=menuOpen?"Close":"Menu";
-      const desktopSidebar=!!user&&window.matchMedia?.("(min-width:900px)").matches;
-      // Explicit display state overrides incompatible legacy bottom-navigation rules.
-      nav.style.setProperty("display",tabs.length?(desktopSidebar?"flex":menuOpen?"grid":"none"):"none","important");
-      if(menuOpen&&!desktopSidebar){
+      if(menuOpen){
         const top=Math.max(0,header.getBoundingClientRect?.().bottom||64);
         nav.style.setProperty("--menu-top",top+"px");
       }
@@ -228,34 +297,12 @@ export function mountPortal(host, api, adapters = {}) {
     menuButton=menu;menuSync=syncMenu;
     menu.addEventListener("click",()=>{menuOpen=!menuOpen;syncMenu();if(menuOpen)nav.querySelector("button")?.focus?.({preventScroll:true});});
     if(tabs.length){if(user)menu.title=labelFor(page);actions.append(menu);}else actions.append(button("Help",()=>openPageHelp(),"quiet-button help-control"));
-    if(user&&active()&&!person.must_change_password&&person.kind==="member"){
-      const switcher=e("select","","role-switcher");switcher.setAttribute("aria-label","Switch workspace");
-      const entries=workspaces.filter(([id,label,role])=>!role||roles.includes(role));
-      if(admin())entries.push(["Admin","Administration",null]);
-      for(const [id,label,role] of entries){const o=e("option",label+(role&&!can(role)?" · locked":""));o.value=id;switcher.append(o);}
-      switcher.value=workspaceHome;switcher.addEventListener("change",()=>{const next=switcher.value;void chooseWorkspace(next).catch(error=>{report(error.message,true);drawShell();});});
-      actions.prepend(switcher);
-    }
     header.replaceChildren(brand,...(homeNav?[homeNav]:[]),actions);syncMenu();
     nav.id="workspace-navigation";nav.hidden=!tabs.length;
     const label=e("div",scope?(user?workspaceLabel():scope.label)+" workspace":"Explore AMORA","nav-heading");
     const navButton=name=>{const b=button("",()=>go(name),"nav-item");b.append(navIcon(name),e("span",labelFor(name)));if(name===page)b.setAttribute("aria-current","page");return b;};
-    const compactAdmin=route==="admin"&&!!user&&inScope();
-    if(compactAdmin){
-      const primary=tabs.filter(name=>dailyAdminTabs.includes(name));
-      const secondary=tabs.filter(name=>!dailyAdminTabs.includes(name)&&(name!=="Settings"||can("owner")||page==="Settings"));
-      const tools=e("div","","admin-menu-extra");tools.append(...secondary.map(navButton));
-      const extra=disclosure("More admin tools",tools,"admin-nav-drawer");
-      extra.open=secondary.includes(page);
-      nav.replaceChildren(label,...primary.map(navButton),extra);
-    }else nav.replaceChildren(label,...tabs.map(navButton));
-    if(user){
-      if(inScope()&&!compactAdmin){const links=e("div","","portal-switch");links.append(e("span","SWITCH WORKSPACE","eyebrow"));
-        for(const [id,label,role] of workspaces.filter(w=>!w[2]||roles.includes(w[2])))links.append(button(label+(role&&!can(role)?" · locked":""),()=>chooseWorkspace(id),"quiet-button"));
-        if(admin()&&route!=="admin")links.append(href("Administration","/admin"));nav.append(links);
-      }
-      const end=e("div","","workspace-nav-end");end.append(button("Help",()=>openPageHelp(),"quiet-button"),button("Sign out",signOut,"quiet-button"));nav.append(end);
-    }else if(!scope){const links=e("div","","public-portal-menu");links.append(e("span","PORTAL ACCESS","eyebrow"),href("Member sign-in","/member"),href("Administrator","/admin"),href("Guest access","/guest"),href("Help & instructions","/guide"));nav.append(links);}
+    nav.replaceChildren(label,...tabs.map(navButton));
+    if(!scope){const links=e("div","","public-portal-menu");links.append(e("span","PORTAL ACCESS","eyebrow"),href("Member sign-in","/member"),href("Administrator","/admin"),href("Guest access","/guest"),href("Help & instructions","/guide"));nav.append(links);}
     nav.onfocusout=event=>{if(menuOpen&&!nav.contains(event.relatedTarget)&&event.relatedTarget!==menu){menuOpen=false;syncMenu();}};
     const dismissMenu=event=>{if(event.key!=="Escape"||!menuOpen)return;event.preventDefault();menuOpen=false;syncMenu();menu.focus();};
     nav.onkeydown=dismissMenu;menu.addEventListener("keydown",dismissMenu);syncMenu();
@@ -563,7 +610,9 @@ export function mountPortal(host, api, adapters = {}) {
 
   async function homeView(){
     if(user){
+      const noticeOwner=person.id,noticeVersion=sequence;
       const [events,notifications,proofs]=await Promise.all([getUpcoming(),own("notifications"),own("payment_proofs",proofColumns)]);
+      rememberNotifications(notifications,noticeOwner,noticeVersion);
       const welcome=e("section","","member-hero compact-member-hero");
       welcome.append(e("span","MEMBER WORKSPACE","eyebrow"),e("h1","Welcome, "+person.full_name+"."),e("p","See what’s next, check your contributions, and save your event tickets."),e("span",person.login_id,"member-id-chip"));
       const news=section("Your updates",...list(notifications.slice().sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,2),"No new updates.",n=>row(n.title,n.message)));
@@ -947,11 +996,13 @@ export function mountPortal(host, api, adapters = {}) {
     )));
   }
   async function updatesView(){
+    const noticeOwner=person.id,noticeVersion=sequence;
     const [notifications,support,announcements]=await Promise.all([
       own("notifications"),own("support_requests"),
       api.rows("announcements",{select:"id,title,message,created_at",published:"eq.true",archived_at:"is.null",
         order:announcementOrder+",id.asc",limit:"30"}).catch(()=>null)
     ]);
+    rememberNotifications(notifications,noticeOwner,noticeVersion);
     const newest=(a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0);
     const today=Date.now();
     const time=value=>{
