@@ -292,7 +292,7 @@ export function mountPortal(host, api, adapters = {}) {
       const menuContent=e("div","","am-public-menu-content");nav.hidden=false;menuContent.append(nav);
       const sheet=ui.sheet({title:"Explore AMORA",content:menuContent});shellSheet=sheet;sheet.classList.add("am-public-menu-sheet");
       menu.setAttribute("aria-expanded","true");menu.setAttribute("aria-label","Close navigation menu");
-      sheet.addEventListener("close",()=>{if(shellSheet===sheet)shellSheet=null;if(!user&&header.contains(menu)){nav.hidden=true;host.insertBefore(nav,main);}menu.setAttribute("aria-expanded","false");menu.setAttribute("aria-label","Open navigation menu");},{once:true});
+      sheet.addEventListener("close",()=>{if(shellSheet===sheet)shellSheet=null;if(!user&&header.contains(menu)){nav.hidden=true;host.insertBefore(nav,main);menu.focus({preventScroll:true});}menu.setAttribute("aria-expanded","false");menu.setAttribute("aria-label","Open navigation menu");},{once:true});
     });
     actions.append(theme,member,menu);header.className="app-header live-header am-public-header";header.replaceChildren(brand,center,actions);
 
@@ -329,7 +329,7 @@ export function mountPortal(host, api, adapters = {}) {
   }
 
   function guideContent(initial=route||"public"){
-    const content=box(e("span","AMORA / START HERE","eyebrow"),e("h1","Your guide to AMORA"),e("p","Choose a workspace to see how to get started and use it safely.","muted"));
+    const content=box(ui.pageHeader({eyebrow:"AMORA / START HERE",title:"Your guide to AMORA",sub:"Choose a workspace to see how to get started and use it safely."}));
     const choices=e("div","","guide-tabs"),steps=e("ol","","guide-steps");
     const labels={public:"Visitor",members:"Member",guest:"Guest",admin:"Admin",treasurer:"Treasurer",staff:"Event staff"};
     let selected="public";
@@ -670,7 +670,7 @@ export function mountPortal(host, api, adapters = {}) {
     const quick=e("nav","","amora-home-footer-links");quick.setAttribute("aria-label","Footer navigation");
     quick.append(href("Events","/events"),href("Gallery","/gallery"),href("My tickets","/member#Tickets"),href("Help","/guide"));
     const portalLinks=e("nav","","amora-home-footer-portals");portalLinks.setAttribute("aria-label","Portal access links");
-    for(const [label,to] of publicPortalLinks)portalLinks.append(href(label,to));
+    for(const [label,to] of publicPortalLinks)portalLinks.append(href(label==="Administrator"?"Administration":label,to));
     const access=disclosure("Portal access",portalLinks,"amora-home-footer-access");
     footerGrid.append(brandLink,quick,access);
     const attribution=e("div","","amora-home-container amora-home-attribution");
@@ -2010,7 +2010,7 @@ export function mountPortal(host, api, adapters = {}) {
   }
   async function galleryView(){
     const [albums,photos]=await Promise.all([all("gallery_albums",{select:"id,title,description,photo_date,category",published:"eq.true"},false),all("gallery_photos",{select:"id,album_id,caption,preview_path,position,is_cover,allow_download",approved:"eq.true",order:"position.asc"},false)]);
-    const content=box();const hero=e("section","","gallery-hero");hero.append(e("span","THE AMORA ARCHIVE","eyebrow"),e("h1","Moments that matter."),e("p","A collection of our gatherings, service and shared memories. Only approved foundation photographs appear here."));content.append(hero);
+    const content=box();const hero=ui.pageHeader({eyebrow:"THE AMORA ARCHIVE",title:"Moments that matter.",sub:"A collection of our gatherings, service and shared memories. Only approved foundation photographs appear here."});hero.classList.add("gallery-hero","am-public-gallery-heading");content.append(hero);
     const filter=e("div","","gallery-filters"),grid=e("div","","album-grid am-public-album-grid");content.classList.add("am-public-gallery");
     const search=e("input");search.type="search";search.placeholder="Search album titles or descriptions";
     const searchLabel=e("label","Search the archive");searchLabel.append(search);
