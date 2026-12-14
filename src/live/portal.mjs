@@ -872,7 +872,22 @@ export function mountPortal(host, api, adapters = {}) {
     };
     const layout=layouts[area];if(!layout)throw Error("Unknown administrative section");
     const result=arrangeSections(content,...layout);
-    if(area==="Events"&&can("staff"))result.append(section("Assigned ticket check-in",button("Open check-in",()=>chooseWorkspace("Event staff"),"section-link")));
+    if(area==="Events"){
+      const metrics=e("div","","metrics-grid");
+      for(const [label,count] of [["Draft events",events.filter(ev=>ev.status==="draft").length],["Published events",events.filter(ev=>ev.status==="published").length],["Cancelled events",events.filter(ev=>ev.status==="cancelled").length],["Unstaffed published events",events.filter(ev=>ev.status==="published"&&!eventAssignments.some(a=>a.event_id===ev.id)).length]]){
+        const tile=e("div","","metric-tile");tile.append(e("p",label),e("strong",count));metrics.append(tile);
+      }
+      const planner=section("Event overview",metrics,e("p","Select an event to review its venue, price, capacity and gallery. Capacity is not an attendance count.","muted"));
+      if(events.length){
+        const details=e("div");details.setAttribute("aria-live","polite");
+        const select=e("select"),label=e("label","Choose event");label.append(select);
+        for(const ev of events.slice().sort((a,b)=>String(b.starts_at).localeCompare(String(a.starts_at)))){const option=e("option",ev.name);option.value=ev.id;select.append(option);}
+        const update=()=>{const ev=events.find(x=>x.id===select.value);if(!ev)return;details.replaceChildren(row("Event status",ev.status),row("Date and venue",date(ev.starts_at)+" · "+(ev.venue||"Venue pending")),row("Admission",money(ev.price_tzs)+" · Capacity "+ev.capacity),row("Staff assigned",String(eventAssignments.filter(a=>a.event_id===ev.id).length)));};
+        select.addEventListener("change",update);update();planner.append(label,details,button("Manage event photographs",()=>go("Manage gallery"),"section-link"));
+      }
+      result.insertBefore(planner,result.children[1]||null);
+      if(can("staff"))result.append(section("Assigned ticket check-in",button("Open check-in",()=>chooseWorkspace("Event staff"),"section-link")));
+    }
     if(area==="Admin giving"&&can("treasurer"))result.append(section("Treasurer operations",button("Open treasury workspace",()=>chooseWorkspace("Treasurer"),"section-link")));
     return result;
   }
@@ -947,8 +962,17 @@ export function mountPortal(host, api, adapters = {}) {
     const review=section("Payment verification",...list(payments.filter(p=>p.status==="pending"),"No pending payments.",p=>row(personName(p.person_id),money(p.amount_tzs)+" · "+p.reference+" · "+p.purpose,button("View payment proof",async()=>{const link=await api.signedUrl("payment-evidence",p.id+"/evidence");const dialog=e("dialog","","guide-dialog payment-evidence-dialog");const a=href("Open proof in a new tab",link,"section-link");a.target="_blank";a.rel="noopener noreferrer";const img=e("img");img.alt="Submitted payment evidence";img.src=link;img.addEventListener("error",()=>img.remove());dialog.append(e("h2","Payment proof"),e("p",personName(p.person_id)+" · "+money(p.amount_tzs)+" · "+p.reference),img,a,button("Close",()=>dialog.close(),"primary"));dialog.addEventListener("close",()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();}),button("Verify transfer",async()=>{if(window.confirm("Have you independently confirmed the actual transfer in the treasurer account?"))await action("verify_payment",{p_id:p.id},"Payment verified.");},"primary"),button("Reject",()=>{const reason=window.prompt("Rejection reason");if(reason?.trim())return action("reject_payment",{p_id:p.id,p_reason:reason.trim()},"Payment rejected.");}))));
     const waiting=proofs.filter(p=>["submitted","clarification"].includes(p.status));
     const proofQueue=section("New payment proofs");
+    const normalizeReference=ref=>String(ref||"").trim().toUpperCase().replace(/\s+/g,"");
+    const suggestedCounts=new Map(),recordedReferences=new Set(payments.map(p=>normalizeReference(p.reference)).filter(Boolean));
+    for(const p of waiting){const ref=normalizeReference(p.suggested_reference);if(ref)suggestedCounts.set(ref,(suggestedCounts.get(ref)||0)+1);}
+    const reviewHints=p=>{const ref=normalizeReference(p.suggested_reference),hints=[];if(!ref)hints.push("No reference extracted from the receipt.");if(ref&&suggestedCounts.get(ref)>1)hints.push("Suggested reference also appears on another pending proof.");if(ref&&recordedReferences.has(ref))hints.push("Suggested reference matches an existing payment record.");return hints;};
+    if(page==="Payment queue"){
+      const flagged=waiting.filter(p=>reviewHints(p).length);
+      proofQueue.append(e("p",flagged.length+" of "+waiting.length+" new proofs have review hints. Hints use unverified receipt suggestions, not bank confirmation, and never automatically reject or approve a payment.","notice"));
+    }
     for(const p of waiting){
       const item=e("article","","proof-review-card");item.append(e("span",proofLabel(p),"eyebrow"),e("h3",personName(p.person_id)),e("p",p.purpose+" · "+date(p.created_at),"muted"));if(p.review_reason)item.append(e("p","Previous message: "+p.review_reason,"muted"));if(p.member_reply)item.append(e("p","Member reply: "+p.member_reply,"notice"));
+      for(const hint of reviewHints(p))item.append(e("p",hint,"notice"));
       const preview=button("View receipt",async()=>{const url=await api.signedUrl("payment-evidence",p.id+"/evidence");const dialog=e("dialog","","guide-dialog payment-evidence-dialog");const link=href("Open original file",url,"section-link");link.target="_blank";link.rel="noopener noreferrer";const img=e("img");img.alt="Payment receipt";img.src=url;img.addEventListener("error",()=>img.remove());dialog.append(e("h2","Payment evidence"),img,link,button("Close",()=>dialog.close(),"primary"));dialog.addEventListener("close",()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();},"primary");item.append(preview);
       if(p.status==="submitted"&&!p.review_started_at)item.append(button("Start review",
         ()=>action("start_payment_proof_review",{p_id:p.id},"Proof is under review."),"quiet-button"));
@@ -1019,17 +1043,33 @@ export function mountPortal(host, api, adapters = {}) {
   async function galleryAdminView(){
     if(!admin()||await api.rpc("can_manage_gallery")!==true)return box(workspaceHeading("Gallery management","Your session is not authorized to manage photographs."),section("Access restricted",e("p","Sign in with an authorized administrator account. If stronger verification is required, open account security."),button("Account security",()=>go("Account"),"section-link"),button("Return to overview",()=>go("Admin"),"section-link")));
     const [albums,photos,events]=await Promise.all([all("gallery_albums"),all("gallery_photos"),all("events",{select:"id,name"})]);
-    const content=box(workspaceHeading("Gallery management","Publish approved albums and photographs."));
+    const content=box(workspaceHeading("Gallery management","Create event-linked albums, review approved photographs and manage publication."));
+    const metrics=e("div","","metrics-grid");
+    for(const [label,count] of [["Published albums",albums.filter(a=>a.published).length],["Draft albums",albums.filter(a=>!a.published).length],["Approved photos",photos.filter(p=>p.approved).length],["Unapproved photos",photos.filter(p=>!p.approved).length]]){const tile=e("div","","metric-tile");tile.append(e("p",label),e("strong",count));metrics.append(tile);}
+    content.append(metrics);
+    const collection=e("div"),filters=section("Find an album");
+    const search=e("input");search.type="search";search.placeholder="Album title";const searchLabel=e("label","Search albums");searchLabel.append(search);
+    const eventFilter=e("select"),eventLabel=e("label","Linked event");eventLabel.append(eventFilter);
+    for(const entry of [opt("","All events"),opt("unlinked","No linked event"),...events.map(ev=>opt(ev.id,ev.name))]){const option=e("option",entry.label);option.value=entry.value;eventFilter.append(option);}
+    const count=e("p","","muted");count.setAttribute("aria-live","polite");filters.append(searchLabel,eventLabel,count);
+    const albumCards=[];
+    const applyFilters=()=>{let visible=0;for(const [album,node] of albumCards){const eventMatches=!eventFilter.value||(eventFilter.value==="unlinked"?!album.event_id:album.event_id===eventFilter.value);node.hidden=!(eventMatches&&String(album.title).toLowerCase().includes(search.value.trim().toLowerCase()));if(!node.hidden)visible++;}count.textContent=visible+" of "+albums.length+" albums";};
+    search.addEventListener("input",applyFilters);eventFilter.addEventListener("change",applyFilters);
     const createAlbum=form("Create album",[field("title","Album title","text",{maxLength:100}),field("description","Description","textarea",{required:false,maxLength:1500}),field("category","Category","text",{options:[opt("event","Event"),opt("charity","Charity"),opt("memory","Foundation memories")]}),field("date","Photo date","date"),field("event","Linked event","text",{required:false,options:[opt("","None"),...events.map(ev=>opt(ev.id,ev.name))]})],async f=>{
       await api.insert("gallery_albums",{title:value(f,"title"),description:value(f,"description"),category:value(f,"category"),photo_date:value(f,"date"),event_id:value(f,"event")||null,published:false});report("Album draft created.");await render();
     },"Create album");
-    if(!albums.length)content.append(section("Albums",e("p","No albums yet.","empty")));
+    content.append(formDisclosure(createAlbum),filters,collection);
+    if(!albums.length)collection.append(section("Albums",e("p","No albums yet. Create an album above to upload event photographs.","empty")));
     for(const album of albums){
       const items=photos.filter(p=>p.album_id===album.id).sort((a,b)=>a.position-b.position);
       const controls=section(album.title,e("p",album.published?"Published":"Draft"),confirmAction(album.published?"Unpublish album":"Publish album",async()=>{
         if(!album.published&&!items.some(p=>p.approved))throw Error("Approve at least one uploaded photograph first.");
         await api.patch("gallery_albums",album.id,{published:!album.published});report("Album updated.");await render();
       }));
+      controls.append(e("p",(events.find(ev=>ev.id===album.event_id)?.name||"No linked event")+" · "+items.length+" photographs","muted"));
+      controls.append(formDisclosure(form("Edit album details",[field("title","Album title","text",{maxLength:100,value:album.title}),field("description","Description","textarea",{required:false,maxLength:1500,value:album.description||""}),field("event","Linked event","text",{required:false,options:[opt("","None"),...events.map(ev=>opt(ev.id,ev.name))],value:album.event_id||""})],async f=>{
+        await api.patch("gallery_albums",album.id,{title:value(f,"title"),description:value(f,"description"),event_id:value(f,"event")||null});report("Album details updated.");await render();
+      },"Save album details")));
       controls.append(formDisclosure(form("Upload approved photograph",[field("caption","Photo caption","text",{maxLength:240}),field("file","Photograph","file",{accept:"image/jpeg,image/png,image/webp"}),field("download","Permit original download","text",{options:yesNo,value:"false"})],async f=>{
         if(!window.confirm("Confirm the foundation has permission to publish this photograph."))return;
         const file=f.get("file");if(!(file instanceof File)||!file.size||file.size>4194304||!["image/jpeg","image/png","image/webp"].includes(file.type))throw Error("Select a valid image up to 4 MB.");
@@ -1048,9 +1088,9 @@ export function mountPortal(host, api, adapters = {}) {
         line.append(confirmAction("Remove photograph",async()=>{await api.patch("gallery_photos",p.id,{approved:false});await api.removeObjects("amora-gallery",[p.preview_path,p.original_path]);await api.remove("gallery_photos",p.id);report("Photograph removed.");await render();}));
         controls.append(line);
       }
-      compactRows(controls);content.append(controls);
+      compactRows(controls);collection.append(controls);albumCards.push([album,controls]);
     }
-    content.append(formDisclosure(createAlbum));return content;
+    applyFilters();return content;
   }
   function setupView(){
     const content=box(e("h1","Activate foundation ownership"),e("p","This page is only for the first authorized owner, not ordinary members.","muted"),
@@ -1081,7 +1121,11 @@ export function mountPortal(host, api, adapters = {}) {
   async function galleryView(){
     const [albums,photos]=await Promise.all([all("gallery_albums",{select:"id,title,description,photo_date,category",published:"eq.true"},false),all("gallery_photos",{select:"id,album_id,caption,preview_path,position,is_cover,allow_download",approved:"eq.true",order:"position.asc"},false)]);
     const content=box();const hero=e("section","","gallery-hero");hero.append(e("span","THE AMORA ARCHIVE","eyebrow"),e("h1","Moments that matter."),e("p","A collection of our gatherings, service and shared memories. Only approved foundation photographs appear here."));content.append(hero);
-    const filter=e("div","","gallery-filters"),grid=e("div","","album-grid");content.append(filter,grid);
+    const filter=e("div","","gallery-filters"),grid=e("div","","album-grid");
+    const search=e("input");search.type="search";search.placeholder="Search album titles or descriptions";
+    const searchLabel=e("label","Search the archive");searchLabel.append(search);
+    const resultCount=e("p","","muted");resultCount.setAttribute("aria-live","polite");
+    content.append(searchLabel,filter,resultCount,grid);
     // Sign only a bounded number of album covers per page, at most four at once.
     let offset=0;const pageSize=12;
     let category="all";
@@ -1098,8 +1142,9 @@ export function mountPortal(host, api, adapters = {}) {
     }
     async function paint(){
       filter.hidden=!available.length;filter.replaceChildren(...categories.filter(([id])=>available.length>0&&(id==="all"||available.some(a=>a.category===id))).map(([id,label])=>{const b=button(label,async()=>{category=id;offset=0;await paint();},"gallery-filter");b.setAttribute("aria-pressed",String(id===category));return b;}));
-      grid.replaceChildren();const chosen=available.filter(a=>category==="all"||a.category===category);
-      if(!chosen.length){const empty=e("div","","gallery-empty");empty.append(navIcon("Gallery"),e("h2","No published albums"),e("p","Approved photographs will appear here once the foundation publishes them."));grid.append(empty);return;}
+      grid.replaceChildren();const query=search.value.trim().toLowerCase();const chosen=available.filter(a=>(category==="all"||a.category===category)&&(!query||[a.title,a.description].some(value=>String(value||"").toLowerCase().includes(query)))).sort((a,b)=>String(b.photo_date||"").localeCompare(String(a.photo_date||"")));
+      resultCount.textContent=chosen.length+" "+(chosen.length===1?"album":"albums");
+      if(!chosen.length){const empty=e("div","","gallery-empty");empty.append(navIcon("Gallery"),e("h2",available.length?"No matching albums":"No published albums"),e("p",available.length?"Try another search or category.":"Approved photographs will appear here once the foundation publishes them."));grid.append(empty);return;}
       const jobs=[];
       for(const album of chosen.slice(offset,offset+pageSize)){
         const pictures=photos.filter(p=>p.album_id===album.id),cover=pictures.find(p=>p.is_cover)||pictures[0];
@@ -1112,6 +1157,7 @@ export function mountPortal(host, api, adapters = {}) {
       // Covers appear progressively, without blocking navigation on slow networks.
       void (async()=>{for(let i=0;i<jobs.length;i+=4)await Promise.allSettled(jobs.slice(i,i+4).map(run=>run()));})();
     }
+    search.addEventListener("input",()=>{offset=0;void paint();});
     await paint();
     if(available.length){
       const album=available[0],pictures=photos.filter(p=>p.album_id===album.id).slice(0,12);
