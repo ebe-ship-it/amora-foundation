@@ -69,18 +69,23 @@ async def audit():
                         if route == "/":
                             await page.locator(".event-editorial").wait_for(timeout=10000)
                             toggle = page.get_by_role("button", name="Open navigation menu")
+                            assert await page.get_by_role("main").get_by_role("link",name="Member sign-in",exact=True).is_visible()
+                            assert await page.get_by_role("main").get_by_role("link",name="Guest access",exact=True).first.is_visible()
                             await toggle.click()
-                            assert await page.get_by_role("link", name="Member sign-in").is_visible()
+                            menu_sign_in = page.get_by_role("navigation").get_by_role("link",name="Member sign-in",exact=True)
+                            assert await menu_sign_in.is_visible()
                             assert await page.get_by_role("link", name="Administrator", exact=True).is_visible()
                             await page.keyboard.press("Escape")
-                            assert not await page.get_by_role("link", name="Member sign-in").is_visible()
+                            assert not await menu_sign_in.is_visible()
                             assert await toggle.evaluate("(node) => node === document.activeElement"), "Menu did not restore focus"
                         elif route in LOGIN_ROUTES:
                             assert await page.locator('input[name="id"]').is_visible()
                             assert await page.locator('input[name="password"]').is_visible()
                             assert not await page.locator('input[type="email"]').count()
                         elif route == "/guest":
-                            assert await page.get_by_label("Private payment reference").is_visible()
+                            assert await page.get_by_label("AMORA ticket code").is_visible()
+                            assert await page.get_by_text("You don’t need this code to upload a screenshot", exact=False).is_visible()
+                            assert not await page.get_by_role("button",name="Upload M-Pesa screenshot",exact=True).count()
                             assert not await page.locator('input[name="id"], input[name="password"]').count()
                             assert await page.get_by_text("New submissions are closed.", exact=False).first.is_visible()
                         if AXE and width == 390:

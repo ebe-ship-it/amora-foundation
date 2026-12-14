@@ -1,7 +1,7 @@
 name: AMORA release checks
 on:
   pull_request:
-    branches: ["chatgpt/amora-workspace-layout", "chatgpt/amora-production-redesign"]
+    branches: ["chatgpt/amora-workspace-layout", "chatgpt/amora-production-redesign", "chatgpt/amora-charity-operations"]
   workflow_dispatch:
 
 permissions:
@@ -21,6 +21,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm ci
+      - run: node --check src/live/portal.mjs
       - run: npm run build:live && npm run package:cloudflare
       - run: node --test tests/worker_session_test.mjs && node tests/proof_first_regression.mjs
       - name: Smoke-test the packaged Worker in Cloudflare workerd

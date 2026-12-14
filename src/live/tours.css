@@ -1,0 +1,40 @@
+#app .page-guide-launch { justify-self: start; width: fit-content; min-height: 44px; }
+#app .page-guide-focus {
+  outline: 3px solid var(--amora-ink);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 8px #dcb455;
+  opacity: 1;
+}
+dialog.page-guide {
+  position: fixed;
+  inset: auto 0 max(12px, env(safe-area-inset-bottom));
+  width: min(calc(100vw - 24px), 440px);
+  max-height: 60dvh;
+  overflow: auto;
+  margin: 0 auto;
+  padding: 16px;
+  border: 1px solid var(--amora-line);
+  border-radius: 12px;
+  background: var(--amora-card);
+  color: var(--amora-ink);
+  box-shadow: 0 6px 36px #1113;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+dialog.page-guide-top { inset: max(12px, env(safe-area-inset-top)) 0 auto; }
+dialog.page-guide::backdrop { background: #1319112b; }
+.page-guide p { margin: 6px 0; color: inherit; }
+.page-guide progress { width: 100%; height: 6px; accent-color: #65854a; }
+.page-guide-controls { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.page-guide-controls button {
+  border: 1px solid var(--amora-line);
+  background: transparent;
+  color: inherit;
+  padding: 6px 10px;
+  min-height: 44px;
+  font-size: .95rem;
+  width: auto;
+}
+.page-guide-controls button:last-child { margin-inline-start: auto; color: #fff; background: #184734; }
+.page-guide-controls button:disabled { opacity: .6; }
+.page-guide-controls button:focus-visible { outline: 3px solid var(--amora-ink); outline-offset: 2px; }
