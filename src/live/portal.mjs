@@ -259,53 +259,43 @@ export function mountPortal(host, api, adapters = {}) {
     actions.append(avatar);
     header.className="am-shell-header";const mobileBrand=brand();mobileBrand.classList.add("am-shell-mobile-brand");header.replaceChildren(mobileBrand,actions);
   }
+  const publicPortalLinks=[["Member sign-in","/member"],["Guest ticket lookup","/guest"],["Administrator","/admin"],["Treasury","/treasurer"],["Event staff","/staff"],["Verify a document","/verify"],["Help","/guide"]];
   function drawShell(){
     if(shellSheet?.open){const old=shellSheet;shellSheet=null;old.close();}
+    if(nav.parentElement!==host)host.insertBefore(nav,main);
     if(!user){shellBell=null;offlineChip=null;notificationOwner=null;unreadCount=null;}
-    host.classList.toggle("redesign-shell",!!user);
+    host.classList.toggle("redesign-shell",!!user);host.classList.toggle("am-public-shell",!user);
     host.dataset.workspace=page==="Guest"?"guest":workspaceHome==="Admin"?"admin":workspaceHome==="Treasurer"?"treasury":workspaceHome==="Event staff"?"staff":user?"member":"public";
     host.classList.toggle("signed-in",!!user);host.classList.toggle("workspace-layout",!!user);
     host.classList.toggle("public-mode",!user&&!scope);host.classList.toggle("login-mode",!user&&!!scope);
     const editorialHome=!user&&!scope&&page==="Home";host.classList.toggle("home-editorial-mode",editorialHome);
     if(user){drawSignedShell();return;}
     host.classList.remove("am-shell-has-bottom");header.className="app-header live-header";nav.className="live-nav";
-    const brand=href("","/","amora-brand"),emblem=e("img");emblem.src="/assets/amora-emblem.svg";emblem.alt="";emblem.width=42;emblem.height=42;
+    const brand=href("","/","am-public-brand"),emblem=e("img");emblem.src="/assets/amora-emblem.svg";emblem.alt="";emblem.width=32;emblem.height=32;
     brand.setAttribute("aria-label","AMORA Foundation home");
-    const words=e("span","","brand-words");words.append(e("strong","AMORA."),e("small","FOUNDATION"));brand.append(emblem,words);
-    const actions=e("div","","live-actions");
-    const dark=document.documentElement.dataset.theme==="dark";
-    const theme=button(editorialHome?(dark?"☀":"☾"):(dark?"Light":"Dark"),()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==="dark"?"light":"dark";try{localStorage.setItem("amora-appearance",document.documentElement.dataset.theme);}catch{}drawShell();header.querySelector(".theme-control")?.focus({preventScroll:true});},"theme-control");theme.setAttribute("aria-label","Toggle light and dark appearance");theme.setAttribute("aria-pressed",String(document.documentElement.dataset.theme==="dark"));if(!editorialHome)theme.classList.add("pack-theme-toggle");else theme.title=dark?"Use light appearance":"Use dark appearance";actions.append(theme);
-    let homeNav;
-    if(editorialHome){
-      homeNav=e("nav","","amora-home-header-links");homeNav.setAttribute("aria-label","Homepage navigation");
-      const homeLink=href("Home","/");homeLink.setAttribute("aria-current","page");
-      homeNav.append(homeLink,href("About","/#our-purpose"),href("Get involved","/#home-ways"),href("Events","/events"),href("Gallery","/gallery"),href("Contact","/guest"));
-      const memberAccess=href("","/member","amora-home-header-login");memberAccess.setAttribute("aria-label","Member sign-in");
-      memberAccess.append(e("span","Member sign-in","home-sign-in-long"),e("span","Sign in","home-sign-in-short"));
-      actions.prepend(memberAccess);
-    }else if(!user&&!scope)actions.append(href("Events","/events","public-header-link"),href("Gallery","/gallery","public-header-link"));
-    const tabs=visibleTabs(),menu=e("button","Menu","workspace-menu-toggle");menu.type="button";menu.setAttribute("aria-controls","workspace-navigation");
-    const syncMenu=()=>{
-      host.classList.toggle("menu-open",menuOpen);nav.dataset.menuOpen=String(menuOpen);
-      menu.setAttribute("aria-expanded",String(menuOpen));menu.setAttribute("aria-label",menuOpen?"Close navigation menu":"Open navigation menu");
-      menu.textContent=menuOpen?"Close":"Menu";
-      if(menuOpen){
-        const top=Math.max(0,header.getBoundingClientRect?.().bottom||64);
-        nav.style.setProperty("--menu-top",top+"px");
-      }
-    };
-    menuButton=menu;menuSync=syncMenu;
-    menu.addEventListener("click",()=>{menuOpen=!menuOpen;syncMenu();if(menuOpen)nav.querySelector("button")?.focus?.({preventScroll:true});});
-    if(tabs.length){if(user)menu.title=labelFor(page);actions.append(menu);}else actions.append(button("Help",()=>openPageHelp(),"quiet-button help-control"));
-    header.replaceChildren(brand,...(homeNav?[homeNav]:[]),actions);syncMenu();
-    nav.id="workspace-navigation";nav.hidden=!tabs.length;
-    const label=e("div",scope?(user?workspaceLabel():scope.label)+" workspace":"Explore AMORA","nav-heading");
-    const navButton=name=>{const b=button("",()=>go(name),"nav-item");b.append(navIcon(name),e("span",labelFor(name)));if(name===page)b.setAttribute("aria-current","page");return b;};
-    nav.replaceChildren(label,...tabs.map(navButton));
-    if(!scope){const links=e("div","","public-portal-menu");links.append(e("span","PORTAL ACCESS","eyebrow"),href("Member sign-in","/member"),href("Administrator","/admin"),href("Guest access","/guest"),href("Help & instructions","/guide"));nav.append(links);}
-    nav.onfocusout=event=>{if(menuOpen&&!nav.contains(event.relatedTarget)&&event.relatedTarget!==menu){menuOpen=false;syncMenu();}};
-    const dismissMenu=event=>{if(event.key!=="Escape"||!menuOpen)return;event.preventDefault();menuOpen=false;syncMenu();menu.focus();};
-    nav.onkeydown=dismissMenu;menu.addEventListener("keydown",dismissMenu);syncMenu();
+    const words=e("span","","am-public-brand-words");words.append(e("strong","AMORA"),e("small","FOUNDATION"));brand.append(emblem,words);
+    const links=[["Home","/"],["About","/#our-purpose"],["Get involved","/#home-ways"],["Events","/events"],["Gallery","/gallery"],["Contact","/guest"]];
+    const center=e("nav","","am-public-center");center.setAttribute("aria-label","Homepage navigation");
+    for(const [label,to] of links){const item=href(label,to);if(location.pathname===to)item.setAttribute("aria-current","page");center.append(item);}
+    const actions=e("div","","am-public-actions");
+    const theme=button("",()=>{const dark=document.documentElement.dataset.theme!=="dark";document.documentElement.dataset.theme=dark?"dark":"light";try{localStorage.setItem("amora-appearance",document.documentElement.dataset.theme);}catch{}theme.replaceChildren(navIcon(dark?"Theme sun":"Theme moon"));theme.setAttribute("aria-pressed",String(dark));},"am-public-icon theme-control");
+    const dark=document.documentElement.dataset.theme==="dark";theme.append(navIcon(dark?"Theme sun":"Theme moon"));theme.setAttribute("aria-label","Toggle light and dark appearance");theme.setAttribute("aria-pressed",String(dark));
+    const member=href("","/member","am-public-sign-in");member.setAttribute("aria-label","Member sign-in");member.append(e("span","Member sign-in","am-public-long"),e("span","Sign in","am-public-short"));
+    const menu=e("button","Menu","am-public-icon am-public-menu");menu.type="button";menu.setAttribute("aria-controls","workspace-navigation");menu.setAttribute("aria-haspopup","dialog");menu.setAttribute("aria-expanded","false");menu.setAttribute("aria-label","Open navigation menu");
+    nav.className="am-public-menu-links";nav.id="workspace-navigation";nav.hidden=true;nav.onfocusout=null;nav.onkeydown=null;
+    const menuLinks=e("div","","am-public-menu-grid");for(const [label,to] of links)menuLinks.append(href(label,to));
+    const portals=e("div","","am-public-menu-grid");for(const [label,to] of publicPortalLinks)portals.append(href(label,to));
+    nav.replaceChildren(menuLinks,e("h3","Portal access"),portals);
+    menuOpen=false;menuButton=menu;menuSync=()=>{};
+    menu.addEventListener("click",()=>{
+      if(shellSheet?.open)return;
+      const menuContent=e("div","","am-public-menu-content");nav.hidden=false;menuContent.append(nav);
+      const sheet=ui.sheet({title:"Explore AMORA",content:menuContent});shellSheet=sheet;sheet.classList.add("am-public-menu-sheet");
+      menu.setAttribute("aria-expanded","true");menu.setAttribute("aria-label","Close navigation menu");
+      sheet.addEventListener("close",()=>{if(shellSheet===sheet)shellSheet=null;if(!user&&header.contains(menu)){nav.hidden=true;host.insertBefore(nav,main);}menu.setAttribute("aria-expanded","false");menu.setAttribute("aria-label","Open navigation menu");},{once:true});
+    });
+    actions.append(theme,member,menu);header.className="app-header live-header am-public-header";header.replaceChildren(brand,center,actions);
+
   }
   function focusPage() {
     const heading = main.querySelector("h1") || main;
@@ -680,7 +670,7 @@ export function mountPortal(host, api, adapters = {}) {
     const quick=e("nav","","amora-home-footer-links");quick.setAttribute("aria-label","Footer navigation");
     quick.append(href("Events","/events"),href("Gallery","/gallery"),href("My tickets","/member#Tickets"),href("Help","/guide"));
     const portalLinks=e("nav","","amora-home-footer-portals");portalLinks.setAttribute("aria-label","Portal access links");
-    for(const [label,to] of [["Member sign-in","/member"],["Guest ticket lookup","/guest"],["Administration","/admin"],["Treasury","/treasurer"],["Event staff","/staff"],["Verify a document","/verify"]])portalLinks.append(href(label,to));
+    for(const [label,to] of publicPortalLinks)portalLinks.append(href(label,to));
     const access=disclosure("Portal access",portalLinks,"amora-home-footer-access");
     footerGrid.append(brandLink,quick,access);
     const attribution=e("div","","amora-home-container amora-home-attribution");
