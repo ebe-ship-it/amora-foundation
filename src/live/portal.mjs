@@ -60,7 +60,7 @@ export function mountPortal(host, api, adapters = {}) {
   const e=(tag,text="",cls="")=>{const n=document.createElement(tag);n.textContent=String(text??"");if(cls)n.className=cls;return n;};
   const box=(...children)=>{const n=e("div","","stack");n.append(...children);return n;};
   const section=(title,...children)=>{const n=e("section","","card section");n.append(e("h2",title),...children);return n;};
-  const ui=createUI({e,navIcon,reducedMotion,evidenceFile,privateReceiptPreview,doc:document});
+  const ui=createUI({e,navIcon,reducedMotion,evidenceFile,privateReceiptPreview,doc:document,onError:error=>report(error?.message||"The operation failed.",true)});
   const date=v=>v&&!Number.isNaN(Date.parse(v))?new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Dar_es_Salaam"}).format(new Date(v)):"Not scheduled";
   const sum=rows=>rows.reduce((n,r)=>n+BigInt(r.amount_tzs),0n);
   const status=e("p","","notice");
@@ -793,7 +793,7 @@ export function mountPortal(host, api, adapters = {}) {
       }
       instructionSlot.replaceChildren(event&&(total===null||quote?.pending)?e("p",quote?.pending?"Do not send another transfer for this booking.":"Wait for a confirmed ticket total before sending money.","notice"):
         paymentInstruction(destination,event?.name||campaign?.name||"General giving",event?money(total):"Choose your amount","#member-proof"));
-      if(event&&total!==null&&!quote?.pending)instructionSlot.append(e("p","Treasury confirms your booking after checking your transfer. If availability changes after you pay, contact AMORA rather than making a second transfer.","muted"));updateSubmit();
+      if(event&&total!==null&&!quote?.pending)instructionSlot.append(button("Copy amount",async()=>{try{await navigator.clipboard.writeText(String(total));report("Amount copied.");}catch{report("Enter the amount shown above by hand.");}},"section-link"),e("p","Treasury confirms your booking after checking your transfer. If availability changes after you pay, contact AMORA rather than making a second transfer.","muted"));updateSubmit();
     };
     async function refreshQuote(resetNames=true){
       const request=++quoteRequest;quote=null;
