@@ -236,6 +236,6 @@ begin
  end if;
  insert into public.notifications(person_id,title,message) values(p.person_id,'Payment verified','Your verified contribution is recorded.');
  insert into public.audit_logs(actor,action,target) values(auth.uid(),'payment_verified',p_id);return c;
-end$function$
+end$function$;
 
 commit;
