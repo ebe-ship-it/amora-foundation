@@ -3,19 +3,17 @@
 const guides = {
   Home: [
     [".member-hero", "Your member account", "Check your name and membership ID here. Keep your sign-in details private."],
-    ['[data-guide-destination="Membership"]', "Your membership card", "Open Membership to show or save your card and check your achievements."],
-    [".workspace-grid", "Quick actions", "Go straight to your tickets or assigned tasks. Open Giving from the menu to submit proof or find receipts."],
+    [".stat-row", "Your giving at a glance", "Only verified transfers count toward your total. Open Giving to see the details or submit proof."],
+    [".am-public-events", "Upcoming events", "Browse published gatherings and check how to attend."],
   ],
   Membership: [
     [".native-card-brand", "Your member card", "Use Flip card to see your membership details and verification code."],
     ["progress", "Giving progress", "Only verified contributions count toward this goal."],
   ],
   Giving: [
-    ['[aria-label="Payment purpose"]', "Choose a purpose", "Choose general giving, a campaign or an event before sending money."],
-    [".instruction-number", "Check the recipient", "Copy the number, then confirm the recipient in M-Pesa. Make the transfer on your phone."],
+    [".am-ui-actions", "Submit a contribution", "Open Submit contribution to choose a purpose, check the official M-Pesa instructions and add your screenshot."],
     [".payment-instruction-stub", "Submission availability", "Follow the current instructions. If submissions are closed, wait before making a transfer."],
-    ["#member-proof input[type=file]", "Upload proof", "Choose a screenshot or PDF. Check any suggested details and submit once."],
-    [".pending-summary", "Track your payment", "Pending proof stays separate from your total until Treasury verifies the transfer."],
+    ["#giving-history", "Track your payment", "Pending proof stays separate from your total until Treasury verifies the transfer. Open a receipt after verification."],
   ],
   Tickets: [
     ["h2", "Your admission passes", "Find your event here after registration or payment approval. A receipt alone cannot admit you."],
