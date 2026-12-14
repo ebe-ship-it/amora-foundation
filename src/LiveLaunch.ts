@@ -13,6 +13,7 @@ import './live/ui/public.css';
 import './live/ui/member.css';
 import './live/ui/treasury.css';
 import './live/ui/staff.css';
+import './live/ui/admin.css';
 
 export function mountLiveLaunch(host: HTMLElement) {
   try {
