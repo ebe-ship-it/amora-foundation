@@ -42,7 +42,7 @@ const guides = {
   ],
   Treasurer: [
     ["h1", "Treasury overview", "Start with the outstanding payment queue, then check the ledger and reports."],
-    ['[data-guide-destination="Payment queue"]', "Review proof", "Compare the evidence to the actual incoming transfer. Ask for clarification when the details do not match."],
+    ['[data-guide-destination="Payment queue"]', "Review proof", "Open a receipt and compare it with the money received. Then use Review payment to approve it or explain why it was denied."],
     ['[data-guide-destination="Finance reports"]', "Download reports", "Use authorized PDF reports to reconcile recorded transactions."],
   ],
   Account: [
@@ -79,8 +79,8 @@ const guides = {
   ],
   "Payment queue": [
     ["h1", "Review a payment", "Compare the receipt with the actual incoming transfer before approving."],
-    [".notice, .empty", "Check warnings", "Read the review notes and investigate duplicate references. A screenshot cannot confirm payment."],
-    ['input[name=reference]', "Check the reference", "Use the provider’s confirmed reference and amount. Ask for clarification if the details differ."],
+    ['.treasury-receipt-row', "Read the receipt row", "See who submitted it, what it is for, and whether you can review it."],
+    ['.treasury-review-fold > summary', "Open payment review", "Match the receipt to the M-Pesa transfer. Approve it or deny it with a reason. You cannot review your own payment."],
   ],
 };
 

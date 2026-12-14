@@ -590,7 +590,7 @@ def run():
                         guest.get_by_role("button",name=label,exact=True).click()
                     assert Path(document.value.path()).read_bytes().startswith(b"%PDF")
                 guest_context.close()
-                party_review = finance.locator(".proof-review-card").filter(has_text="Fixture Sponsored Guest")
+                party_review = finance.locator(".treasury-receipt-row").filter(has=finance.get_by_role("heading",name="Fixture Payer",exact=True))
                 expect(party_review).to_contain_text("50,000")
                 for width in (320,390,1440):
                     finance.set_viewport_size({"width":width,"height":780})
@@ -609,6 +609,9 @@ def run():
                     receipt.get_by_role("button",name="Fit to screen",exact=True).click()
                     finance.keyboard.press("Escape")
                     expect(receipt).to_have_count(0)
+                expect(party_review.get_by_label("Amount received (TZS)")).not_to_be_visible()
+                party_review.locator("summary").get_by_text("Review payment",exact=True).click()
+                expect(party_review).to_contain_text("Fixture Sponsored Guest")
                 party_review.get_by_label("Amount received (TZS)").fill("50000")
                 party_review.get_by_role("button",name="Approve",exact=True).click()
                 expect(party_review.get_by_label("M-Pesa reference")).to_be_visible()
