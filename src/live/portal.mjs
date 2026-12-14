@@ -369,14 +369,19 @@ export function mountPortal(host, api, adapters = {}) {
     const destination=intake?await api.rpc("guest_payment_destination",{},false):null;
     const available=events.filter(ev=>ev.price_tzs>0&&(!ev.starts_at||Date.parse(ev.starts_at)>Date.now()));
     const content=box(),hero=e("section","","guest-hero");hero.append(e("span","YOU ARE INVITED","eyebrow"),e("h1","Come as you are."),e("p",intake?"Join an AMORA event or request membership. No account needed.":"New submissions are closed. You can still check an existing payment or ticket without an account."));content.append(hero);
+    const uploadsOpen=!!(intake&&destination?.confirmed&&available.length);
     const actions=e("div","","guest-actions");
-    for(const [label,target] of [["Check existing payment or ticket","guest-status"],...(intake?[["Pay for an event","guest-pay"],["Request membership","guest-apply"]]:[])])actions.append(button(label,()=>{const dest=content.querySelector("#"+target);if(dest){dest.tabIndex=-1;(dest.querySelector("input")||dest).focus({preventScroll:true});dest.scrollIntoView({behavior:motionBehavior()});}},"primary"));content.append(actions);
-    const pay=section("Event payment",e("p","Choose an event you have been invited to. Make a transfer only using verified payment instructions supplied by AMORA. This portal records completed transfers; it does not charge your bank or mobile-money account.","muted"));
+    for(const [label,target,style] of [
+      ...(uploadsOpen?[["Upload M-Pesa screenshot","guest-pay","primary"]]:[]),
+      ["Check existing payment or ticket","guest-status",uploadsOpen?"section-link":"primary"],
+      ...(intake?[["Request membership","guest-apply","section-link"]]:[])
+    ])actions.append(button(label,()=>{const dest=content.querySelector("#"+target);if(dest){dest.tabIndex=-1;const focus=target==="guest-pay"?dest:dest.querySelector("input")||dest;focus.focus({preventScroll:true});dest.scrollIntoView({behavior:motionBehavior()});}},style));content.append(actions);
+    const pay=section("Send proof of your M-Pesa transfer",e("p","Choose your event. Pay in M-Pesa, then upload the screenshot here. AMORA doesn’t charge you on this site. The treasurer checks the actual incoming transfer before your ticket is issued.","muted"));
     pay.id="guest-pay";
     if(!intake)pay.append(e("p","Payment submissions are currently closed. Do not send money until AMORA provides official payment details.","notice"));
     if(!available.length)pay.append(e("p","No paid guest events are currently published.","empty"));
     let guestAttempt;
-    if(intake&&destination?.confirmed&&available.length){const instructions=e("div");pay.append(instructions);const pf=form("Submit payment information",[field("name","Full name","text",{maxLength:150}),field("event","Invited event","text",{options:available.map(ev=>opt(ev.id,ev.name+" · "+money(ev.price_tzs)))}),field("reference","Transaction reference","text",{maxLength:100}),field("paid","Payment date and time (Tanzania)","datetime-local"),fileInput()],async(f,n)=>{
+    if(uploadsOpen){const instructions=e("div");pay.append(instructions);const pf=form("Upload your payment screenshot",[field("event","Invited event","text",{options:available.map(ev=>opt(ev.id,ev.name+" · "+money(ev.price_tzs)))}),fileInput(),field("name","Full name","text",{maxLength:150}),field("reference","M-Pesa transaction ID from the SMS","text",{maxLength:100}),field("paid","Payment date and time (Tanzania)","datetime-local")],async(f,n)=>{
       const ev=available.find(x=>x.id===value(f,"event"));if(!ev)throw Error("Choose a valid event.");
       const paid=new Date(value(f,"paid")+"+03:00");if(Number.isNaN(paid.getTime()))throw Error("Enter a valid payment date.");
       const file=evidenceFile(f);if(!window.confirm("Confirm you have already paid the correct amount to the official AMORA treasurer."))return;
@@ -385,8 +390,8 @@ export function mountPortal(host, api, adapters = {}) {
       if(guestAttempt?.key!==key){
         const code=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
         const progress=e("p","Submitting proof…","notice");progress.setAttribute("role","status");
-        const retrieval=section("Save your private reference",e("p","Keep this code private. Save it before leaving so you can check your payment and retrieve issued documents."),e("code",code,"guest-code"),progress);
-        retrieval.append(button("Copy reference",async()=>{try{await navigator.clipboard.writeText(code);report("Private reference copied.");}catch{report("Select and copy the private reference shown on the page.",true);}}),
+        const retrieval=section("Save your AMORA ticket code",e("p","AMORA created this private code for you. Save it before leaving so you can get your receipt and ticket after the treasurer approves. It is not the transaction ID from M-Pesa.","muted"),e("code",code,"guest-code"),progress);
+        retrieval.append(button("Copy ticket code",async()=>{try{await navigator.clipboard.writeText(code);report("AMORA ticket code copied.");}catch{report("Select and copy your AMORA ticket code shown on this page.",true);}}),
           button("Check this submission",async()=>{
             const input=content.querySelector('#guest-status input[name="code"]');if(!input)return;
             input.value=code;input.focus({preventScroll:true});input.closest("section").scrollIntoView({behavior:motionBehavior()});
@@ -399,15 +404,28 @@ export function mountPortal(host, api, adapters = {}) {
       try{
         const result=await api.guestRequest(data);if(result?.submitted!==true)throw Error("Submission not confirmed.");
       }catch(error){
-        progress.textContent="Not confirmed. Check this submission using the same private reference before retrying. Do not pay again.";
+        progress.textContent="Not confirmed. Check this submission using the same AMORA ticket code before retrying. Do not pay again.";
         throw error;
       }
-      n.reset();progress.textContent="Awaiting verification. Save your private reference.";report("Payment submitted. Wait for treasurer verification.");
-    },"Submit completed transfer",!intake);pf.id="guest-proof";
+      n.reset();progress.textContent="Awaiting verification. Save your AMORA ticket code.";report("Payment submitted. Wait for treasurer verification.");
+    },"Send screenshot for review",!uploadsOpen);pf.id="guest-proof";
       const eventPicker=pf.querySelector('select[name="event"]');
       const paint=()=>{const ev=available.find(item=>item.id===eventPicker.value);if(ev)instructions.replaceChildren(paymentInstruction(destination,ev.name,money(ev.price_tzs),"#guest-proof"));};
+      const screenshot=pf.elements.namedItem("evidence"),reference=pf.elements.namedItem("reference");
+      const extract=button("Read transaction ID from screenshot",async()=>{
+        const file=screenshot.files?.[0];
+        if(!file){report("Choose your M-Pesa screenshot first.",true);return;}
+        try{
+          const {extractReceiptDetails}=await import("./receipt-details.mjs");
+          const details=await extractReceiptDetails(file);
+          if(screenshot.files?.[0]!==file)return;
+          if(details.reference&&!reference.value){reference.value=details.reference;report("Check the suggested transaction ID against your M-Pesa SMS.");}
+          else if(!details.reference)report("I couldn’t read the transaction ID. You can copy it from your M-Pesa SMS.",true);
+        }catch{report("Screenshot reading isn’t available. Copy the transaction ID from your M-Pesa SMS.",true);}
+      },"section-link");
+      screenshot.closest("label").after(extract);
       eventPicker.addEventListener("change",paint);paint();pay.append(pf);}
-    const statusPanel=section("Retrieve payment, receipt & ticket");statusPanel.id="guest-status";const referenceHelp=e("p","Paste the 64-character private code shown after submitting your payment on AMORA. This is not your M-Pesa transaction number. Keep the code private.","muted");
+    const statusPanel=section("Get your receipt or ticket");statusPanel.id="guest-status";const referenceHelp=e("p","Already sent a screenshot? Paste the private AMORA ticket code we gave you after sending it. You don’t need this code to upload a screenshot, and it is not your M-Pesa transaction ID.","muted");
     referenceHelp.id="guest-reference-help";statusPanel.append(referenceHelp);
     const result=e("div","","guest-result");result.setAttribute("aria-live","polite");
     async function lookupGuest(code){
@@ -424,12 +442,12 @@ export function mountPortal(host, api, adapters = {}) {
       if(record.receipt&&adapters.document)for(const format of ["pdf","png"])result.append(button("Receipt "+format.toUpperCase(),()=>adapters.document({kind:"receipt",title:record.event,name:record.name,serial:record.receipt,token:record.receipt,date:date(record.date),amount:record.amount},format)));
       if(record.ticket&&adapters.document){result.append(e("p","Save your QR ticket privately before the event."));for(const format of ["pdf","png"])result.append(button("Ticket "+format.toUpperCase(),()=>adapters.document({kind:"ticket",title:record.event,name:record.name,serial:record.ticket_id,token:record.ticket,date:date(record.date)},format)));}
     }
-    statusPanel.append(form("Check your submission",[field("code","Private payment reference","password",{maxLength:64,autocomplete:"off"})],f=>lookupGuest(value(f,"code").toLowerCase()),"Check status"),result);
+    statusPanel.append(form("Check your submission",[field("code","AMORA ticket code","password",{maxLength:64,autocomplete:"off"})],f=>lookupGuest(value(f,"code").toLowerCase()),"Check status"),result);
     statusPanel.querySelector('input[name="code"]')?.setAttribute("aria-describedby",referenceHelp.id);
     statusPanel.append(e("p","Lost your code? Contact AMORA leadership for help. Do not pay again to get a new reference.","muted"));
+    if(intake)content.append(pay);
     content.append(statusPanel);
     if(!intake){content.append(paymentInstruction(null,"Guest event payments",""),href("Explore AMORA gallery","/gallery","portal-link"));return content;}
-    content.append(pay);
     const membership=section("Want to become an AMORA member?",e("p","Your answers go directly to the membership administrator, not the treasurer. If approved, the administrator will privately give you a membership ID and temporary password."));
     membership.id="guest-apply";if(!intake)membership.append(e("p","Membership request submissions are currently closed.","notice"));
     membership.append(form("Request membership",[field("name","What is your full name?","text",{maxLength:150}),field("reason","Why do you want to join AMORA?","textarea",{maxLength:2000}),field("skills","What can you contribute apart from money?","textarea",{maxLength:2000}),field("code","Private guest payment reference (optional)","password",{required:false,maxLength:64})],async(f,n)=>{
@@ -524,7 +542,7 @@ export function mountPortal(host, api, adapters = {}) {
     copy.append(e("p","AMORA FOUNDATION","editorial-kicker"),e("h1","For the youth. For the future."),
       e("p","A youth-led charity bringing people together through community service, giving and shared experiences.","hero-summary"));
     const links=e("div","","hero-ctas");
-    links.append(href("Upcoming events","/events","portal-link"),href("About AMORA","#our-purpose","secondary-cta"));
+    links.append(href("Guest access","/guest","portal-link"),href("Member sign-in","/member","secondary-cta"),href("Upcoming events","/events","secondary-cta"));
     copy.append(links);
     const art=e("div","","foundation-emblem");
     art.setAttribute("aria-hidden","true");

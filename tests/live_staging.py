@@ -373,10 +373,12 @@ def run():
                 guest.on("dialog", lambda dialog: dialog.accept())
                 guest.goto(ORIGIN + "/guest")
                 expect(guest.get_by_text("Fixture recipient", exact=True)).to_be_visible()
+                expect(guest.get_by_role("button",name="Upload M-Pesa screenshot",exact=True)).to_be_visible()
+                guest.get_by_role("button",name="Upload M-Pesa screenshot",exact=True).click()
                 guest_form = guest.locator("#guest-proof")
                 guest_form.get_by_label("Full name").fill("Fixture Visitor")
                 guest_form.get_by_label("Invited event").select_option(FIXTURE_EVENT)
-                guest_form.get_by_label("Transaction reference").fill("AMORA-GUEST-01")
+                guest_form.get_by_label("M-Pesa transaction ID from the SMS").fill("AMORA-GUEST-01")
                 local_tz = datetime.timezone(datetime.timedelta(hours=3))
                 guest_form.get_by_label("Payment date and time (Tanzania)").fill(
                     (datetime.datetime.now(local_tz) - datetime.timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M"))
@@ -385,7 +387,7 @@ def run():
                 guest_form.get_by_label("Payment evidence", exact=False).set_input_files({
                     "name":"guest-proof.pdf","mimeType":"application/pdf","buffer":guest_proof.getvalue(),
                 })
-                submit_guest = guest_form.get_by_role("button",name="Submit completed transfer")
+                submit_guest = guest_form.get_by_role("button",name="Send screenshot for review")
                 guest.route("**/api/functions/v1/guest-intake",lambda route: route.abort(),times=1)
                 submit_guest.click()
                 expect(guest.get_by_text("Not confirmed. Check this submission",exact=False)).to_be_visible()
@@ -395,7 +397,7 @@ def run():
                     submit_guest.click()
                 must_succeed(submitted_guest.value,"Submit isolated guest evidence")
                 expect(guest.locator(".guest-code")).to_have_text(guest_code)
-                expect(guest.get_by_text("Awaiting verification. Save your private reference.",exact=True)).to_be_visible()
+                expect(guest.get_by_text("Awaiting verification. Save your AMORA ticket code.",exact=True)).to_be_visible()
                 with guest.expect_response(lambda response: response.url.endswith("/api/functions/v1/guest-intake") and response.request.method=="POST") as checked_guest:
                     guest.get_by_role("button",name="Check this submission",exact=True).click()
                 must_succeed(checked_guest.value, "Look up the guest submission with its private reference")
@@ -468,7 +470,7 @@ def run():
                 expect(guest_row).to_have_count(0)
                 guest.reload()
                 expect(guest.get_by_text("New submissions are closed.", exact=False)).to_be_visible()
-                guest.get_by_label("Private payment reference",exact=True).fill(guest_code)
+                guest.get_by_label("AMORA ticket code",exact=True).fill(guest_code)
                 guest.get_by_role("button",name="Check status",exact=True).click()
                 expect(guest.locator(".guest-result").get_by_text("Payment verified",exact=True)).to_be_visible()
                 for label in ("Receipt PDF","Ticket PDF"):
