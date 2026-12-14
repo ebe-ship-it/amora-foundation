@@ -54,11 +54,11 @@
 #app .am-ui-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-2);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-4);margin-bottom:var(--s-3)}
 #app .am-ui-table td{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:var(--s-1);min-width:0;padding:0;font-size:var(--t-14);overflow-wrap:anywhere;white-space:normal;border:0}
 #app .am-ui-table .am-ui-primary-cell{grid-column:1;grid-row:1;font-size:var(--t-16);font-weight:700}
-#app .am-ui-table td[data-type=money]:not(.am-ui-primary-cell){grid-column:2;grid-row:1;align-items:flex-end}
-#app .am-ui-table td[data-type=date]:not(.am-ui-primary-cell){grid-column:1;grid-row:2}
-#app .am-ui-table td[data-type=status]:not(.am-ui-primary-cell){grid-column:2;grid-row:2;align-items:flex-end}
+#app .am-ui-table td[data-layout=money]{grid-column:2;grid-row:1;align-items:flex-end}
+#app .am-ui-table td[data-layout=date]{grid-column:1;grid-row:2}
+#app .am-ui-table td[data-layout=status]{grid-column:2;grid-row:2;align-items:flex-end}
 .am-ui-cell-label{font-size:var(--t-12);color:var(--ink-2);font-weight:600}
-.am-ui-primary-cell .am-ui-cell-label,.am-ui-cell[data-type=money] .am-ui-cell-label,.am-ui-cell[data-type=date] .am-ui-cell-label,.am-ui-cell[data-type=status] .am-ui-cell-label{display:none}
+.am-ui-primary-cell .am-ui-cell-label,.am-ui-cell[data-layout=money] .am-ui-cell-label,.am-ui-cell[data-layout=date] .am-ui-cell-label,.am-ui-cell[data-layout=status] .am-ui-cell-label{display:none}
 #app .am-ui-table .am-ui-row-actions{grid-column:1/-1;display:flex;flex-direction:row;align-items:stretch;gap:var(--s-2)}
 .am-ui-row-actions>.am-ui-btn{flex:1}
 #app .am-ui-table .am-ui-total{background:var(--surface-2);font-weight:700}
@@ -126,3 +126,7 @@
  .am-ui-sheet{inset:0 0 0 auto;width:480px;height:100%;max-width:100%;border-radius:var(--r-md) 0 0 var(--r-md)}
 }
 @media (prefers-reduced-motion:reduce){.am-ui *,.am-ui-dialog,.am-ui-dialog *,.am-ui-toast{animation:none!important;transition:none!important}}
+
+.am-ui-badge svg{width:14px;height:14px;stroke-width:1.75;flex-shrink:0}
+.am-ui-stat-label svg{width:20px;height:20px;stroke-width:1.75}
+.am-ui-table .am-ui-date-time{display:block}
