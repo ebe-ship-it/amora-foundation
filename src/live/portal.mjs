@@ -1,6 +1,7 @@
 // Live application views. All financial and authorization decisions remain server-side.
 import { mountPageGuide } from "./tours.mjs";
 import { signOutKey } from "./api.mjs";
+import { createUI, money } from "./ui/ui.mjs";
 export function mountPortal(host, api, adapters = {}) {
   const routes={members:{label:"Member",home:"Home"},admin:{label:"Administrator",home:"Admin",roles:["admin","owner"]},treasurer:{label:"Treasurer",home:"Treasurer",roles:["treasurer"]},staff:{label:"Event staff",home:"Event staff",roles:["staff"]},guest:{label:"Guest",home:"Home"}};
   const path=location.pathname.replace(/\/+$/,"").split("/")[1]||"";
@@ -59,7 +60,7 @@ export function mountPortal(host, api, adapters = {}) {
   const e=(tag,text="",cls="")=>{const n=document.createElement(tag);n.textContent=String(text??"");if(cls)n.className=cls;return n;};
   const box=(...children)=>{const n=e("div","","stack");n.append(...children);return n;};
   const section=(title,...children)=>{const n=e("section","","card section");n.append(e("h2",title),...children);return n;};
-  const money=v=>new Intl.NumberFormat("en-TZ",{maximumFractionDigits:0}).format(v??0)+" TZS";
+  const ui=createUI({e,navIcon,reducedMotion});
   const date=v=>v&&!Number.isNaN(Date.parse(v))?new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Dar_es_Salaam"}).format(new Date(v)):"Not scheduled";
   const sum=rows=>rows.reduce((n,r)=>n+BigInt(r.amount_tzs),0n);
   const status=e("p","","notice");
@@ -2045,7 +2046,7 @@ export function mountPortal(host, api, adapters = {}) {
     return content;
   }
   async function render(){
-    const version=++sequence;cleanups.forEach(fn=>fn());cleanups=[];drawShell();const loading=e("div","","pack-loading"),blocks=e("div","","pack-blocks");blocks.setAttribute("aria-hidden","true");for(let i=0;i<4;i++)blocks.append(e("span","","pack-block"));loading.append(blocks,e("p","Loading…","muted"));main.replaceChildren(status,loading);
+    const version=++sequence;cleanups.forEach(fn=>fn());cleanups=[];drawShell();const loading=ui.skeleton("table");main.replaceChildren(status,loading);
     let result;
     try{
       if(scope&&!user)result=loginView();
