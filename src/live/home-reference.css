@@ -178,3 +178,23 @@ html[data-theme=dark] #app.home-editorial-mode{--home-paper:#171b17;--home-text:
  #app.home-editorial-mode>.live-header .amora-home-header-login{padding-inline:7px}
 }
 #app.home-editorial-mode.menu-open #workspace-navigation{top:var(--menu-top,62px)!important}
+
+/* Keep the opening composition on one stable screen. Let larger text
+   and very short windows grow naturally instead of clipping content. */
+#app.home-editorial-mode{--home-header-block:62px}
+#app.home-editorial-mode .amora-home-hero{min-block-size:calc(100vh - var(--home-header-block));min-block-size:calc(100svh - var(--home-header-block));overflow:visible}
+#app .amora-home-scene{block-size:auto;min-block-size:0;align-self:stretch}
+#app .amora-home-scene img{inset:0;inline-size:100%;block-size:100%;object-fit:cover;object-position:56% 75%}
+@media(max-width:600px){
+ #app.home-editorial-mode{--home-header-block:60px}
+ #app .amora-home-hero{grid-template-rows:auto minmax(142px,1fr)}
+ #app .amora-home-hero-copy{align-content:start}
+ #app .amora-home-scene img{object-position:58% 70%}
+}
+@media(max-height:480px){
+ #app .amora-home-hero-copy{padding-block:14px;gap:8px}
+ #app .amora-home-hero h1{font-size:clamp(1.9rem,8svh,3.1rem)!important;max-width:15ch}
+ #app .amora-home-hero h1::after{margin-top:8px}
+ #app .amora-home-hero .amora-home-intro{font-size:14px;line-height:1.4}
+ #app .amora-home-actions{margin-block-start:4px}
+}

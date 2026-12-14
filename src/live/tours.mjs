@@ -45,11 +45,6 @@ const guides = {
     ['[data-guide-destination="Payment queue"]', "Review proof", "Compare the evidence to the actual incoming transfer. Ask for clarification when the details do not match."],
     ['[data-guide-destination="Finance reports"]', "Download reports", "Use authorized PDF reports to reconcile recorded transactions."],
   ],
-  "IT workspace": [
-    ["h1", "Technology workspace", "This workspace shows your assigned technology duties, not private treasury or administrative records."],
-    ['[data-guide-destination="Tasks"]', "See assigned work", "Open your work list to see what needs your attention."],
-    ['[data-guide-destination="Updates"]', "Find your support requests", "Read your own messages and existing support requests here."],
-  ],
   Account: [
     ['input[name=current][autocomplete="current-password"]', "Use your current password", "If this is your first sign-in, enter the temporary password privately and choose a replacement."],
     ['input[name=password][autocomplete="new-password"]', "Choose a new password", "Use 12 or more characters. You will sign in again after saving the change."],

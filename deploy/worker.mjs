@@ -1,4 +1,4 @@
-const protectedRoutes = new Set(['/member', '/members', '/admin', '/treasurer', '/staff', '/it', '/setup']);
+const protectedRoutes = new Set(['/member', '/members', '/admin', '/treasurer', '/staff', '/setup']);
 const publicRoutes = new Set(['/', '/events', '/guest', '/gallery', '/verify', '/guide', '/credits']);
 const cookieName = '__Host-amora';
 const lifetime = 12 * 60 * 60;
@@ -194,6 +194,9 @@ export default {
     try {
       if (url.pathname.startsWith('/api/')) return await proxy(request, url, env);
       const path = url.pathname.replace(/\/+$/, '') || '/';
+      if (path === '/it' && ['GET', 'HEAD'].includes(request.method)) {
+        return new Response(null,{status:308,headers:{Location:new URL('/member',url).href,'Cache-Control':'no-store'}});
+      }
       if ((publicRoutes.has(path) || protectedRoutes.has(path)) && ['GET', 'HEAD'].includes(request.method)) {
         const page = await env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
         return pageHeaders(page, protectedRoutes.has(path));

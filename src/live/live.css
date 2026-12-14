@@ -685,3 +685,33 @@ html[data-theme=dark] #app .form-feedback:not([hidden]){background:#4e2928;color
  #app[data-workspace=admin] .admin-start .workspace-tile :is(strong,small){grid-column:2;text-align:left}
 }
 #app[data-workspace=admin] [data-admin-section] h2{scroll-margin-top:88px}
+
+#app .receipt-file-preview:not([hidden]){display:flex;gap:12px;align-items:center;min-width:0;padding:10px;border:1px solid var(--amora-line);background:var(--amora-paper);border-radius:12px}
+#app .receipt-file-preview img{width:58px;height:58px;flex:none;object-fit:contain;object-position:top;border-radius:7px;border:1px solid var(--amora-line)}
+#app .receipt-file-info{min-width:0;overflow-wrap:anywhere}
+#app .receipt-file-info strong{display:block;font-size:.875rem}
+#app .receipt-file-info p{margin:3px 0 0}
+#app .member-home-updates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:clamp(12px,2vw,20px);align-items:start}
+
+/* These dialogs are mounted on body, outside #app. */
+dialog.payment-evidence-dialog{width:min(calc(100vw - 24px),760px);max-block-size:calc(100dvh - 24px);overflow:auto;padding:clamp(12px,3vw,24px)}
+.receipt-dialog-top{display:flex;align-items:start;justify-content:space-between;gap:12px}
+.receipt-dialog-top h2{margin:0}
+.receipt-dialog-top button{min-height:44px;flex:none}
+.receipt-tools{display:flex;flex-wrap:wrap;gap:4px 12px;margin-block:8px}
+.receipt-tools>*{min-height:44px;display:inline-flex;align-items:center}
+.receipt-tools button[aria-pressed="true"]{font-weight:750;text-decoration:underline;text-underline-offset:4px}
+.receipt-viewport:empty{display:none}
+.receipt-viewport{overflow:auto;max-block-size:55dvh;background:rgba(90,91,85,.1);border-radius:8px}
+.receipt-viewport img{display:block;margin:auto;max-inline-size:100%;max-block-size:55dvh;object-fit:contain}
+.receipt-viewport.receipt-full img{max-inline-size:none;max-block-size:none;width:auto;height:auto;margin:0}
+#app .treasury-transfer-details{min-width:0}
+#app .treasury-transfer-details label{display:grid;gap:5px;margin-block:9px}
+#app .treasury-credit{font-weight:700;overflow-wrap:anywhere}
+#app .document-check{width:min(100%,680px);margin-inline:auto}
+#app .document-check .live-form{width:100%;min-width:0}
+@media(max-width:600px){
+ #app .guest-hero{min-height:0;padding:23px 18px;gap:8px}
+ #app .guest-hero h1{font-size:clamp(34px,10vw,48px)!important;line-height:1.08}
+ #app .guest-actions{padding-block:2px}
+}

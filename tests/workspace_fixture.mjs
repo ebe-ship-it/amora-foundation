@@ -56,7 +56,7 @@ export async function exercise(source, route, options={}) {
   const mount=new Function("document","window","location","navigator","localStorage","URLSearchParams","requestAnimationFrame","cancelAnimationFrame","history",safeSource+"\nreturn mountPortal;")(document,win,loc,{connection:{saveData:true}},{getItem:()=>null,setItem:()=>{}},class{get(){return null;}},()=>0,()=>{},{replaceState(){}});
   const control=mount(host,api,{intakeLocked:!options.intake,document:async()=>{}});
   await control.start();
-  if(["/admin","/member","/members","/treasurer","/staff","/it"].includes(route))await control.signedIn({id:"fixture-auth",factors:[]});
+  if(["/admin","/member","/members","/treasurer","/staff"].includes(route))await control.signedIn({id:"fixture-auth",factors:[]});
   return {host,control,calls,html:()=>host.toHTML(),main:()=>host.querySelector("main"),go:async name=>{await control.go(name);if(host.querySelector("main").textContent.includes("Unable to load"))throw Error(host.querySelector("main").textContent);}};
 }
 

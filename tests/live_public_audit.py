@@ -24,11 +24,10 @@ PAGES = {
     "/admin": "Welcome to AMORA.",
     "/treasurer": "Welcome to AMORA.",
     "/staff": "Welcome to AMORA.",
-    "/it": "Welcome to AMORA.",
 }
 AXE = Path(os.environ["AMORA_AXE_PATH"]).read_text() if os.getenv("AMORA_AXE_PATH") else None
 SHOTS = Path(os.environ["AMORA_SCREENSHOTS"]) if os.getenv("AMORA_SCREENSHOTS") else None
-LOGIN_ROUTES = {"/member", "/admin", "/treasurer", "/staff", "/it"}
+LOGIN_ROUTES = {"/member", "/admin", "/treasurer", "/staff"}
 
 
 async def audit():
@@ -83,6 +82,7 @@ async def audit():
                             footer=page.locator(".amora-home-footer")
                             assert await footer.get_by_role("link",name="My tickets",exact=True).get_attribute("href") == "/member#Tickets"
                             assert await hero.evaluate("""n => {const a=n.querySelector('.amora-home-actions').getBoundingClientRect();const b=n.querySelector('.amora-home-scene').getBoundingClientRect();return a.right <= b.left+1 || a.bottom <= b.top+1;}""")
+                            assert await hero.evaluate("""n => {const bottom=n.getBoundingClientRect().bottom;return bottom >= innerHeight-2 && (innerHeight < 480 || bottom <= innerHeight+4);}"""), "Landing did not fit first screen"
                             if width <= 430:
                                 assert await footer.evaluate("n => n.getBoundingClientRect().height < 225")
                             access=footer.locator("summary").get_by_text("Portal access",exact=True)

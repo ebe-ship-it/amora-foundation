@@ -13,7 +13,7 @@ check(member.main().textContent.includes("Payment submissions"),"status");
 if(!empty)check(member.main().textContent.includes("Reply to treasurer"),"reply");
 await member.control.chooseWorkspace("Treasurer");check(member.main().textContent.includes("awaiting verification"),"treasury overview");
 await member.go("Payment queue");check(member.main().textContent.includes("New payment proofs"),"new queue");
-if(!empty)check(member.main().textContent.includes("Confirmed M-Pesa reference"),"review fields");
+if(!empty)check(member.main().textContent.includes("Another treasurer needs to review it"),"own proof cannot be reviewed");
 if(!empty)check(member.main().textContent.includes("Send ticket")&&member.main().textContent.includes("Fixture Named Guest"),"verified group handoff");
 for(const page of ["Ledger","Finance history","Expenses"]){await member.go(page);check(!member.main().textContent.includes("Unable to load"),page);}
 await member.control.chooseWorkspace("Home");

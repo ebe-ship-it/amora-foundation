@@ -465,6 +465,9 @@ def run():
                 image.save(buffer, format="PNG")
                 evidence = {"name":"fixture-proof.png","mimeType":"application/octet-stream","buffer":buffer.getvalue()}
                 payer.get_by_label("Receipt file (up to 4 MB)").set_input_files(evidence)
+                preview=payer.locator(".receipt-file-preview")
+                expect(preview).to_contain_text("Not sent yet.")
+                expect(preview.get_by_role("img",name="Selected receipt preview")).to_be_visible()
                 payer.get_by_text("Add receipt details (optional)",exact=True).click()
                 payer.get_by_label("Amount in TZS",exact=True).fill("0")
                 payer.get_by_text("Add receipt details (optional)",exact=True).click()
@@ -473,6 +476,7 @@ def run():
                 must_succeed(submitted.value, "Submit proof")
                 try:
                     expect(payer.get_by_text("Proof submitted",exact=True)).to_be_visible()
+                    expect(payer.locator(".proof-received")).to_contain_text("Waiting for treasurer approval.")
                 except AssertionError as error:
                     feedback = payer.locator(".form-feedback:visible").all_text_contents()
                     raise AssertionError(f"Proof response was successful but the portal did not confirm it: {feedback}") from error
@@ -530,6 +534,26 @@ def run():
                 guest_context.close()
                 party_review = finance.locator(".proof-review-card").filter(has_text="Fixture Sponsored Guest")
                 expect(party_review).to_contain_text("50,000")
+                for width in (320,390,1440):
+                    finance.set_viewport_size({"width":width,"height":780})
+                    party_review.get_by_role("button",name="View receipt",exact=True).click()
+                    receipt=finance.get_by_role("dialog",name="Payment receipt",exact=True)
+                    picture=receipt.get_by_role("img",name="Submitted payment evidence")
+                    expect(picture).to_be_visible()
+                    assert receipt.evaluate("el=>el.getBoundingClientRect().width<=innerWidth")
+                    assert picture.evaluate("el=>el.getBoundingClientRect().width<=el.parentElement.clientWidth+1")
+                    receipt.get_by_role("button",name="Full size",exact=True).click()
+                    expect(receipt.get_by_role("button",name="Full size",exact=True)).to_have_attribute("aria-pressed","true")
+                    assert picture.evaluate("el=>Math.abs(el.getBoundingClientRect().width-el.naturalWidth)<2")
+                    with finance.expect_download() as downloaded:
+                        receipt.get_by_role("link",name="Download receipt",exact=True).click()
+                    assert Path(downloaded.value.path()).read_bytes()==buffer.getvalue()
+                    receipt.get_by_role("button",name="Fit to screen",exact=True).click()
+                    finance.keyboard.press("Escape")
+                    expect(receipt).to_have_count(0)
+                party_review.get_by_label("Amount received (TZS)").fill("50000")
+                party_review.get_by_role("button",name="Approve",exact=True).click()
+                expect(party_review.get_by_label("M-Pesa reference")).to_be_visible()
                 assert not rpc(finance, "send_member_event_tickets", {"p_id":proof}).ok
                 assert rpc(finance, "start_payment_proof_review", {"p_id":proof}).ok
                 args = {"p_id":proof,"p_amount":50000,"p_reference":"AMORATEST01",
@@ -643,8 +667,25 @@ def run():
                 must_succeed(rpc(finance,"reverse_verified_payment",{"p_id":proof,"p_reason":"Synthetic reversal test"}),"Reverse paid party in isolation")
                 for revoked_token in (ticket,sponsored_ticket):
                     assert rpc(scanner,"staff_scan",{"p_event":FIXTURE_EVENT,"p_token":revoked_token,"p_admit":True}).json()[0]["result"]=="revoked"
+                finance.goto(ORIGIN + "/treasurer#Expenses")
+                finance.get_by_label("Expense amount (TZS)").fill("2468")
+                finance.get_by_role("button",name="Send for approval",exact=True).click()
+                expect(finance.get_by_text("Expense sent for approval.",exact=True)).to_be_visible()
+                expense=finance.locator(".live-line").filter(has_text="Foundation expense").filter(has_text="2,468")
+                expect(expense).to_contain_text("pending")
+                notices="/api/rest/v1/notifications?select=id,message&title=eq.Foundation%20expense%20approved"
+                assert all("2468" not in n["message"] for n in browser_request(payer,notices).json())
+                records=browser_request(finance,"/api/rest/v1/expenses?select=id&amount_tzs=eq.2468")
+                must_succeed(records,"Read isolated expense")
+                expense_id=records.json()[0]["id"]
+                must_succeed(rpc(administrator,"review_expense",{"p_id":expense_id,"p_approve":True}),"Approve isolated expense")
+                assert [n["message"] for n in browser_request(payer,notices).json()].count("AMORA recorded an approved expense of TZS 2468.")==1
+                finance.reload()
+                expect(finance.get_by_text("Approved expense total",exact=True)).to_be_visible()
                 scanner.goto(ORIGIN + "/it")
-                expect(scanner.get_by_role("heading", name="IT workspace", exact=True)).to_be_visible()
+                expect(scanner).to_have_url(re.compile(r"/member(?:#Home)?$"))
+                expect(scanner.get_by_role("combobox",name="Switch workspace")).to_be_visible()
+                expect(scanner.get_by_role("option", name="IT", exact=True)).to_have_count(0)
 
                 must_succeed(settings(administrator, "member", open=False), "Close isolated member intake")
                 assert upload_fixture(payer, buffer.getvalue()) == 403
@@ -679,7 +720,7 @@ def run():
                     context.close()
                 camera_browser.close()
                 browser.close()
-            print("Isolated Supabase checks completed for issued login, password-confirmed settings, upload, duplicate prevention, RLS, verification, PDF, QR image and simulated camera input, IT access and sign-out.")
+            print("Isolated Supabase checks completed for issued login, password-confirmed settings, upload, duplicate prevention, RLS, verification, PDF, QR image and simulated camera input, legacy IT redirect and sign-out.")
             if os.getenv("AMORA_RUN_PUBLIC_MATRIX") == "1":
                 subprocess.run(["python", "tests/live_public_audit.py"], env=dict(os.environ, AMORA_BASE_URL=ORIGIN), check=True)
         finally:

@@ -4,35 +4,34 @@ import { signOutKey } from "./api.mjs";
 export function mountPortal(host, api, adapters = {}) {
   const routes={members:{label:"Member",home:"Home"},admin:{label:"Administrator",home:"Admin",roles:["admin","owner"]},treasurer:{label:"Treasurer",home:"Treasurer",roles:["treasurer"]},staff:{label:"Event staff",home:"Event staff",roles:["staff"]},guest:{label:"Guest",home:"Home"}};
   const path=location.pathname.replace(/\/+$/,"").split("/")[1]||"";
-  const route=["member","members","staff","treasurer","it"].includes(path)?"members":Object.hasOwn(routes,path)?path:"";
+  const route=["member","members","staff","treasurer"].includes(path)?"members":Object.hasOwn(routes,path)?path:"";
   const scope=route&&route!=="guest"?routes[route]:null;
-  const legacyHome=path==="staff"?"Event staff":path==="treasurer"?"Treasurer":path==="it"?"IT workspace":null;
-  const portalName=({staff:"Event staff",treasurer:"Treasury",it:"IT"})[path]||scope?.label||"Member";
+  const legacyHome=path==="staff"?"Event staff":path==="treasurer"?"Treasurer":null;
+  const portalName=({staff:"Event staff",treasurer:"Treasury"})[path]||scope?.label||"Member";
   let workspaceHome=route==="admin"?"Admin":"Home";
-  const workspaces=[["Home","Member",null],["Event staff","Event staff","staff"],["Treasurer","Treasury","treasurer"],["IT workspace","IT","it"]];
+  const workspaces=[["Home","Member",null],["Event staff","Event staff","staff"],["Treasurer","Treasury","treasurer"]];
   const memberPages=["Home","Member events","Tickets","Giving","Membership","Certificates","Updates","Tasks","Gallery"];
   let user=null, person=null, roles=[], permitted=[], intake=false, page=scope?"Sign in":path==="guest"?"Guest":path==="events"?"Public events":path==="gallery"?"Gallery":path==="verify"?"Verify":path==="setup"?"Setup":path==="guide"?"Guide":path==="credits"?"Credits":"Home", sequence=0, busy=false;
   let cleanups=[];
-  let menuOpen=false,menuButton=null,menuSync=null,memberPayments=false,paymentDestination="general",lastSubmittedProof=null,selectedAdminEvent=null;
+  let menuOpen=false,menuButton=null,menuSync=null,memberPayments=false,paymentDestination="general",recentSubmittedProof=null,selectedAdminEvent=null;
   const adminPages=["Admin","People","Events","Admin giving","Communications","Guest inbox","Recognition","Manage gallery","Settings"];
   const dailyAdminTabs=["Admin","People","Events","Manage gallery"];
   const treasuryPages=["Treasurer","Payment queue","Ledger","Finance history","Expenses","Finance reports"];
   const pageLabels={"Public events":"Events",Admin:"Overview","Admin giving":"Giving & expenses","Guest inbox":"Guest message archive",Treasurer:"Overview","Event staff":"Check-in","Member events":"Events",Tickets:"Tickets",Account:"Profile & settings",Home:"Home","Manage gallery":"Gallery management","Payment queue":"Payment verification","Finance history":"Payment history","Finance reports":"Reports"};
   const labelFor=name=>pageLabels[name]||name;
-  const workspaceFor=name=>treasuryPages.includes(name)?"Treasurer":name==="Event staff"?"Event staff":name==="IT workspace"?"IT workspace":adminPages.includes(name)?"Admin":memberPages.includes(name)?"Home":workspaceHome;
+  const workspaceFor=name=>treasuryPages.includes(name)?"Treasurer":name==="Event staff"?"Event staff":adminPages.includes(name)?"Admin":memberPages.includes(name)?"Home":workspaceHome;
   const workspaceLabel=()=>workspaceHome==="Admin"?"Administration":workspaces.find(x=>x[0]===workspaceHome)?.[1]||"Member";
   const adminIcons={"Public events":"Tickets","Member events":"Tickets",Certificates:"Membership",Tasks:"Updates",Settings:"Account",People:"Account",Events:"Tickets","Admin giving":"Giving",Communications:"Updates","Guest inbox":"Updates",Recognition:"Membership","Payment queue":"Giving",Ledger:"Treasurer","Finance history":"Treasurer",Expenses:"Treasurer",Guest:"Giving",Verify:"Admin"};
   function allowedTabs(){
     if(!user)return scope?[]:["Home","Public events","Gallery","Verify"];
     if(!inScope())return ["Account"];
     if(route==="admin")return [...adminPages,"Account"];
-    return [...memberPages,...(can("staff")?["Event staff"]:[]),...(can("treasurer")?treasuryPages:[]),...(roles.includes("it")?["IT workspace"]:[]),"Account"];
+    return [...memberPages,...(can("staff")?["Event staff"]:[]),...(can("treasurer")?treasuryPages:[]),"Account"];
   }
   function visibleTabs(){
     const allowed=allowedTabs();if(!user||!inScope()||route==="admin")return allowed;
     if(workspaceHome==="Treasurer")return allowed.filter(p=>treasuryPages.includes(p)||p==="Account");
     if(workspaceHome==="Event staff")return allowed.filter(p=>p==="Event staff"||p==="Account");
-    if(workspaceHome==="IT workspace")return allowed.filter(p=>p==="IT workspace"||p==="Updates"||p==="Tasks"||p==="Account");
     return allowed.filter(p=>memberPages.includes(p)||p==="Account");
   }
   async function chooseWorkspace(next){
@@ -159,7 +158,7 @@ export function mountPortal(host, api, adapters = {}) {
     let rows=await api.rows("people",{select:"id,auth_id,login_id,full_name,kind,status,created_at,must_change_password",auth_id:"eq."+user.id,limit:"1"});
      person=rows[0]||null;
     if(!active())throw Object.assign(Error("Your AMORA account has not been issued or is inactive."),{status:403});
-    roles=(await api.rpc("portal_roles")||[]).map(r=>typeof r==="string"?r:r.portal_roles).filter(Boolean);
+    roles=(await api.rpc("portal_roles")||[]).map(r=>typeof r==="string"?r:r.portal_roles).filter(role=>role&&role!=="it");
     permitted=(await Promise.all(roles.map(async role=>await api.rpc("has_role",{wanted:role})===true?role:null))).filter(Boolean);
     try{memberPayments=await api.rpc("member_payments_open")===true;}catch{memberPayments=false;}
   }
@@ -182,8 +181,18 @@ export function mountPortal(host, api, adapters = {}) {
   const header=e("header","","app-header live-header");const main=e("main","","wrap");main.id="content";main.tabIndex=-1;
   const nav=e("nav","","live-nav");nav.setAttribute("aria-label","Portal navigation");
   host.replaceChildren(header,nav,main);
+  if(typeof ResizeObserver==="function"){
+    const headerSize=new ResizeObserver(()=>{
+      if(!host.isConnected){headerSize.disconnect();return;}
+      if(host.classList.contains("home-editorial-mode")){
+        const height=header.getBoundingClientRect().height;
+        if(height>0)host.style.setProperty("--home-header-block",height+"px");
+      }
+    });
+    headerSize.observe(header);
+  }
   function drawShell(){
-    host.dataset.workspace=page==="Guest"?"guest":workspaceHome==="Admin"?"admin":workspaceHome==="Treasurer"?"treasury":workspaceHome==="Event staff"?"staff":workspaceHome==="IT workspace"?"it":user?"member":"public";
+    host.dataset.workspace=page==="Guest"?"guest":workspaceHome==="Admin"?"admin":workspaceHome==="Treasurer"?"treasury":workspaceHome==="Event staff"?"staff":user?"member":"public";
     host.classList.toggle("signed-in",!!user);host.classList.toggle("workspace-layout",!!user);
     host.classList.toggle("public-mode",!user&&!scope);host.classList.toggle("login-mode",!user&&!!scope);
     const editorialHome=!user&&!scope&&page==="Home";host.classList.toggle("home-editorial-mode",editorialHome);
@@ -222,7 +231,7 @@ export function mountPortal(host, api, adapters = {}) {
       const switcher=e("select","","role-switcher");switcher.setAttribute("aria-label","Switch workspace");
       const entries=workspaces.filter(([id,label,role])=>!role||roles.includes(role));
       if(admin())entries.push(["Admin","Administration",null]);
-      for(const [id,label,role] of entries){const o=e("option",label+(role&&role!=="it"&&!can(role)?" · locked":""));o.value=id;switcher.append(o);}
+      for(const [id,label,role] of entries){const o=e("option",label+(role&&!can(role)?" · locked":""));o.value=id;switcher.append(o);}
       switcher.value=workspaceHome;switcher.addEventListener("change",()=>{const next=switcher.value;void chooseWorkspace(next).catch(error=>{report(error.message,true);drawShell();});});
       actions.prepend(switcher);
     }
@@ -241,7 +250,7 @@ export function mountPortal(host, api, adapters = {}) {
     }else nav.replaceChildren(label,...tabs.map(navButton));
     if(user){
       if(inScope()&&!compactAdmin){const links=e("div","","portal-switch");links.append(e("span","SWITCH WORKSPACE","eyebrow"));
-        for(const [id,label,role] of workspaces.filter(w=>!w[2]||roles.includes(w[2])))links.append(button(label+(role&&role!=="it"&&!can(role)?" · locked":""),()=>chooseWorkspace(id),"quiet-button"));
+        for(const [id,label,role] of workspaces.filter(w=>!w[2]||roles.includes(w[2])))links.append(button(label+(role&&!can(role)?" · locked":""),()=>chooseWorkspace(id),"quiet-button"));
         if(admin()&&route!=="admin")links.append(href("Administration","/admin"));nav.append(links);
       }
       const end=e("div","","workspace-nav-end");end.append(button("Help",()=>openPageHelp(),"quiet-button"),button("Sign out",signOut,"quiet-button"));nav.append(end);
@@ -321,9 +330,8 @@ export function mountPortal(host, api, adapters = {}) {
     treasurer:[["Your treasury workspace","Open Payment verification to see submitted receipts."],["Check the real transaction","Compare receipt details against the actual M-Pesa records. Review duplicate-reference hints; a hint alone does not prove fraud."],["Confirm or ask a question","Verify only a confirmed transfer. If information is missing, request clarification or reject with a reason."],["Reports and ledger","Use Ledger and Reports for recorded balances and PDF exports. Expenses require separate approval."]],
     staff:[["Choose your assigned event","Open Check-in and select the correct event."],["Scan a ticket","Tap Start camera and allow camera permission. Alternatively upload a QR image or enter the ticket code."],["Verify then admit","Tap Verify ticket, then Confirm admission only when the ticket is eligible. Already admitted tickets cannot be used twice."],["Check your activity","Attendance includes all assigned scanners and refreshes every 20 seconds. Keep ticket codes private."]],
     guest:[["Welcome to AMORA","You do not need an account to use guest access."],["Find your event","View the invited events and official payment instructions. New submissions are available only when guest intake is open."],["Keep your reference private","After submitting evidence, save the private reference to check your receipt or ticket. Never share it."]],
-    it:[["Your IT workspace","Use the workspace selector to move between your assigned duties and member access."],["See assigned work","Open Tasks and Updates to review requests and track your responsibilities."],["Access is role-based","IT duties do not automatically grant financial or administrative permissions. Contact leadership for help."]],
   };
-  const currentTour=()=>!user?page==="Guest"?"guest":"public":workspaceHome==="Admin"?"admin":workspaceHome==="Treasurer"?"treasurer":workspaceHome==="Event staff"?"staff":workspaceHome==="IT workspace"?"it":"members";
+  const currentTour=()=>!user?page==="Guest"?"guest":"public":workspaceHome==="Admin"?"admin":workspaceHome==="Treasurer"?"treasurer":workspaceHome==="Event staff"?"staff":"members";
   function tourPanel(kind,{replay=false,onFinish=()=>{}}={}){
     const steps=tourCopy[kind]||guideSteps[kind]||guideSteps.public;
     const key="amora.walkthrough.v3:"+(person?.id||"visitor")+":"+kind;
@@ -360,7 +368,7 @@ export function mountPortal(host, api, adapters = {}) {
     const intro=e("div","","login-intro");
     const mark=e("img");mark.src="/assets/amora-emblem.svg";mark.alt="AMORA emblem";mark.width=64;mark.height=64;
     intro.append(mark,e("span",portalName+" portal","eyebrow"),e("h1","Welcome to AMORA."),e("p","For the youth. For the future."));
-    const info=e("div","","login-panel");const help=e("div","","login-utility");help.append(button("Need help?",()=>openPageHelp(),"quiet-button"),button("New here? Start guide",()=>replayTour(path==="staff"?"staff":path==="treasurer"?"treasurer":path==="it"?"it":route==="admin"?"admin":"members"),"section-link"),href("Back to homepage","/","back-link"));info.append(p,e("p","Use your issued AMORA ID and password. No email required.","login-help"),help);
+    const info=e("div","","login-panel");const help=e("div","","login-utility");help.append(button("Need help?",()=>openPageHelp(),"quiet-button"),button("New here? Start guide",()=>replayTour(path==="staff"?"staff":path==="treasurer"?"treasurer":route==="admin"?"admin":"members"),"section-link"),href("Back to homepage","/","back-link"));info.append(p,e("p","Use your issued AMORA ID and password. No email required.","login-help"),help);
     const layout=e("div","","login-layout");layout.append(intro,info);return layout;
   }
   function accountView(){
@@ -436,7 +444,7 @@ export function mountPortal(host, api, adapters = {}) {
     const configured=String(adapters.publicContact||"").trim();
     const phone=/^\+[1-9]\d{7,14}$/.test(configured)?configured:"";
     const contact=section("Contact AMORA administration");contact.id="guest-contact";
-    if(!phone){contact.append(e("p","AMORA hasn’t published an administration number yet. If you were invited, ask the person who invited you for event details. Don’t send money or payment proof to an unverified number.","muted"));return contact;}
+    if(!phone){contact.append(e("p","An official contact number isn’t listed yet. If someone invited you, ask them to connect you with AMORA. Please don’t pay or send a screenshot to a number you haven’t verified.","muted"));return contact;}
     const links=e("div","","guest-contact-links");
     links.append(href("Call AMORA administration","tel:"+phone,"portal-link"),href("WhatsApp AMORA administration","https://wa.me/"+phone.slice(1),"portal-link"));
     contact.append(e("strong",phone),e("p","Call or WhatsApp us about an event or ticket. Please don’t share your PIN or password."),links);
@@ -444,7 +452,7 @@ export function mountPortal(host, api, adapters = {}) {
   }
   async function guestView(){
     const content=box(),hero=e("section","","guest-hero");hero.append(e("span","YOU ARE INVITED","eyebrow"),e("h1","Come as you are."),
-      e("p","Find out how to contact AMORA about an event or retrieve an existing ticket. You don’t need an account."));
+      e("p","Have an event question or need a ticket you’ve already booked? We’re happy to help. No account needed."));
     content.append(hero);const actions=e("div","","guest-actions");
     for(const [label,target,style] of [["Contact AMORA administration","guest-contact","primary"],["Check an existing ticket","guest-status","section-link"]])actions.append(button(label,()=>{
       const dest=content.querySelector("#"+target);if(!dest)return;
@@ -556,18 +564,22 @@ export function mountPortal(host, api, adapters = {}) {
     if(user){
       const [events,notifications,proofs]=await Promise.all([getUpcoming(),own("notifications"),own("payment_proofs",proofColumns)]);
       const welcome=e("section","","member-hero compact-member-hero");
-      welcome.append(e("span","MEMBER WORKSPACE","eyebrow"),e("h1","Welcome, "+person.full_name+"."),e("span",person.login_id,"member-id-chip"));
+      welcome.append(e("span","MEMBER WORKSPACE","eyebrow"),e("h1","Welcome, "+person.full_name+"."),e("p","See what’s next, check your contributions, and save your event tickets."),e("span",person.login_id,"member-id-chip"));
       const news=section("Your updates",...list(notifications.slice().sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,2),"No new updates.",n=>row(n.title,n.message)));
       news.append(button("View notifications",()=>go("Updates"),"section-link"));
-      const pending=proofs.filter(p=>["submitted","clarification"].includes(p.status)).length;
+      const pending=proofs.filter(p=>p.status==="submitted").length;
+      const replyCount=proofs.filter(p=>p.status==="clarification").length;
       const statusCard=section("Giving status",e("p",pending?(pending+" proof"+(pending===1?"":"s")+" awaiting review."):"No proofs awaiting review."),button("View giving",()=>go("Giving"),"section-link"));
+      if(replyCount)statusCard.append(e("p",replyCount+(replyCount===1?" proof needs":" proofs need")+" a reply from you.","notice"));
       const quick=groupGrid([
         shortcut("Membership","Membership card","Card and achievements"),
         shortcut("Tickets","My tickets","Save an issued pass"),
+        shortcut("Giving","Giving and receipts","Send or check payment proof"),
         shortcut("Tasks","Assigned tasks","See what needs attention"),
       ]);
       const steps=firstSteps();
-      return box(welcome,...(steps?[steps]:[]),memberEventSection(events),e("h2","Quick actions"),quick,news,statusCard);
+      const updates=e("div","","member-home-updates");updates.append(statusCard,news);
+      return box(welcome,...(steps?[steps]:[]),e("h2","Quick actions"),quick,memberEventSection(events),updates);
     }
 
     const home=e("div","","amora-home");
@@ -673,6 +685,30 @@ export function mountPortal(host, api, adapters = {}) {
     return details;
   }
 
+  function privateReceiptPreview(upload) {
+    const preview=e("div","","receipt-file-preview");preview.hidden=true;
+    const info=e("div","","receipt-file-info"),name=e("strong"),note=e("p","","muted");
+    info.append(name,note);info.setAttribute("role","status");
+    let imageUrl=null;
+    function release(){if(imageUrl){URL.revokeObjectURL(imageUrl);imageUrl=null;}}
+    upload.addEventListener("change",()=>{
+      release();preview.replaceChildren();
+      const file=upload.files?.[0];preview.hidden=!file;if(!file)return;
+      name.textContent=file.name;
+      const picture=["image/png","image/jpeg","image/webp"].includes(file.type)||((!file.type||file.type==="application/octet-stream")&&/\.(?:png|jpe?g|webp)$/i.test(file.name));
+      const valid=file.size>=8&&file.size<=4*1024*1024;
+      note.textContent=!valid?"Choose a non-empty file of up to 4 MB.":"Selected on this device. Not sent yet.";
+      if(picture&&valid){
+        imageUrl=URL.createObjectURL(file);
+        const thumb=e("img");thumb.src=imageUrl;thumb.alt="Selected receipt preview";thumb.width=58;thumb.height=58;
+        thumb.addEventListener("error",()=>thumb.remove(),{once:true});preview.append(thumb);
+      }
+      preview.append(info);
+    });
+    cleanups.push(release);
+    return preview;
+  }
+
   async function givingView(){
     if(!active())throw Error("An active account is required.");
     const destination=memberPayments?await api.rpc("member_payment_destination"):null;
@@ -687,7 +723,14 @@ export function mountPortal(host, api, adapters = {}) {
     const pendingPanel=e("div","","pending-summary");pendingPanel.append(box(e("span","AWAITING REVIEW","eyebrow"),e("strong",String(pending.length+awaiting.length)),e("p","Proofs awaiting review. Only verified payments count toward your total.","muted")));if(needsReply.length)pendingPanel.append(box(e("span","ACTION NEEDED","eyebrow"),e("strong",String(needsReply.length)),e("p","Treasury needs more information. Open Payment submissions below to see what was requested.","muted")));content.append(pendingPanel);
     const guide=e("section","","payment-guide proof-journey");guide.append(e("span","MEMBER GIVING","eyebrow"),e("h2","How to pay with M-Pesa"),e("p","Thank you for supporting AMORA. You’ll send the money in M-Pesa and share your screenshot here. The website doesn’t take the payment.","muted"));
     const selected=paymentDestination;paymentDestination="general";
-    if(lastSubmittedProof&&proofs.some(p=>p.id===lastSubmittedProof&&p.status==="submitted")){const received=e("div","","proof-received");received.setAttribute("role","status");received.append(statusArt("completion-check"),e("strong","Proof submitted"),e("p","Thank you. Your screenshot is ready for the treasurer to check. We’ll update your status here."));guide.append(received);lastSubmittedProof=null;}
+    const recent=recentSubmittedProof?.personId===person.id?recentSubmittedProof:null;
+    const recentRow=recent&&proofs.find(p=>p.id===recent.id);
+    if(recent&&(!recentRow||recentRow.status==="submitted")){
+      const received=e("div","","proof-received");received.setAttribute("role","status");
+      received.append(statusArt("completion-check"),e("strong","Proof submitted"),e("p","Receipt sent. Waiting for treasurer approval. Follow its progress under Payment submissions."));
+      received.append(button("View submitted receipt",()=>openPaymentEvidence(recent.id,"Your submitted receipt"),"section-link"));
+      guide.append(received);
+    }else if(recent)recentSubmittedProof=null;
     const step=(number,title,detail)=>{const section=e("div","","proof-step");section.append(e("span",String(number),"proof-number"),box(e("h3",title),e("p",detail,"muted")));return section;};
     const first=step(1,"Choose what you’re paying for","Pick an event, a campaign or General giving. We’ll show the amount when there’s a set price.");
     const picker=e("select");picker.setAttribute("aria-label","Payment purpose");
@@ -761,13 +804,14 @@ export function mountPortal(host, api, adapters = {}) {
         const hint=value(f,"suggested_"+name);if(hint)data.append("suggested_"+name,hint);
       }
       const result=await api.submitProof(data);
-      if(!result?.id)throw Error("Submission not confirmed. Retry the same file.");
-      if(!result.existing&&result.status==="submitted")lastSubmittedProof=result.id;
-      const received=result.existing?"This proof is already in your submission history.":"Proof received. Track its status below.";
+      if(!result?.id||(!result.existing&&result.status!=="submitted"))throw Error("Submission not confirmed. Retry the same file.");
+      if(result.status==="submitted")recentSubmittedProof={id:result.id,personId:person.id};
+      const received=result.existing?"This proof is already in your submission history.":"Receipt sent. Waiting for treasurer approval.";
       report(received);await render();if(status.hidden)report(received);
     },"Submit proof",!paymentOpen);
     proof.id="member-proof";proof.noValidate=true;
     const fileField=proof.querySelector('input[name="evidence"]');
+    if(fileField)proof.insertBefore(privateReceiptPreview(fileField),fileField.parentElement.nextSibling);
     if(fileField)proof.insertBefore(receiptHints(fileField),proof.querySelector('[type="submit"]'));
     third.append(proof);
     if(paymentOpen)guide.append(first,second,third,section("What happens next?",
@@ -786,7 +830,7 @@ export function mountPortal(host, api, adapters = {}) {
     }
     content.insertBefore(guide,pendingPanel);
     const submissions=section("Payment submissions",...list(proofs.filter(p=>p.status!=="verified"),"Your submitted proofs will appear here.",p=>{
-      const item=row(p.purpose,proofLabel(p)+" · "+date(p.created_at));if(p.review_reason)item.append(e("p",p.review_reason,"notice"));if(p.status==="clarification")item.append(formDisclosure(form("Reply to treasurer",[field("message","Your reply","textarea",{maxLength:1000})],f=>action("reply_payment_proof",{p_id:p.id,p_message:value(f,"message")},"Reply sent to treasury."),"Send reply"),"Reply"));if(p.member_reply)item.append(e("p","Your reply: "+p.member_reply,"muted"));if(p.status==="uploading")item.append(e("p","Retry the same file using the upload form.","muted"));return item;
+      const item=row(p.purpose,proofLabel(p)+" · "+date(p.created_at));if(p.review_reason)item.append(e("p",p.review_reason,"notice"));if(p.status==="clarification")item.append(formDisclosure(form("Reply to treasurer",[field("message","Your reply","textarea",{maxLength:1000})],f=>action("reply_payment_proof",{p_id:p.id,p_message:value(f,"message")},"Reply sent to treasury."),"Send reply"),"Reply"));if(p.member_reply)item.append(e("p","Your reply: "+p.member_reply,"muted"));if(p.status==="uploading")item.append(e("p","Retry the same file using the upload form.","muted"));else item.append(button("View submitted receipt",()=>openPaymentEvidence(p.id,"Your submitted receipt"),"section-link"));return item;
     }));content.append(submissions);
     const breakdown=section("Your giving by purpose");
     const groups=new Map();for(const p of verified){const key=p.event_id?"event:"+p.event_id:p.campaign_id?"campaign:"+p.campaign_id:"general";const label=p.event_id?"Event: "+(events.find(x=>x.id===p.event_id)?.name||p.purpose):p.campaign_id?"Campaign: "+(campaigns.find(x=>x.id===p.campaign_id)?.name||p.purpose):"General giving";const item=groups.get(key)||{label,total:0,count:0};item.total+=Number(p.amount_tzs);item.count++;groups.set(key,item);}
@@ -1059,8 +1103,8 @@ export function mountPortal(host, api, adapters = {}) {
     }
     const content=box(e("h1","Administration"),section("Membership applications",...list(apps,"No applications yet.",a=>row(a.full_name,a.reason+" · Nonfinancial contribution: "+a.skills+" · "+a.status,...(a.status==="pending"?[confirmAction("Approve & issue member credentials",async()=>{const issued=await api.issueAccount({action:"approve_guest",application:a.id});await render();showCredentials(issued);report("Membership approved. Hand credentials to the member privately.");}),confirmAction("Reject application",()=>action("review_membership",{p_application:a.id,p_approve:false},"Application rejected."))]:[])))));
     const directoryRoles=area==="People"||area==="Events"?await api.rpc("member_directory_roles"):[];
-    const roleMap=new Map((directoryRoles||[]).map(r=>[r.person_id,r.assigned_roles||[]]));
-    const assignable=[["staff","Event staff"],["treasurer","Treasurer"],["it","IT"],...(can("owner")?[["admin","Administrator"]]:[])];
+    const roleMap=new Map((directoryRoles||[]).map(r=>[r.person_id,(r.assigned_roles||[]).filter(role=>role!=="it")]));
+    const assignable=[["staff","Event staff"],["treasurer","Treasurer"],...(can("owner")?[["admin","Administrator"]]:[])];
     const issue=form("Issue AMORA credentials",[field("name","Full name","text",{maxLength:150})],async (f,n)=>{
       const created=await api.issueAccount({action:"create",name:value(f,"name"),kind:"member",roles:f.getAll("roles")});
       n.reset();await render();showCredentials(created);report("Account issued. Hand the credentials to the recipient privately.");
@@ -1269,11 +1313,11 @@ export function mountPortal(host, api, adapters = {}) {
     const dialog=e("dialog","","guide-dialog payment-evidence-dialog");
     dialog.setAttribute("aria-label",title);
     const message=e("p","Loading private evidence…","muted");message.setAttribute("role","status");
-    const preview=e("div");
+    const preview=e("div","","receipt-view"),viewport=e("div","","receipt-viewport"),tools=e("div","","receipt-tools");preview.append(tools,viewport);
     const controller=new AbortController();
     let objectUrl;
     const close=e("button","Close","primary");close.type="button";close.addEventListener("click",()=>dialog.close());
-    dialog.append(e("h2",title),...(detail?[e("p",detail)]:[]),message,preview,close);
+    const top=e("div","","receipt-dialog-top");top.append(e("h2",title),close);dialog.append(top,...(detail?[e("p",detail)]:[]),message,preview);
     dialog.addEventListener("close",()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);dialog.remove();if(opener?.isConnected)opener.focus();},{once:true});
     document.body.append(dialog);dialog.showModal();
     try{
@@ -1281,21 +1325,28 @@ export function mountPortal(host, api, adapters = {}) {
       if(!dialog.open)return;
       const original=href("Open original file",link,"section-link");
       original.target="_blank";original.rel="noopener noreferrer";original.referrerPolicy="no-referrer";
-      preview.append(original);
+      tools.append(original);
       const response=await fetch(link,{signal:controller.signal,cache:"no-store"});
       if(!response.ok)throw Error("Evidence unavailable.");
       const file=await response.blob();
       const signature=new TextDecoder().decode(await file.slice(0,5).arrayBuffer());
       if(!dialog.open)return;
+      objectUrl=URL.createObjectURL(file);
+      const download=href("Download receipt",objectUrl,"section-link");
+      const suffix={"image/png":"png","image/jpeg":"jpg","image/webp":"webp","application/pdf":"pdf"}[file.type]||(signature==="%PDF-"?"pdf":"bin");
+      download.download="amora-payment-receipt."+suffix;tools.append(download);
       if(file.type==="application/pdf"||signature==="%PDF-"){
         message.textContent="This proof is a PDF. Open the original file to view every page.";
         original.textContent="Open PDF in a new tab";
       }else if(["image/png","image/jpeg","image/webp"].includes(file.type)){
-        objectUrl=URL.createObjectURL(file);
         const image=e("img");image.alt="Submitted payment evidence";
         image.addEventListener("load",()=>{message.textContent="";},{once:true});
         image.addEventListener("error",()=>{image.remove();message.textContent="The image could not be previewed. Try opening the original file.";},{once:true});
-        preview.prepend(image);image.src=objectUrl;
+        const fit=e("button","Fit to screen","section-link"),full=e("button","Full size","section-link");
+        fit.type=full.type="button";
+        const size=expanded=>{viewport.classList.toggle("receipt-full",expanded);fit.setAttribute("aria-pressed",String(!expanded));full.setAttribute("aria-pressed",String(expanded));viewport.scrollTop=viewport.scrollLeft=0;};
+        fit.addEventListener("click",()=>size(false));full.addEventListener("click",()=>size(true));tools.prepend(fit,full);size(false);
+        viewport.setAttribute("aria-label","Receipt image");viewport.tabIndex=0;viewport.append(image);image.src=objectUrl;
       }else{
         message.textContent="This file cannot be previewed here. Open the original file to inspect it.";
       }
@@ -1394,26 +1445,41 @@ export function mountPortal(host, api, adapters = {}) {
     if(page==="Payment queue")for(const p of waiting){
       const item=e("article","","proof-review-card");item.append(e("span",proofLabel(p),"eyebrow"),e("h3",personName(p.person_id)),e("p",p.purpose+" · "+date(p.created_at),"muted"));if(p.review_reason)item.append(e("p","Previous message: "+p.review_reason,"muted"));if(p.member_reply)item.append(e("p","Member reply: "+p.member_reply,"notice"));
       showMatches(item,p);
-      item.append(button("View receipt",()=>openPaymentEvidence(p.id,"Payment evidence"),"primary"));
-      if(p.status==="submitted"&&!p.review_started_at)item.append(button("Start review",
-        ()=>action("start_payment_proof_review",{p_id:p.id},"Proof is under review."),"quiet-button"));
-      if(p.suggested_amount_tzs||p.suggested_reference||p.suggested_date)item.append(e("p",
-        ["Receipt suggestions",p.suggested_amount_tzs?money(p.suggested_amount_tzs):null,p.suggested_reference,p.suggested_date].filter(Boolean).join(" · "),"muted"));
+      item.append(button("View receipt",()=>openPaymentEvidence(p.id,"Payment receipt",p.purpose),"quiet-button"));
       const party=partyByProof.get(p.id);
       if(party)item.append(e("p",party.seats+" ticket(s) at "+money(party.unit_tzs)+" each · Exact total: "+money(party.expected_total),"notice"),
         e("p",[party.includes_member?"Member: "+personName(p.person_id):"Member already has a ticket",...(party.guest_names||[]).map(n=>"Guest: "+n)].join(" · ")));
-      const verification=form("Confirm the actual transfer",[
-        field("amount","Confirmed amount (TZS)","number",{min:"1",max:"1000000000",step:"1"}),
-        field("reference","Confirmed M-Pesa reference","text",{maxLength:100}),
-        field("paid","Confirmed payment date and time (EAT)","datetime-local"),
+      item.append(e("p","Credit to: "+p.purpose,"treasury-credit"));
+      if(p.person_id===person.id){
+        item.append(e("p","This is your own payment. Another treasurer needs to review it.","notice"));
+        proofQueue.append(item);continue;
+      }
+      const verification=form("Payment decision",[
+        field("amount","Amount received (TZS)","number",{min:"1",max:"1000000000",step:"1"}),
+        field("reference","M-Pesa reference","text",{value:p.suggested_reference||"",maxLength:100}),
+        field("paid_date","Transfer date (EAT)","date",{value:p.suggested_date||""}),
+        field("paid_time","Transfer time (EAT)","time"),
       ],async f=>{
-        const paid=new Date(value(f,"paid")+"+03:00");
-        if(Number.isNaN(paid.getTime()))throw Error("Enter a valid date.");
-        if(party&&amount(f)!==Number(party.expected_total))throw Error("The confirmed amount must match the exact group total. Request clarification instead of changing the amount.");
-        if(!window.confirm("Did you match the amount, reference and date to the transfer in the recipient’s actual M-Pesa records?"))return;
-        await action("review_payment_proof",{p_id:p.id,p_amount:amount(f),p_reference:value(f,"reference"),p_paid_at:paid.toISOString()},party?"Payment verified. Use Send ticket to issue the passes.":"Payment verified.");
-      },"Verify confirmed transfer");
-      item.append(formDisclosure(verification,"Verify payment"),formDisclosure(form("Respond to member",[field("status","Decision","text",{options:[opt("clarification","Request clarification"),opt("rejected","Reject proof")]}),field("reason","Message to member","textarea",{maxLength:1000})],f=>action("respond_payment_proof",{p_id:p.id,p_status:value(f,"status"),p_reason:value(f,"reason")},"Member notified."),"Send"),"Request clarification or reject"));
+        const paid=new Date(value(f,"paid_date")+"T"+value(f,"paid_time")+"+03:00"),received=amount(f);
+        if(Number.isNaN(paid.getTime()))throw Error("Use the time from the actual M-Pesa transfer.");
+        if(party&&received!==Number(party.expected_total))throw Error("The amount must match the event booking total. Do not credit it to a different event.");
+        if(!window.confirm("Approve "+money(received)+" for "+p.purpose+"? Confirm you matched this transfer in the recipient’s M-Pesa records."))return;
+        await action("review_payment_proof",{p_id:p.id,p_amount:received,p_reference:value(f,"reference"),p_paid_at:paid.toISOString()},party?"Payment approved. Use Send ticket to issue the passes.":"Payment approved.");
+      },"Approve");
+      const transferFields=e("details","","form-disclosure treasury-transfer-details");
+      transferFields.append(e("summary","M-Pesa details"),e("p","Confirm these details against the real transfer. Fill only what is missing.","muted"));
+      for(const name of ["reference","paid_date","paid_time"]){
+        const input=verification.elements.namedItem(name);
+        input.addEventListener("invalid",()=>{transferFields.open=true;});
+        transferFields.append(input.closest("label"));
+      }
+      verification.insertBefore(transferFields,verification.querySelector(".form-feedback"));
+      const reply=(status,label)=>form(label,[field("reason","Reason for the member","textarea",{maxLength:1000})],async f=>{
+        const reason=value(f,"reason");if(!reason)throw Error("Enter a short reason.");
+        await action("respond_payment_proof",{p_id:p.id,p_status:status,p_reason:reason},status==="rejected"?"Payment denied. Member notified.":"Member notified.");
+      },status==="rejected"?"Send denial":"Send question");
+      item.append(verification,formDisclosure(reply("rejected","Deny payment"),"Deny"));
+      if(p.status==="clarification"||p.review_started_at)item.append(formDisclosure(reply("clarification","Ask for clarification"),"Clarification"));
       proofQueue.append(item);
     }
     const readyToSend=section("Tickets ready to send");
@@ -1435,7 +1501,7 @@ export function mountPortal(host, api, adapters = {}) {
       const records=Array.from(history.querySelectorAll(".live-line"),(node,index)=>({node,record:payments[index]}));
       history.insertBefore(filtersFor(records,false),history.children[1]);
     }
-    if(entries.length)proofQueue.insertBefore(filtersFor(entries,true),proofQueue.children[1]);
+    if(entries.length)proofQueue.insertBefore(disclosure("Filter receipts",filtersFor(entries,true)),proofQueue.children[1]);
     const balance=section("Recorded ledger",e("div",money(sum(ledger)),"money big"),e("p","Ledger total, not a live bank balance.","muted"),...list(ledger,"No ledger entries.",l=>row(l.kind,money(l.amount_tzs)+" · "+date(l.created_at))));
     const exportReport=async(title,columns,records)=>{const {reportDownload}=await import("./documents.mjs");await reportDownload(title,columns,records);};
     const paymentReport=()=>exportReport("Payment register",[["Member / guest",2.5],["Purpose",2],["Amount (TZS)",1.3],["Status",1.2],["Reference",1.6],["Date",1.4]],payments.map(p=>[personName(p.person_id),p.purpose,money(p.amount_tzs),p.status,p.reference,date(p.paid_at)]));
@@ -1445,10 +1511,11 @@ export function mountPortal(host, api, adapters = {}) {
       balance.append(button("Download ledger PDF",()=>exportReport("Ledger report",[["Member / guest",2.5],["Entry type",1.4],["Amount (TZS)",1.4],["Date",1.6],["Entry reference",2]],ledger.map(l=>[l.contribution_id?names.get(l.contribution_id)||"Unavailable member":"Foundation expense",l.kind,money(l.amount_tzs),date(l.created_at),l.id])),"section-link"),button("Download payment register PDF",paymentReport,"section-link"),button("Download member contribution PDF",memberReport,"section-link"));}
     const metrics=e("div","","metrics-grid");for(const [label,value] of [["Recorded balance",money(sum(ledger))],["Proofs awaiting review",awaitingReview],["Waiting for member reply",awaitingMember],["Verified transfers",payments.filter(p=>p.status==="verified").length],["Pending expenses",expenses.filter(x=>x.status==="pending").length]]){const tile=e("div","","metric-tile");tile.append(e("p",label),e("strong",value));metrics.append(tile);}
     if(page==="Treasurer")return box(workspaceHeading("Treasurer","Review contributions and keep accurate financial records."),section("Payment review",row("Ready for review",awaitingReview+" awaiting verification"),row("Ready to send",readyParties.length+" verified ticket bookings"),row("Waiting for member reply",awaitingMember+" need a reply"),button("Review payment proofs",()=>go("Payment queue"),"primary"),button("Open reports",()=>go("Finance reports"),"section-link")),metrics,e("h2","Workspaces"),groupGrid([shortcut("Payment queue","Payment verification","Review transfer evidence"),shortcut("Ledger","Recorded ledger","Balance and PDF reports"),shortcut("Finance history","Payment history","Audited transfers and reversals"),shortcut("Expenses","Expenses","Propose and track expenses")]));
-    const expenseForm=form("Propose expense",[field("title","Expense title","text",{maxLength:180}),field("amount","Amount in TZS","number",{min:"1",max:"1000000000",step:"1"})],f=>action("propose_expense",{p_title:value(f,"title"),p_amount:amount(f)},"Expense proposed."),"Submit expense");
-    const expenseList=listWithForm(section("Expenses",...list(expenses,"No expenses.",x=>row(x.title,money(x.amount_tzs)+" · "+x.status))),[expenseForm]);
+    const expenseForm=form("Record an expense",[field("amount","Expense amount (TZS)","number",{min:"1",max:"1000000000",step:"1"}),field("title","Description (optional)","text",{maxLength:180,required:false})],f=>action("propose_expense",{p_title:value(f,"title")||"Foundation expense",p_amount:amount(f)},"Expense sent for approval."),"Send for approval");
+    const approvedExpenses=expenses.filter(x=>x.status==="approved"),pendingExpenses=expenses.filter(x=>x.status==="pending");
+    const expenseList=section("Expenses",row("Approved expense total",money(sum(approvedExpenses))),row("Awaiting approval",money(sum(pendingExpenses))),e("p","Only approved expenses count toward spending.","muted"),expenseForm,...list(expenses,"No expenses recorded.",x=>row(x.title,money(x.amount_tzs)+" · "+x.status)));
     const selected={"Payment queue":review,"Ledger":balance,"Finance history":history,"Expenses":expenseList}[page];
-    if(!selected)throw Error("Unknown treasury section");if(page==="Payment queue"){selected.prepend(e("p","Review private evidence and independently confirm the actual transfer before verifying. Never approve from a screenshot alone.","notice"));return box(workspaceHeading("Payment review","Confirm actual transfers before approving."),readyToSend,proofQueue,selected);}else compactRows(selected);
+    if(!selected)throw Error("Unknown treasury section");if(page==="Payment queue"){selected.prepend(e("p","Review private evidence and independently confirm the actual transfer before verifying. Never approve from a screenshot alone.","notice"));return box(workspaceHeading("Payment review","Confirm actual transfers before approving."),proofQueue,readyToSend,selected);}else compactRows(selected);
     return box(workspaceHeading(labelFor(page),"Authorized treasury workspace."),selected);
   }
   function scanLabel(result) {
@@ -1754,12 +1821,13 @@ export function mountPortal(host, api, adapters = {}) {
     const type=params.get("verify"),token=params.get("token")||"";
     const result=e("div","","verification-result");result.setAttribute("role","status");
     const fields=[field("kind","Document type","text",{options:[opt("member","Membership card"),opt("receipt","Contribution receipt"),opt("certificate","Certificate")],value:["member","receipt","certificate"].includes(type)?type:"member"}),field("token","Verification token","text",{maxLength:36,value:token})];
-    const verify=async (kind,token)=>{if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(token))throw Error("Enter the UUID verification token from the document QR code.");
+    const verify=async (kind,token)=>{if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(token))throw Error("Paste the full verification code from your AMORA document.");
       const valid=await api.rpc("verify_document",{p_kind:kind,p_token:token},false);
       result.replaceChildren(e("strong",valid===true?"Document verified":"Invalid or revoked document"),e("p","Verification checks the current AMORA record, not the appearance of the document."));
       result.dataset.valid=String(valid===true);
     };
-    const content=box(e("h1","Verify a document"),e("p","Scan the QR printed on your membership card, receipt or certificate, or paste its verification token below. Staff check event tickets separately at the entrance.","muted"),form("Document verification",fields,f=>verify(value(f,"kind"),value(f,"token")),"Verify document"),result);
+    const content=box(e("h1","Verify a document"),e("p","Scan the QR on your AMORA document or paste its verification code below. For event tickets, show your QR to staff at the entrance.","muted"),form("Document verification",fields,f=>verify(value(f,"kind"),value(f,"token")),"Verify document"),result);
+    content.classList.add("document-check");
     if(["member","receipt","certificate"].includes(type)&&token)void verify(type,token).catch(error=>{result.textContent=error.message;});
     return content;
   }
@@ -1859,7 +1927,6 @@ export function mountPortal(host, api, adapters = {}) {
       else if(page==="Finance reports")result=await financialReportsView();
       else if(treasuryPages.includes(page))result=await treasurerView();
       else if(page==="Event staff")result=await staffView();
-      else if(page==="IT workspace"&&roles.includes("it"))result=box(workspaceHeading("IT workspace","Your assigned technology duties."),section("Your work",e("p","Review the technology tasks assigned to you. To contact support, use Updates; IT access does not grant access to the administration inbox."),groupGrid([shortcut("Tasks","Assigned tasks","Open your own work list"),shortcut("Updates","Updates and support","View your requests and messages")]),button("Return to member home",()=>chooseWorkspace("Home"),"section-link")));
       else result=section("Unavailable",e("p","You are not authorized for this page."));
     }catch(error){result=section("Unable to load",e("p",error?.message||"The request failed."),button("Try again",render,"primary"),button("Back to overview",()=>user?go(inScope()?workspaceHome:"Account"):go("Home"),"section-link"));}
     if(version===sequence){
@@ -1871,7 +1938,7 @@ export function mountPortal(host, api, adapters = {}) {
         for(const node of [...result.querySelectorAll("form")]){const parent=node.parentNode,next=node.nextSibling;const fold=formDisclosure(node);parent.insertBefore(fold,next);}
         compactRows(result);
       }
-      if((user&&inScope()&&["Admin","Treasurer","Event staff","IT workspace"].includes(page))||(!user&&page==="Guest")){const panel=tourPanel(currentTour());if(panel)result.insertBefore(panel,result.children[1]||null);}
+      if((user&&inScope()&&["Admin","Treasurer","Event staff"].includes(page))||(!user&&page==="Guest")){const panel=tourPanel(currentTour());if(panel)result.insertBefore(panel,result.children[1]||null);}
       if(user&&!person?.must_change_password&&["Home","Giving","Updates","Membership","Tickets","Treasurer","Payment queue"].includes(page)){const refresh=button("Refresh",()=>render(),"section-link refresh-view");refresh.setAttribute("aria-label","Refresh "+labelFor(page));const controls=e("div","","view-utilities");controls.append(refresh,button("Help",()=>openPageHelp(),"section-link"));result.append(controls);}
       main.replaceChildren(status,result);
       if ((user && (inScope() || person?.must_change_password) || page === "Guest") && typeof mountPageGuide === "function") {
