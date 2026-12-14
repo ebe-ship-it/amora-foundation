@@ -417,6 +417,8 @@ def run():
                 payer.reload()
                 expect(payer.get_by_role("heading", name="Welcome, Fixture Payer.")).to_be_visible()
                 payer.get_by_role("button", name="Giving", exact=True).click()
+                expect(payer.get_by_role("heading",name="How to pay with M-Pesa",exact=True)).to_be_visible()
+                expect(payer.get_by_role("heading",name="What happens next?",exact=True)).to_be_visible()
                 payer.get_by_label("Payment purpose").select_option("event:" + FIXTURE_EVENT)
                 image = Image.new("RGB", (750, 300), "white")
                 ImageDraw.Draw(image).text((35, 30), "Fixture payment\nAmount paid: TZS 25,000\nTransaction reference: AMORA-TEST-01", fill="black")

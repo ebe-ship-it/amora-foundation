@@ -352,15 +352,15 @@ export function mountPortal(host, api, adapters = {}) {
     const emblem=e("img");emblem.src="/assets/amora-emblem.svg";emblem.alt="";emblem.width=42;emblem.height=42;
     const heading=e("header");heading.append(emblem,e("span","AMORA FOUNDATION","eyebrow"));
     const stub=e("div","","payment-instruction-stub");
-    ticket.append(heading,e("p","PAYMENT INSTRUCTIONS","eyebrow"),e("h3",purpose),e("p",amount,"instruction-amount"),stub);
+    ticket.append(heading,e("p","YOUR M-PESA DETAILS","eyebrow"),e("h3",purpose),e("p",amount,"instruction-amount"),stub);
     if(destination?.confirmed&&destination.number&&destination.recipient){
       stub.append(e("p",destination.provider||"M-Pesa Lipa","eyebrow"),e("strong",destination.number,"instruction-number"),
         e("p",destination.recipient),button("Copy number",async()=>{
-          await navigator.clipboard.writeText(destination.number);report("Payment number copied.");
-        },"section-link"),e("p","Send your payment through M-Pesa, then upload your receipt. This is not an admission ticket.","muted"));
+          try{await navigator.clipboard.writeText(destination.number);report("M-Pesa number copied.");}catch{report("You can enter the M-Pesa number shown above by hand.");}
+        },"section-link"),e("p","Please check that M-Pesa shows the name above before you send. If the name doesn’t match, pause and check with AMORA.","muted"));
       if(destination.instructions)stub.append(e("p",destination.instructions));
-      if(proofLink)stub.append(href("Continue to payment proof",proofLink,"section-link"));
-    }else stub.append(e("strong","Submissions closed"),e("p","Wait for AMORA to open submissions before sending money.","muted"));
+      if(proofLink)stub.append(href("Go to screenshot upload",proofLink,"section-link"));
+    }else stub.append(e("strong","Submissions closed"),e("p","We’re not accepting new screenshots right now. Please wait for AMORA to reopen submissions before sending money.","muted"));
     return ticket;
   }
 
@@ -539,8 +539,8 @@ export function mountPortal(host, api, adapters = {}) {
     }
 
     const copy=e("div","","hero-copy");
-    copy.append(e("p","AMORA FOUNDATION","editorial-kicker"),e("h1","For the youth. For the future."),
-      e("p","A youth-led charity bringing people together through community service, giving and shared experiences.","hero-summary"));
+    copy.append(e("p","AMORA FOUNDATION","editorial-kicker"),e("h1","There’s a place for you here."),
+      e("p","Welcome to AMORA. We’re a youth-led charity that brings people together to give, volunteer and look after our community.","hero-summary"));
     const links=e("div","","hero-ctas");
     links.append(href("Guest access","/guest","portal-link"),href("Member sign-in","/member","secondary-cta"),href("Upcoming events","/events","secondary-cta"));
     copy.append(links);
@@ -552,20 +552,20 @@ export function mountPortal(host, api, adapters = {}) {
     hero.append(copy,art);
 
     const purpose=e("section","","foundation-story");purpose.id="our-purpose";
-    purpose.append(box(e("p","ABOUT AMORA","editorial-kicker"),e("h2","A community built on showing up.")),
-      box(e("p","AMORA is a place for young people to give, volunteer, meet and contribute their ideas. Everyone can take part, whether they offer time, skills or resources."),
+    purpose.append(box(e("p","ABOUT AMORA","editorial-kicker"),e("h2","Small acts make a difference.")),
+      box(e("p","You’re welcome to take part in whatever way feels right for you. Join a gathering, share an idea, lend a hand or support a cause you care about."),
       e("p","Compassion · Giving · Community · Service · Togetherness","foundation-values")));
     const values=e("div","","foundation-activities");
     for(const [icon,title,detail] of [
-      ["Giving","Give with purpose","Members can check payment availability and submit receipts in Giving."],
-      ["Events","Show up","Take part in gatherings, volunteer your time and build connections."],
-      ["People","Grow together","Share skills and ideas and help shape the foundation’s future."],
+      ["Giving","Give if you’re able","Members can find M-Pesa instructions and share receipts in Giving when submissions are open."],
+      ["Events","Spend some time with us","Come along to a gathering, meet someone new or lend a hand."],
+      ["People","Bring what you love","Your time, skills and ideas are welcome here."],
     ]){const item=e("article");item.append(navIcon(icon),e("h3",title),e("p",detail));if(icon==="Giving")item.append(href("Member giving","/member#Giving","section-link"));values.append(item);}
     purpose.append(values);
 
     const gallery=e("section","","public-gallery-feature foundation-gallery");
     const preview=e("div","","public-gallery-preview");
-    gallery.append(box(e("h2","Life at AMORA"),e("p","Photographs from gatherings and community activities."),href("Explore the gallery","/gallery","portal-link")),preview);
+    gallery.append(box(e("h2","Life at AMORA"),e("p","A few moments from our time together."),href("Explore the gallery","/gallery","portal-link")),preview);
     void (async()=>{
       try{
         const albums=await api.rows("gallery_albums",{select:"id,title",published:"eq.true",order:"photo_date.desc",limit:"3"},false);
@@ -584,7 +584,7 @@ export function mountPortal(host, api, adapters = {}) {
     })();
 
     const join=e("section","","public-invitation");
-    join.append(box(e("h2","Come to an AMORA event."),e("p","Find an upcoming gathering or check an existing guest ticket. Guest access is account-free.")),href("Guest access","/guest","portal-link"));
+    join.append(box(e("h2","We’d love to see you."),e("p","Find a gathering or check a guest ticket. You don’t need an account to visit as a guest.")),href("Guest access","/guest","portal-link"));
     const footer=e("footer","","public-footer foundation-footer");
     footer.append(e("strong","AMORA FOUNDATION"),href("Events","/events"),href("Gallery","/gallery"),href("Guest access","/guest"),href("Verify a document","/verify"),href("Help","/guide"),href("Design credits","/credits"));
     const eventSlot=section("Upcoming events",e("p","Loading events…","muted"));
@@ -648,14 +648,14 @@ export function mountPortal(host, api, adapters = {}) {
     const content=box(workspaceHeading("Giving","Your verified contributions, payment status and receipts."),total);
     const awaiting=proofs.filter(p=>p.status==="submitted"),needsReply=proofs.filter(p=>p.status==="clarification");
     const pendingPanel=e("div","","pending-summary");pendingPanel.append(box(e("span","AWAITING REVIEW","eyebrow"),e("strong",String(pending.length+awaiting.length)),e("p","Proofs awaiting review. Only verified payments count toward your total.","muted")));if(needsReply.length)pendingPanel.append(box(e("span","ACTION NEEDED","eyebrow"),e("strong",String(needsReply.length)),e("p","Treasury needs more information. Open Payment submissions below to see what was requested.","muted")));content.append(pendingPanel);
-    const guide=e("section","","payment-guide proof-journey");guide.append(e("span","MAKE A CONTRIBUTION","eyebrow"),e("h2","Give in three simple steps"));
+    const guide=e("section","","payment-guide proof-journey");guide.append(e("span","MEMBER GIVING","eyebrow"),e("h2","How to pay with M-Pesa"),e("p","Thank you for supporting AMORA. You’ll send the money in M-Pesa and share your screenshot here. The website doesn’t take the payment.","muted"));
     const selected=paymentDestination;paymentDestination="general";
-    if(lastSubmittedProof&&proofs.some(p=>p.id===lastSubmittedProof&&p.status==="submitted")){const received=e("div","","proof-received");received.setAttribute("role","status");received.append(statusArt("completion-check"),e("strong","Proof submitted"),e("p","You’ll receive an update after treasury reviews your proof."));guide.append(received);lastSubmittedProof=null;}
+    if(lastSubmittedProof&&proofs.some(p=>p.id===lastSubmittedProof&&p.status==="submitted")){const received=e("div","","proof-received");received.setAttribute("role","status");received.append(statusArt("completion-check"),e("strong","Proof submitted"),e("p","Thank you. Your screenshot is ready for the treasurer to check. We’ll update your status here."));guide.append(received);lastSubmittedProof=null;}
     const step=(number,title,detail)=>{const section=e("div","","proof-step");section.append(e("span",String(number),"proof-number"),box(e("h3",title),e("p",detail,"muted")));return section;};
-    const first=step(1,"Choose a purpose","Select what you want to support.");
+    const first=step(1,"Choose what you’re paying for","Pick an event, a campaign or General giving. We’ll show the amount when there’s a set price.");
     const picker=e("select");picker.setAttribute("aria-label","Payment purpose");
     for(const o of [opt("general","General giving"),...events.map(x=>opt("event:"+x.id,"Event: "+x.name)),...campaigns.map(x=>opt("campaign:"+x.id,"Campaign: "+x.name))]){const op=e("option",o.label);op.value=o.value;picker.append(op);}picker.value=selected; if(!picker.value)picker.value="general";picker.disabled=!paymentOpen;first.append(picker);
-    const second=step(2,"Pay with M-Pesa","Confirm the recipient name on your phone before paying.");
+    const second=step(2,"Send the payment in M-Pesa","Use Lipa na M-Pesa and the number shown below. Check the recipient name and amount, then save a screenshot of the confirmation.");
     const instructionSlot=e("div");
     if(paymentOpen){
       const paint=()=>{
@@ -666,7 +666,7 @@ export function mountPortal(host, api, adapters = {}) {
       };
       picker.addEventListener("change",paint);paint();second.append(instructionSlot);
     }
-    const third=step(3,"Upload payment proof","Choose your M-Pesa screenshot or PDF.");
+    const third=step(3,"Share your M-Pesa screenshot","Please use a clear screenshot or PDF that shows the amount, date and transaction ID. You can leave the optional receipt details blank.");
     const proof=form("Upload payment proof",[field("evidence","Receipt file (up to 4 MB)","file",{accept:"image/png,image/jpeg,image/webp,application/pdf"})],async f=>{
       const file=evidenceFile(f),purpose=picker.value;
       const event=events.find(x=>"event:"+x.id===purpose),campaign=campaigns.find(x=>"campaign:"+x.id===purpose);
@@ -685,8 +685,20 @@ export function mountPortal(host, api, adapters = {}) {
     const fileField=proof.querySelector('input[name="evidence"]');
     if(fileField)proof.insertBefore(receiptHints(fileField),proof.querySelector('[type="submit"]'));
     third.append(proof);
-    if(paymentOpen)guide.append(first,second,third);
-    else guide.replaceChildren(paymentInstruction(null,"Member contributions",""),e("p","You can still track existing proofs and download verified receipts.","muted"));
+    if(paymentOpen)guide.append(first,second,third,section("What happens next?",
+      e("p","The treasurer checks the transfer against the funds AMORA received. You can follow the status under Payment submissions below."),
+      e("p","If your payment was for an event, look in Tickets after it’s approved. You can save the QR ticket on your phone before you arrive."),
+      button("Go to My tickets",()=>go("Tickets"),"section-link")));
+    else {
+      const steps=e("ol","","stack");
+      for(const [label,detail] of [["Choose what you’re paying for","Pick an event, a campaign or General giving."],
+        ["Pay in M-Pesa","When submissions reopen, use the number shown here and check the recipient name and amount before sending."],
+        ["Share your screenshot","We’ll check the transfer. Once an event payment is approved, your QR ticket will appear in Tickets."]]){
+        const item=e("li");item.append(e("strong",label),e("p",detail,"muted"));steps.append(item);
+      }
+      guide.append(paymentInstruction(null,"Member contributions",""),section("What to do when submissions reopen",steps),
+        e("p","Already sent a screenshot? You can still see its status and download verified receipts below.","muted"));
+    }
     content.insertBefore(guide,pendingPanel);
     const submissions=section("Payment submissions",...list(proofs.filter(p=>p.status!=="verified"),"Your submitted proofs will appear here.",p=>{
       const item=row(p.purpose,proofLabel(p)+" · "+date(p.created_at));if(p.review_reason)item.append(e("p",p.review_reason,"notice"));if(p.status==="clarification")item.append(formDisclosure(form("Reply to treasurer",[field("message","Your reply","textarea",{maxLength:1000})],f=>action("reply_payment_proof",{p_id:p.id,p_message:value(f,"message")},"Reply sent to treasury."),"Send reply"),"Reply"));if(p.member_reply)item.append(e("p","Your reply: "+p.member_reply,"muted"));if(p.status==="uploading")item.append(e("p","Retry the same file using the upload form.","muted"));return item;
