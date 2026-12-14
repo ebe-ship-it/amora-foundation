@@ -299,7 +299,7 @@ def run():
                 expect(administrator.locator('[data-guide="official-destination"]')).to_have_class(
                     re.compile("page-guide-focus"))
                 guide.get_by_role("button", name="Back", exact=True).click()
-                while guide.get_by_role("button", name="Next", exact=True).count():
+                for _ in range(3):
                     guide.get_by_role("button", name="Next", exact=True).click()
                 guide.get_by_role("button", name="Finish", exact=True).click()
                 replay = administrator.get_by_role("button", name="Replay page tour", exact=True)
