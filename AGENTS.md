@@ -1,5 +1,10 @@
 # AMORA Foundation — Codex working instructions
 
+## Active AMORA browser QA baseline
+
+Default `main` starts the daily QA workflow but still contains historical prototype/import source. For active production-app development or persistent browser QA, start from the latest verified AMORA candidate branch; `dot/amora-qa` is the maintained QA baseline. Read `docs/AMORA-QA.md` on that branch. Do not start a new redesign or deploy from this legacy default checkout. The nightly GitHub workflow is test-only and uses synthetic, isolated state.
+
+
 ## First task: finish importing the original development archive
 
 This repository is a PARTIAL import of the actual v0.1 prototype. The original source files already committed have been checked against the local Git blob hashes. Do not start a redesign or claim the import is complete before restoring the original archive.
