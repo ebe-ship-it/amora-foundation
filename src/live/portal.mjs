@@ -233,11 +233,12 @@ export function mountPortal(host, api, adapters = {}) {
     const content=box(e("span","AMORA / START HERE","eyebrow"),e("h1","Your guide to AMORA"),e("p","Choose a workspace to see how to get started and use it safely.","muted"));
     const choices=e("div","","guide-tabs"),steps=e("ol","","guide-steps");
     const labels={public:"Visitor",members:"Member",guest:"Guest",admin:"Admin",treasurer:"Treasurer",staff:"Event staff"};
-    function select(key){
+    let selected="public";
+    function select(key){selected=key;
       choices.replaceChildren(...Object.entries(labels).map(([id,label])=>{const b=e("button",label,"guide-tab");b.type="button";b.setAttribute("aria-pressed",String(id===key));b.addEventListener("click",()=>select(id));return b;}));
       steps.replaceChildren(...guideSteps[key].map(([title,detail],i)=>{const item=e("li","","guide-step");const copy=box(e("strong",title),e("p",detail));item.append(e("span",String(i+1).padStart(2,"0"),"step-number"),copy);return item;}));
     }
-    select(Object.hasOwn(guideSteps,initial)?initial:"public");content.append(choices,steps,href("All portal links","/","back-link"));
+    select(Object.hasOwn(guideSteps,initial)?initial:"public");content.append(choices,button("Start interactive walkthrough",()=>replayTour(selected),"primary"),steps,href("All portal links","/","back-link"));
     return content;
   }
   function openGuide(){
@@ -272,9 +273,10 @@ export function mountPortal(host, api, adapters = {}) {
     const progress=e("progress");progress.max=steps.length;progress.setAttribute("aria-label","Walkthrough progress");
     const controls=e("div","","live-actions tour-actions");
     const finish=()=>{tourProgress.delete(key);tourDismissed.add(key);try{localStorage.setItem(key,"done");}catch{}panel.remove();onFinish();};
-    const back=button("Back",()=>{if(index>0){index--;paint();}},"section-link");
-    const next=button("Next",()=>{if(index===steps.length-1){finish();return;}index++;paint();},"primary");
-    const skip=button("Skip tour",finish,"section-link");
+    const tourButton=(label,action,cls)=>{const b=e("button",label,cls);b.type="button";b.addEventListener("click",action);return b;};
+    const back=tourButton("Back",()=>{if(index>0){index--;paint();}},"section-link");
+    const next=tourButton("Next",()=>{if(index===steps.length-1){finish();return;}index++;paint();},"primary");
+    const skip=tourButton("Skip tour",finish,"section-link");
     function paint(){marker.textContent="GET STARTED · "+(index+1)+" OF "+steps.length;title.textContent=steps[index][0];description.textContent=steps[index][1];progress.value=index+1;back.disabled=index===0;next.textContent=index===steps.length-1?"Finish":"Next";if(!replay)tourProgress.set(key,index);}
     const content=box(marker,title,description);content.setAttribute("aria-live","polite");
     controls.append(back,skip,next);panel.append(content,progress,controls);paint();return panel;
