@@ -62,6 +62,26 @@ Deno.serve(async req=>{
     actor=await call("/auth/v1/user",anon,bearer);
     if(!validId(actor?.id)||await rpc("portal_session_is_valid",{},anon,bearer)!==true)return reply({message:"Authentication required"},401);
   }catch{return reply({message:"Authentication required"},401);}
+  if(body?.action==="payment_settings"){
+    const { operation, current, open, number, recipient, instructions, reason } = body;
+    if(!["destination","member","guest"].includes(operation) || typeof current!=="string" || current.length<1 || current.length>128)
+      return reply({message:"Enter your current AMORA password."},400);
+    try{
+      if(await rpc("has_role",{wanted:"owner"},anon,bearer)!==true)
+        return reply({message:"Only an authorized owner can change payment settings."},403);
+      const proof=await fetch(base+"/auth/v1/token?grant_type=password",{
+        method:"POST",headers:{apikey:anon,"Content-Type":"application/json"},
+        body:JSON.stringify({email:actor.email,password:current})
+      });
+      if(!proof.ok)return reply({message:"Current password is incorrect or temporarily rate limited."},403);
+      const session=await proof.json();
+      if(session?.user?.id!==actor.id||typeof session.access_token!=="string")return reply({message:"Password verification failed."},403);
+      await call("/auth/v1/logout?scope=local",anon,session.access_token,"POST",{});
+      await rpc("owner_payment_settings",{p_actor:actor.id,p_operation:operation,p_open:open??null,
+        p_number:number??null,p_recipient:recipient??null,p_instructions:instructions??null,p_reason:reason??null},service,service);
+      return reply({updated:true});
+    }catch{return reply({message:"Payment settings could not be saved. Check the details and current intake status."},409);}
+  }
   if(body?.action==="change_id"){
     const old=typeof body.id==="string"?body.id.trim().toUpperCase():"",next=typeof body.next==="string"?body.next.trim().toUpperCase():"";
     if(!/^AMR-[A-Z0-9]{4,20}$/.test(next)||old===next||typeof body.current!=="string")return reply({message:"Choose a different valid AMORA ID"},400);
@@ -69,7 +89,7 @@ Deno.serve(async req=>{
       const profiles=await call("/rest/v1/people?select=login_id,status,must_change_password&auth_id=eq."+actor.id,anon,bearer),profile=profiles?.[0];
       if(!profile||profile.login_id!==old||profile.must_change_password||profile.status!=="active")return reply({message:"Active issued account required"},403);
       const roles=await rpc("portal_roles",{},anon,bearer);
-      if(Array.isArray(roles)&&roles.length){const checks=await Promise.all(roles.map((r:any)=>rpc("has_role",{wanted:typeof r==="string"?r:r.portal_roles},anon,bearer)));if(!checks.includes(true))return reply({message:"Verify your authenticator first"},403);}
+      if(Array.isArray(roles)&&roles.length){const checks=await Promise.all(roles.map((r:any)=>rpc("has_role",{wanted:typeof r==="string"?r:r.portal_roles},anon,bearer)));if(!checks.includes(true))return reply({message:"Your assigned role is unavailable"},403);}
       const proof=await fetch(base+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:anon,"Content-Type":"application/json"},body:JSON.stringify({email:actor.email,password:body.current})});
       if(!proof.ok)return reply({message:"Current password is incorrect or temporarily rate limited"},403);
       const session=await proof.json();
@@ -87,11 +107,11 @@ Deno.serve(async req=>{
       const rows=await call("/rest/v1/people?select=login_id,status,must_change_password&auth_id=eq."+actor.id,anon,bearer);
       const profile=rows?.[0];
       if(!profile||profile.status!=="active"||profile.login_id!==login)return reply({message:"Active issued account required"},403);
-      // Existing privileged accounts must have an MFA-verified session.
+      // Verify current operational access for privileged accounts.
       const roles=await rpc("portal_roles",{},anon,bearer);
       if(!profile.must_change_password&&Array.isArray(roles)&&roles.length){
         const checks=await Promise.all(roles.map((r:any)=>rpc("has_role",{wanted:typeof r==="string"?r:r.portal_roles},anon,bearer)));
-        if(!checks.includes(true))return reply({message:"Verify your authenticator before changing your password."},403);
+        if(!checks.includes(true))return reply({message:"Your assigned role is unavailable."},403);
       }
       const proof=await fetch(base+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:anon,"Content-Type":"application/json"},body:JSON.stringify({email:actor.email,password:current})});
       if(!proof.ok)return reply({message:"Current password is incorrect or temporarily rate limited."},403);
