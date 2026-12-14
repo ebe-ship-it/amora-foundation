@@ -61,7 +61,7 @@ export function mountPortal(host, api, adapters = {}) {
   const e=(tag,text="",cls="")=>{const n=document.createElement(tag);n.textContent=String(text??"");if(cls)n.className=cls;return n;};
   const box=(...children)=>{const n=e("div","","stack");n.append(...children);return n;};
   const section=(title,...children)=>{const n=e("section","","card section");n.append(e("h2",title),...children);return n;};
-  const ui=createUI({e,navIcon,reducedMotion,evidenceFile,privateReceiptPreview,doc:document,onError:error=>report(error?.message||"The operation failed.",true)});
+  const ui=createUI({e,navIcon,reducedMotion,evidenceFile,privateReceiptPreview,doc:document,onError:error=>report(error?.message||"The operation failed.",true),runAction:async fn=>{if(busy)return;busy=true;try{return await fn();}finally{busy=false;}}});
   const date=v=>v&&!Number.isNaN(Date.parse(v))?new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Dar_es_Salaam"}).format(new Date(v)):"Not scheduled";
   const sum=rows=>rows.reduce((n,r)=>n+BigInt(r.amount_tzs),0n);
   const status=e("p","","notice");
@@ -740,6 +740,7 @@ export function mountPortal(host, api, adapters = {}) {
         const thumb=e("img");thumb.src=imageUrl;thumb.alt="Selected receipt preview";thumb.width=58;thumb.height=58;
         thumb.addEventListener("error",()=>thumb.remove(),{once:true});preview.append(thumb);
       }
+      if(!picture&&(file.type==="application/pdf"||/\.pdf$/i.test(file.name)))preview.append(e("span","PDF","am-file-type"));
       preview.append(info);
     });
     cleanups.push(release);
@@ -776,7 +777,7 @@ export function mountPortal(host, api, adapters = {}) {
     const instructionSlot=e("div","","proof-payment-instructions");
     const party=e("div","","event-party-fields");party.hidden=true;
     const partyLabel=e("div","","am-guest-names"),partyNames=e("textarea");partyNames.id="party-guests";partyNames.hidden=true;partyNames.maxLength=910;
-    const guestRows=e("div","","am-guest-rows"),who=e("p","","am-party-who");const addGuest=button("Add a guest",()=>{if(guestRows.children.length>=10)return;addGuestField();syncGuestNames();},"section-link");partyLabel.append(guestRows,addGuest);
+    const guestRows=e("div","","am-guest-rows"),who=e("p","","am-party-who");const addGuest=e("button","Add a guest","section-link");addGuest.type="button";addGuest.addEventListener("click",()=>{if(guestRows.children.length>=10)return;addGuestField();syncGuestNames();});partyLabel.append(guestRows,addGuest);
     const partyHelp=e("p","","muted");partyHelp.id="party-help";
     const partyTotal=e("p","","notice");partyTotal.setAttribute("role","status");party.append(e("h3","Who is coming?"),who,partyNames,partyLabel,partyHelp,partyTotal);first.append(party);
     let quote=null,quoteRequest=0,updateSubmit=()=>{};
@@ -787,6 +788,7 @@ export function mountPortal(host, api, adapters = {}) {
       if(!quote)return null;
       if(quote.pending)return quote.pending.status==="ready"?null:Number(quote.pending.expected_total);
       const guests=names();
+      if(guestRows.children.length!==guests.length)return null;
       if((!quote.guests_allowed&&guests.length)||guests.length>10||guests.some(n=>n.length<2||n.length>90)||new Set(guests.map(n=>n.toLowerCase())).size!==guests.length)return null;
       const seats=guests.length+Number(quote.includes_member);
       const total=seats*Number(quote.unit_tzs);
