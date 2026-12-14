@@ -268,7 +268,12 @@ export function mountPortal(host, api, adapters = {}) {
     const current=()=>sequence===version&&person?.id===owner&&!!user;
     const stop=startLiveRefresh(async()=>{if(!current()||busy||document.querySelector("dialog[open]")||document.activeElement?.closest?.("form"))return;await refresh(()=>current()&&!busy&&!document.querySelector("dialog[open]")&&!document.activeElement?.closest?.("form"));});cleanups.push(stop);
   }
-  const proofChangeNotices=(before,after)=>{const old=new Map(before.map(p=>[p.id,p.status]));for(const p of after){if(!old.has(p.id)||old.get(p.id)===p.status)continue;const message={verified:"Your payment was verified.",clarification:"The treasurer has a question about your payment.",rejected:"Your payment was not approved."}[p.status];if(message)ui.toast(message,{kind:p.status==="verified"?"ok":"wait",action:{label:p.status==="clarification"?"Reply":p.status==="rejected"?"See why":"Open Giving",run:()=>go("Giving")}});}};
+  const proofChangeNotices=(before,after)=>{
+    const old=new Map(before.map(p=>[p.id,p.status])),counts={verified:0,clarification:0,rejected:0};
+    for(const p of after)if(old.has(p.id)&&old.get(p.id)!==p.status&&Object.hasOwn(counts,p.status))counts[p.status]++;
+    const messages=[];if(counts.verified)messages.push(counts.verified===1?"Your payment was verified.":counts.verified+" payments were verified.");if(counts.clarification)messages.push(counts.clarification===1?"The treasurer has a question about your payment.":counts.clarification+" payments need your reply.");if(counts.rejected)messages.push(counts.rejected===1?"Your payment was not approved.":counts.rejected+" payments were not approved.");
+    if(messages.length)ui.toast(messages.join(" "),{kind:counts.clarification||counts.rejected?"wait":"ok",action:{label:counts.clarification?"Reply":counts.rejected?"See why":"Open Giving",run:()=>go("Giving")}});
+  };
   function openMemberSheet(title,content){if(shellSheet?.open)shellSheet.close();const sheet=ui.sheet({title,content});shellSheet=sheet;sheet.classList.add("am-member-sheet");sheet.addEventListener("close",()=>{if(shellSheet===sheet)shellSheet=null;},{once:true});return sheet;}
   function drawShell(){
     if(shellSheet?.open){const old=shellSheet;shellSheet=null;old.close();}
@@ -1469,8 +1474,8 @@ export function mountPortal(host, api, adapters = {}) {
     return box(ui.pageHeader({title:"Reports",sub:"Dates use Tanzania time. Contribution reports include only verified transfers. The payment register shows all statuses."}),reportForm,preview,download);
   }
 
-  async function loadEvidence(id,signal){
-    const link=await api.signedUrl("payment-evidence",id+"/evidence");
+  async function loadEvidence(id,signal,onLink){
+    const link=await api.signedUrl("payment-evidence",id+"/evidence");onLink?.(link);
     const response=await fetch(link,{signal,cache:"no-store"});
     if(!response.ok)throw Error("Evidence unavailable.");
     const file=await response.blob();
@@ -1490,11 +1495,8 @@ export function mountPortal(host, api, adapters = {}) {
     dialog.addEventListener("close",()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);dialog.remove();if(opener?.isConnected)opener.focus();},{once:true});
     document.body.append(dialog);dialog.showModal();
     try{
-      const {link,file,signature}=await loadEvidence(id,controller.signal);
+      let original;const {file,signature}=await loadEvidence(id,controller.signal,link=>{if(!dialog.open)return;original=href("Open original file",link,"section-link");original.target="_blank";original.rel="noopener noreferrer";original.referrerPolicy="no-referrer";tools.append(original);});
       if(!dialog.open)return;
-      const original=href("Open original file",link,"section-link");
-      original.target="_blank";original.rel="noopener noreferrer";original.referrerPolicy="no-referrer";
-      tools.append(original);
       objectUrl=URL.createObjectURL(file);
       const download=href("Download receipt",objectUrl,"section-link");
       const suffix={"image/png":"png","image/jpeg":"jpg","image/webp":"webp","application/pdf":"pdf"}[file.type]||(signature==="%PDF-"?"pdf":"bin");
