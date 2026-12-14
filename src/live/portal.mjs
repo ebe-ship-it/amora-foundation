@@ -108,12 +108,12 @@ export function mountPortal(host, api, adapters = {}) {
   function arrangeSections(source,title,description,groups){
     const parts=[...source.children],heading=node=>node.querySelector("h2")?.textContent;
     const find=(name,tag)=>parts.find(node=>node.tagName===tag&&heading(node)===name);
-    const result=box(workspaceHeading(title,description));
+    const actions=[];const result=box();
     for(const [listTitle,...formTitles] of groups){
       const panel=find(listTitle,"SECTION");if(!panel)continue;panel.dataset.adminSection=listTitle;
-      listWithForm(panel,formTitles.map(name=>find(name,"FORM")));compactRows(panel);result.append(panel);
+      for(const name of formTitles){const node=find(name,"FORM");if(!node)continue;const label=({"Publish announcement":"New announcement","Create poll":"New poll","Assign a task":"Assign task","Issue approved certificate":"Issue certificate","Allocate approved gift":"Allocate gift","Create fundraising campaign":"Create campaign","Create event":"Create an event","Assign event staff":"Assign staff"})[name]||name;actions.push(button(label,()=>openMemberSheet(name,node),"primary"));}compactRows(panel);result.append(panel);
     }
-    return result;
+    result.prepend(ui.pageHeader({title,sub:description,actions}));return result;
   }
   function button(label,action,cls=""){
     const b=e("button",label,cls);b.type="button";
@@ -1095,7 +1095,7 @@ export function mountPortal(host, api, adapters = {}) {
     const filterLabel=e("label","Previous conversation status");filterLabel.append(filters);
     const rows=section("Conversations"),detail=box(),cursors=[null];
     detail.setAttribute("aria-label","Selected guest conversation");
-    const content=box(workspaceHeading("Guest message archive","View earlier messages. Replies are closed."),filterLabel,button("Refresh archive",async()=>{cursors.length=1;detail.replaceChildren();await paint();},"section-link"),rows,detail);
+    const content=box(ui.pageHeader({title:"Guest message archive",sub:"View earlier messages. Replies are closed."}),filterLabel,button("Refresh archive",async()=>{cursors.length=1;detail.replaceChildren();await paint();},"section-link"),rows,detail);
     let listRequest=0,threadRequest=0;
     const notify=e("p","","muted"),listBody=box();notify.setAttribute("role","status");rows.append(notify,listBody);
     async function paint(){
@@ -1105,7 +1105,7 @@ export function mountPortal(host, api, adapters = {}) {
         const records=await api.rpc("admin_guest_contact_list",{p_status:filters.value,p_before:cursor?.updated_at||null,p_before_id:cursor?.id||null});
         if(request!==listRequest)return;
         notify.textContent=records.length?records.length+" conversations on this page":"No conversations in this view.";
-        listBody.append(...records.map(r=>row(r.name,labels[r.status]+" · "+date(r.updated_at)+" EAT · "+r.preview,button("Open conversation",()=>show(r.id,true),"section-link"))));
+        listBody.append(ui.dataTable({caption:"Archived conversations",rows:records,columns:[{key:"name",label:"Guest",primary:true,value:r=>r.name},{key:"status",label:"Previous status",value:r=>labels[r.status]},{key:"date",label:"Updated",type:"date",sort:true,value:r=>r.updated_at},{key:"preview",label:"Preview",value:r=>r.preview},{key:"actions",label:"Actions",value:r=>button("Open conversation",()=>show(r.id,true),"section-link")}],empty:{title:"No archived conversations",text:"Replies are closed."}}));
         const nav=e("div","","live-actions");
         if(cursors.length>1)nav.append(button("Previous conversations",async()=>{cursors.pop();await paint();}));
         if(records.length===40)nav.append(button("More conversations",async()=>{cursors.push(records.at(-1));await paint();}));
@@ -1302,7 +1302,7 @@ export function mountPortal(host, api, adapters = {}) {
     }
     function eventEditor(ev){
       const localTime=ev?.starts_at?new Date(Date.parse(ev.starts_at)+3*3600000).toISOString().slice(0,16):"";
-      return form(ev?"Edit event":"Create event",[
+      const editor=form(ev?"Edit event":"Create event",[
         field("name","Event name","text",{maxLength:120,value:ev?.name}),
         field("description","Description","textarea",{maxLength:2000,value:ev?.description}),
         field("venue","Venue","text",{maxLength:180,value:ev?.venue??""}),
@@ -1325,6 +1325,7 @@ export function mountPortal(host, api, adapters = {}) {
         }else await api.insert("events",{...fields,status:"draft"});
         await render();report(ev?"Event details saved.":"Event created as draft.");
       },ev?"Save event":"Create draft");
+      const fields=[...editor.children].filter(n=>n.tagName==="LABEL");if(fields[0])editor.insertBefore(e("h3","Basics"),fields[0]);if(fields[4])editor.insertBefore(e("h3","Tickets"),fields[4]);return editor;
     }
     const newEvent=eventEditor();newEvent.dataset.guide="admin-create-event";content.append(newEvent);
     const eventAssignments=area==="Events"?await all("event_staff_assignments",{select:"event_id,user_id"}):[];
@@ -1369,42 +1370,11 @@ export function mountPortal(host, api, adapters = {}) {
     result.classList.add("dashboard-workspace");
     for(const panel of [...result.children].slice(1))if(!panel.classList.contains("announcement-admin"))styleRecordPanel(panel);
     if(area==="Events"){
-      const planner=result.children[1];
-      if(events.length){
-        const details=e("div","","admin-event-details");
-        const select=e("select"),label=e("label","Choose event");select.setAttribute("aria-label","Choose event");label.append(select);
-        const ordered=events.slice().sort((a,b)=>String(b.starts_at).localeCompare(String(a.starts_at)));
-        for(const ev of ordered){const option=e("option",ev.name);option.value=ev.id;select.append(option);}
-        if(ordered.some(ev=>ev.id===selectedAdminEvent))select.value=selectedAdminEvent;
-        const update=()=>{
-          const ev=events.find(x=>x.id===select.value);if(!ev)return;
-          selectedAdminEvent=ev.id;
-          const summary=e("dl","","admin-event-summary");
-          const names=assignedStaff.get(ev.id)||[];
-          for(const [title,detail] of [["Status",ev.status==="draft"?"Draft · not public":ev.status==="published"?"Published":"Cancelled"],["When and where",date(ev.starts_at)+" · "+(ev.venue||"Venue pending")],["Admission",Number(ev.price_tzs)===0?"Free · Capacity "+ev.capacity:money(ev.price_tzs)+" · Capacity "+ev.capacity],["Staff assigned",names.length?names.join(", "):"No staff assigned"]]){
-            const cell=e("div");cell.append(e("dt",title),e("dd",detail));summary.append(cell);
-          }
-          const actions=e("div","","live-actions");
-          actions.append(button("Attendance",()=>showAttendance(ev.id,ev.name),"primary"),button("Manage event photographs",()=>openEventGallery(ev.id),"section-link"));
-          const content=[summary,actions];
-          if(ev.status!=="cancelled"){
-            const published=ev.status==="published",options=e("div","","admin-event-options");
-            options.append(confirmAction(published?"Unpublish event":"Publish event",async()=>{
-              await api.patch("events",ev.id,{status:published?"draft":"published"});
-              await render();report(published?"Event unpublished.":"Event published.");
-            }),confirmAction("Cancel event",async()=>{
-              await api.patch("events",ev.id,{status:"cancelled"});
-              await render();report("Event cancelled.");
-            }));
-            content.push(formDisclosure(eventEditor(ev)),disclosure("Publishing options",options,"form-disclosure"));
-          }
-          details.replaceChildren(...content);
-        };
-        select.addEventListener("change",update);update();
-        const picker=e("div","","admin-event-picker");picker.append(label,details);
-        planner.insertBefore(picker,planner.children[1]||null);
-        if(!staffOptions.length)planner.append(e("p","No active members have the Event staff duty. Open People to give someone that duty first.","muted"),button("Open People",()=>go("People"),"section-link"));
-      }else planner.append(e("p","No events yet. Open Create event to save your first draft.","empty"));
+      const assignmentForm=()=>form("Assign event staff",[field("person","Staff member","text",{options:staffOptions.map(p=>opt(p.id,p.full_name))}),field("event","Event","text",{options:events.map(ev=>opt(ev.id,ev.name))}),field("assign","Assign","text",{options:yesNo})],f=>action("assign_event_staff",{p_event:value(f,"event"),p_person:value(f,"person"),p_assign:value(f,"assign")==="true"},"Event staff assignment updated."),"Apply assignment");
+      const showEdit=ev=>{const editor=eventEditor(ev),status=section("Status",ui.statusBadge(ev.status==="published"?"ok":ev.status==="cancelled"?"bad":"neutral",ev.status));if(ev.status!=="cancelled"){const published=ev.status==="published";status.append(confirmAction(published?"Unpublish event":"Publish event",async()=>{await api.patch("events",ev.id,{status:published?"draft":"published"});await render();report(published?"Event unpublished.":"Event published.");}),confirmAction("Cancel event",async()=>{await api.patch("events",ev.id,{status:"cancelled"});await render();report("Event cancelled.");}));}openMemberSheet("Edit event",box(...(ev.status==="cancelled"?[]:[editor]),status));};
+      const eventTable=ui.dataTable({id:"admin-events",caption:"Events",rows:events.slice().sort((a,b)=>String(b.starts_at).localeCompare(String(a.starts_at))),columns:[{key:"name",label:"Event",primary:true,sort:true,value:ev=>ev.name},{key:"date",label:"Date",type:"date",sort:true,value:ev=>ev.starts_at},{key:"venue",label:"Venue",value:ev=>ev.venue||"Venue pending"},{key:"price",label:"Price",type:"money",sort:true,value:ev=>ev.price_tzs},{key:"status",label:"Status",type:"status",value:ev=>ev.status,map:{draft:["neutral","Draft"],published:["ok","Published"],cancelled:["bad","Cancelled"]}},{key:"staff",label:"Staff assigned",value:ev=>(assignedStaff.get(ev.id)||[]).join(", ")||"No staff assigned"},{key:"actions",label:"Actions",value:ev=>{const actions=box(button("Edit",()=>showEdit(ev),"section-link"),button("Attendance",()=>showAttendance(ev.id,ev.name),"section-link"),button("Manage event photographs",()=>openEventGallery(ev.id),"section-link"));if(staffOptions.length)actions.append(button("Assign staff",()=>{const n=assignmentForm();n.elements.namedItem("event").value=ev.id;openMemberSheet("Assign event staff",n);},"section-link"));const menu=disclosure("⋯",actions,"row-menu am-ui-row-menu");menu.firstElementChild.setAttribute("aria-label","Actions for "+ev.name);return menu;}}],search:{placeholder:"Search events",fields:["name","venue"],always:true},filters:[{key:"status",label:"Status",options:[["all","All events"],["published","Published"],["draft","Draft"],["cancelled","Cancelled"]]}],empty:{title:"No events yet",text:"Create an event to save your first draft."}});
+      const suggestionsTable=ui.dataTable({caption:"Event suggestions",rows:suggestions,columns:[{key:"date",label:"Date",type:"date",sort:true,value:x=>x.created_at},{key:"idea",label:"Idea",primary:true,value:x=>box(e("strong",x.title),e("p",x.description))},{key:"member",label:"Member",value:x=>people.find(p=>p.id===x.person_id)?.full_name||"Unavailable member"}]});
+      const create=button("Create an event",()=>openMemberSheet("Create event",newEvent),"primary");return box(ui.pageHeader({title:"Events",sub:"Create drafts, manage published events and assign staff.",actions:[create]}),eventTable,...(!staffOptions.length?[section("Event staff",e("p","No active members have the Event staff duty. Open People to give someone that duty first.","muted"),button("Open People",()=>go("People"),"section-link"))]:[]),section("Event suggestions",suggestionsTable));
     }
     return result;
   }
