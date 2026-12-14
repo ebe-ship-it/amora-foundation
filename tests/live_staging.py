@@ -265,8 +265,10 @@ def run():
                 scanner.get_by_role("button",name="Verify ticket",exact=True).click()
                 scanner.get_by_role("button",name="Confirm admission").click()
                 expect(scanner.get_by_text("Admission confirmed",exact=True)).to_be_visible()
+                expect(scanner.locator(".metric-tile").filter(has_text="Confirmed admissions in this view").locator("strong")).to_have_text("1")
                 scanner.get_by_role("button",name="Verify ticket",exact=True).click()
                 expect(scanner.get_by_text("Already admitted",exact=True)).to_be_visible(timeout=10000)
+                expect(scanner.locator(".metric-tile").filter(has_text="Confirmed admissions in this view").locator("strong")).to_have_text("1")
                 scanner.goto(ORIGIN + "/it")
                 expect(scanner.get_by_role("heading", name="IT workspace", exact=True)).to_be_visible()
 
