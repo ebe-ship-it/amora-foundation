@@ -1011,7 +1011,7 @@ export function mountPortal(host, api, adapters = {}) {
   function scanLabel(result) {
     return ({eligible:"Valid ticket",admitted:"Admission confirmed",checked_in:"Admission confirmed",
       already_used:"Already admitted",invalid:"Invalid ticket",wrong_event:"Ticket for another event",
-      revoked:"Ticket revoked",unpaid:"Payment is unverified",forbidden:"Event access is restricted"})[result]
+      revoked:"Ticket revoked",unpaid:"Payment is unverified",forbidden:"Event access is restricted",event_unavailable:"Event is unavailable",account_unavailable:"Attendee account is unavailable",payment_invalid:"Payment is unverified"})[result]
       ||"Ticket could not be checked";
   }
 
@@ -1021,12 +1021,18 @@ export function mountPortal(host, api, adapters = {}) {
     const assigned=events.filter(ev=>assignments.some(a=>a.event_id===ev.id));
     if(!assigned.length)return box(workspaceHeading("Event admission","Your assigned events"),section("No assigned events",e("p","Ask an administrator to assign you to a published event. Your scanner becomes available when an event is assigned.")));
     const result=e("div","","card section");result.setAttribute("role","status");
+    const sessionCounts=new Map(),sessionCount=e("strong","0"),sessionLabel=e("p","Confirmed admissions in this scanner view");
+    const sessionTile=e("div","","metric-tile");sessionTile.append(sessionLabel,sessionCount);
+    const sessionPanel=section("Scanner activity",sessionTile,e("p","This count only includes successful admissions from this open scanner view. It resets when you leave or refresh and is not total event attendance.","muted"));
     const scanner=form("Verify event ticket",[field("event","Assigned event","text",{options:assigned.map(ev=>opt(ev.id,ev.name))}),field("token","QR ticket identifier","text",{maxLength:36})],async f=>{
       const event=value(f,"event"),token=value(f,"token");
       if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(token))throw Error("Invalid ticket identifier.");
       const data=await api.rpc("staff_scan",{p_token:token,p_event:event,p_admit:false});const record=data?.[0];result.replaceChildren(e("h2",scanLabel(record?.result)),e("p",record?.attendee||""),e("p",record?.event_name||""));
-      if(record?.result==="eligible")result.append(confirmAction("Confirm admission",async()=>{const admission=await api.rpc("staff_scan",{p_token:token,p_event:event,p_admit:true});result.replaceChildren(e("h2",scanLabel(admission?.[0]?.result)));}));
+      if(record?.result==="eligible")result.append(confirmAction("Confirm admission",async()=>{const admission=await api.rpc("staff_scan",{p_token:token,p_event:event,p_admit:true});result.replaceChildren(e("h2",scanLabel(admission?.[0]?.result)));if(admission?.[0]?.result==="admitted"||admission?.[0]?.result==="checked_in"){sessionCounts.set(event,(sessionCounts.get(event)||0)+1);updateSessionCount();}}));
     },"Verify ticket");
+    const eventSelect=scanner.elements.namedItem("event");
+    const updateSessionCount=()=>{sessionCount.textContent=String(sessionCounts.get(eventSelect.value)||0);sessionLabel.textContent="Confirmed admissions in this view · "+(assigned.find(ev=>ev.id===eventSelect.value)?.name||"Assigned event");};
+    sessionCount.setAttribute("aria-live","polite");eventSelect.addEventListener("change",updateSessionCount);updateSessionCount();
     const camera=e("section","","scanner-stage"),cameraStatus=e("p","Choose an event, then scan its ticket.","muted");cameraStatus.setAttribute("role","status");
     const frame=e("div","","scanner-frame");frame.append(navIcon("Event staff"),e("span","Position the QR inside the frame"));camera.append(frame,cameraStatus);
     let stream=null,running=false,timer=0,video=null,cameraAttempt=0;
@@ -1038,7 +1044,7 @@ export function mountPortal(host, api, adapters = {}) {
     camera.append(button("Start camera",async()=>{if(running)return;if(!navigator.mediaDevices?.getUserMedia){cameraStatus.textContent="Camera is unavailable in this browser. Upload a QR image or enter its code.";return;}running=true;const attempt=++cameraAttempt;try{await loadDecoder();if(attempt!==cameraAttempt)return;const opened=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});if(attempt!==cameraAttempt){opened.getTracks().forEach(track=>track.stop());return;}stream=opened;if(!running||!camera.isConnected){stop();return;}video=e("video");video.autoplay=true;video.muted=true;video.playsInline=true;video.srcObject=stream;frame.prepend(video);await video.play();cameraStatus.textContent="Scanning…";const tick=async()=>{if(!running)return;try{const raw=await decode(video);if(running&&raw&&accept(raw))return;}catch{}if(running)timer=setTimeout(tick,250);};void tick();}catch{stop();cameraStatus.textContent="Camera could not start. Allow camera access, upload a QR image or enter the code.";}},"primary"),button("Stop camera",stop,"section-link"));
     const upload=e("input");upload.type="file";upload.accept="image/*";const label=e("label","Scan a saved QR image");label.append(upload);camera.append(label);
     upload.addEventListener("change",async()=>{const file=upload.files?.[0];if(!file)return;if(file.size>8*1024*1024){cameraStatus.textContent="Choose an image smaller than 8 MB.";return;}const url=URL.createObjectURL(file);try{const image=new Image();image.src=url;await image.decode();if(!accept(await decode(image)))cameraStatus.textContent="No valid ticket detected. Try a clearer image.";}catch{cameraStatus.textContent="Image could not be scanned. Enter the ticket code instead.";}finally{URL.revokeObjectURL(url);upload.value="";}});
-    return box(workspaceHeading("Event admission","Scan or enter an issued ticket, then confirm admission."),camera,scanner,result);
+    return box(workspaceHeading("Event admission","Scan or enter an issued ticket, then confirm admission."),sessionPanel,camera,scanner,result);
   }
   async function galleryAdminView(){
     if(!admin()||await api.rpc("can_manage_gallery")!==true)return box(workspaceHeading("Gallery management","Your session is not authorized to manage photographs."),section("Access restricted",e("p","Sign in with an authorized administrator account. If stronger verification is required, open account security."),button("Account security",()=>go("Account"),"section-link"),button("Return to overview",()=>go("Admin"),"section-link")));
@@ -1151,13 +1157,14 @@ export function mountPortal(host, api, adapters = {}) {
         const tile=button("",()=>showAlbum(album),"album-tile");const image=e("img");image.alt=cover.caption;image.loading="lazy";
         const art=e("div","","album-cover");art.append(image);const copy=e("div","","album-copy");copy.append(e("span",album.category.toUpperCase()+" / "+pictures.length+" PHOTOS","eyebrow"),e("h3",album.title),e("p",album.description||""),e("span","Explore album ↗","tile-action"));tile.append(art,copy);grid.append(tile);
         image.decoding="async";
-        jobs.push(async()=>{try{image.src=await api.signedUrl("amora-gallery",cover.preview_path,false);}catch{image.remove();art.append(navIcon("Gallery"));}});
+        const loadCover=async()=>{try{image.src=await api.signedUrl("amora-gallery",cover.preview_path,false);}catch{image.remove();art.append(navIcon("Gallery"));}};loadCover.image=image;jobs.push(loadCover);
       }
       if(chosen.length>pageSize){const pager=e("div","","gallery-pagination");const prev=button("Previous albums",async()=>{offset=Math.max(0,offset-pageSize);await paint();});prev.disabled=offset===0;const next=button("Next albums",async()=>{offset+=pageSize;await paint();});next.disabled=offset+pageSize>=chosen.length;pager.append(prev,e("span",(offset+1)+"–"+Math.min(offset+pageSize,chosen.length)+" of "+chosen.length),next);grid.append(pager);}
       // Covers appear progressively, without blocking navigation on slow networks.
-      void (async()=>{for(let i=0;i<jobs.length;i+=4)await Promise.allSettled(jobs.slice(i,i+4).map(run=>run()));})();
+      void (async()=>{for(let i=0;i<jobs.length;i+=4){if(i>0&&!grid.contains(jobs[i].image))break;await Promise.allSettled(jobs.slice(i,i+4).map(run=>run()));}})();
     }
-    search.addEventListener("input",()=>{offset=0;void paint();});
+    let searchTimer=0;search.addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{if(content.isConnected){offset=0;void paint();}},250);});
+    cleanups.push(()=>clearTimeout(searchTimer));
     await paint();
     if(available.length){
       const album=available[0],pictures=photos.filter(p=>p.album_id===album.id).slice(0,12);
