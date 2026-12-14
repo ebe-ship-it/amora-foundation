@@ -474,10 +474,9 @@ def run():
                 evidence_path = "/api/storage/v1/object/sign/payment-evidence/" + proof + "/evidence"
                 must_succeed(browser_request(payer, evidence_path, {"expiresIn":60}), "Read own evidence")
                 payer.get_by_label("Payment purpose").select_option("event:" + FIXTURE_EVENT)
-                guests_input = payer.get_by_label("Guest names (optional)", exact=True)
-                expect(guests_input).to_be_visible()
-                guests_input.fill("Fixture Sponsored Guest")
-                expect(payer.locator(".event-party-fields [role=status]")).to_contain_text("50,000")
+                expect(payer.locator(".event-party-fields [role=status]")).to_contain_text("A booking is already in progress")
+                expect(payer.get_by_text("Do not send another transfer for this booking.",exact=True)).to_be_visible()
+                assert not payer.locator(".proof-payment-instructions .instruction-number").count()
                 payer.get_by_label("Receipt file (up to 4 MB)").set_input_files(evidence)
                 with payer.expect_response(lambda r: r.url.endswith("/api/functions/v1/member-proof") and r.request.method == "POST") as duplicate:
                     payer.get_by_role("button",name="Submit proof").click()

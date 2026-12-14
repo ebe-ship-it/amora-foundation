@@ -675,7 +675,8 @@ export function mountPortal(host, api, adapters = {}) {
     let quote=null,quoteRequest=0;
     const names=()=>partyNames.value.split(/\r?\n/).map(v=>v.trim().replace(/\s+/g," ")).filter(Boolean);
     function partyAmount(){
-      if(!quote||quote.waiting_to_send)return null;
+      if(!quote)return null;
+      if(quote.pending)return quote.pending.status==="ready"?null:Number(quote.pending.expected_total);
       const guests=names();
       if((!quote.guests_allowed&&guests.length)||guests.length>10||guests.some(n=>n.length<2||n.length>90)||new Set(guests.map(n=>n.toLowerCase())).size!==guests.length)return null;
       const seats=guests.length+Number(quote.includes_member);
@@ -688,11 +689,13 @@ export function mountPortal(host, api, adapters = {}) {
       const total=event?partyAmount():null;
       if(event){
         const guests=names(),seats=guests.length+Number(quote?.includes_member||false);
-        if(quote)partyTotal.textContent=quote.waiting_to_send?"Your payment is verified. Wait for Treasury to send your tickets before making a new booking.":
+        if(quote)partyTotal.textContent=quote.pending?
+          (quote.pending.status==="ready"?"Your payment is verified. Wait for Treasury to send your tickets.":quote.pending.status==="uploading"?"The earlier upload didn’t finish. Retry with the same receipt file.":"A booking is already in progress. See Payment submissions for its status.") :
           total===null?"Check your guest list and ticket availability before paying.":seats+" × "+money(quote.unit_tzs)+" = "+money(total);
       }
-      instructionSlot.replaceChildren(event&&total===null?e("p","Wait for a confirmed ticket total before sending money.","notice"):
+      instructionSlot.replaceChildren(event&&(total===null||quote?.pending)?e("p",quote?.pending?"Do not send another transfer for this booking.":"Wait for a confirmed ticket total before sending money.","notice"):
         paymentInstruction(destination,event?.name||campaign?.name||"General giving",event?money(total):"Choose your amount","#member-proof"));
+      if(event&&total!==null&&!quote?.pending)instructionSlot.append(e("p","Treasury confirms your booking after checking your transfer. If availability changes after you pay, contact AMORA rather than making a second transfer.","muted"));
     };
     async function refreshQuote(resetNames=true){
       const request=++quoteRequest;quote=null;
@@ -703,8 +706,9 @@ export function mountPortal(host, api, adapters = {}) {
       try{
         const result=await api.rpc("quote_member_event_party",{p_event:event.id});
         if(quoteRequest!==request||picker.value!=="event:"+event.id)return;
-        quote=result;partyLabel.hidden=!quote.guests_allowed||quote.waiting_to_send;
-        partyHelp.textContent=quote.includes_member?
+        quote=result;partyLabel.hidden=!quote.guests_allowed||Boolean(quote.pending);
+        if(quote.pending)partyNames.value=quote.pending.guest_names.join("\n");
+        partyHelp.textContent=quote.pending?"If you need to retry a failed upload, choose only the original receipt file.":quote.includes_member?
           (quote.guests_allowed?"Your ticket is included. Add up to 10 guests, one full name per line. Each person needs their own ticket.":"This event is for members only. Your total covers one ticket."):
           (quote.guests_allowed?"You already have your own ticket. Enter one name per line for the guests you’re paying for.":"You already have a ticket for this event.");
         paint();
@@ -723,7 +727,7 @@ export function mountPortal(host, api, adapters = {}) {
       data.append("event",event?.id||"");data.append("campaign",campaign?.id||"");data.append("evidence",file);
       if(event){
         const total=partyAmount();if(total===null)throw Error("Check the guest names and wait for a confirmed total before submitting.");
-        data.append("party_guests",JSON.stringify(names()));data.append("party_expected",String(total));data.append("party_member",quote.includes_member?"yes":"no");
+        data.append("party_guests",JSON.stringify(names()));data.append("party_expected",String(total));data.append("party_member",(quote.pending?.includes_member??quote.includes_member)?"yes":"no");
       }
       for(const name of ["amount","reference","date"]){
         const hint=value(f,"suggested_"+name);if(hint)data.append("suggested_"+name,hint);
@@ -1269,7 +1273,7 @@ export function mountPortal(host, api, adapters = {}) {
     const awaitingMember=waiting.filter(p=>p.status==="clarification").length;
     const awaitingReview=waiting.length-awaitingMember+payments.filter(p=>p.status==="pending").length;
     const proofQueue=section("New payment proofs");
-    const normalizeReference=ref=>String(ref||"").trim().toUpperCase().replace(/\s+/g,"");
+    const normalizeReference=ref=>String(ref||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
     const matches=new Map();
     if(page==="Payment queue"){
       for(const transfer of [...payments,...waiting]){

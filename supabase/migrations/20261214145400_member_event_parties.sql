@@ -29,7 +29,7 @@ revoke execute on function amora_private.party_seats_booked(uuid) from public,an
 
 create function public.quote_member_event_party(p_event uuid) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
-declare who uuid:=public.my_person(); ev public.events%rowtype; ticket public.event_tickets%rowtype;
+declare who uuid:=public.my_person(); ev public.events%rowtype; ticket public.event_tickets%rowtype; pending jsonb;
 begin
  if public.portal_session_is_valid() is not true or not exists(select 1 from public.people where id=who and kind='member' and status='active' and not must_change_password) then raise exception 'Member access required'; end if;
  if not public.member_payments_open() then raise exception 'Member payments are closed'; end if;
@@ -37,8 +37,12 @@ begin
  if not found then raise exception 'This event is not taking new paid bookings'; end if;
  select * into ticket from public.event_tickets where person_id=who and event_id=ev.id;
  if found and ticket.revoked_at is not null then raise exception 'Contact AMORA about your previous ticket before paying again'; end if;
- return jsonb_build_object('includes_member',ticket.id is null,'guests_allowed',ev.guests_allowed,'unit_tzs',ev.price_tzs,'available',greatest(0,ev.capacity-amora_private.party_seats_booked(ev.id)),
- 'waiting_to_send',exists(select 1 from amora_private.member_event_orders o join public.payments p on p.id=o.proof_id where o.sponsor_id=who and o.event_id=ev.id and o.sent_at is null and p.status='verified'));
+ select jsonb_build_object('includes_member',o.includes_member,'guest_names',o.guest_names,'unit_tzs',o.unit_tzs,'expected_total',o.seats*o.unit_tzs,
+   'status',case when p.status='verified' then 'ready' else f.status end) into pending
+ from amora_private.member_event_orders o join public.payment_proofs f on f.id=o.proof_id left join public.payments p on p.id=o.proof_id
+ where o.sponsor_id=who and o.event_id=ev.id and o.sent_at is null and (f.status in ('uploading','submitted','clarification') or p.status='verified')
+ order by f.created_at desc limit 1;
+ return jsonb_build_object('includes_member',ticket.id is null,'guests_allowed',ev.guests_allowed,'unit_tzs',ev.price_tzs,'available',greatest(0,ev.capacity-amora_private.party_seats_booked(ev.id)),'pending',pending);
 end $$;
 revoke execute on function public.quote_member_event_party(uuid) from public,anon;
 grant execute on function public.quote_member_event_party(uuid) to authenticated;
