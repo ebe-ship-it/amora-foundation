@@ -1417,13 +1417,14 @@ export function mountPortal(host, api, adapters = {}) {
       expenses:{label:"Expense report",table:"expenses"},
       ledger:{label:"Foundation ledger",table:"ledger"},
     };
-    const preview=e("div","","am-report-preview");let prepared=null;const download=button("Download PDF",async()=>{if(!prepared)return;const {reportDownload}=await import("./documents.mjs");await reportDownload(prepared.title,prepared.columns,prepared.data);},"primary");download.disabled=true;
+    const preview=e("div","","am-report-preview");let prepared=null,previewVersion=0;const download=button("Download PDF",async()=>{if(!prepared)return;const {reportDownload}=await import("./documents.mjs");await reportDownload(prepared.title,prepared.columns,prepared.data);},"primary");download.disabled=true;
     const reportForm=form("Prepare a report",[
       field("kind","Report type","text",{options:Object.entries(choices).map(([value,data])=>opt(value,data.label))}),
       field("record","Record","text",{options:[opt("","Choose a record")],required:false}),
       field("start","From date (optional)","date",{required:false}),
       field("end","Through date (optional)","date",{required:false}),
     ],async f=>{
+      const request=++previewVersion;prepared=null;download.disabled=true;
       const selection=choices[value(f,"kind")], id=value(f,"record");
       if(selection.key&&!selection.options.some(option=>option.value===id))throw Error("Choose the record for this report.");
       const from=value(f,"start"), through=value(f,"end");
@@ -1435,6 +1436,7 @@ export function mountPortal(host, api, adapters = {}) {
       if(dateFilters.length)query.and="("+dateFilters.join(",")+")";
       if(selection.key)query.status="eq.verified";
       const rows=await all(selection.table,query);
+      if(request!==previewVersion)return;
       if(rows.length>1000)throw Error("Choose a shorter date range to export 1,000 records or fewer.");
       const name=selection.options?.find(item=>item.value===id)?.label;
       const period=from||through?" · "+(from||"Start")+" to "+(through||"Latest")+" EAT":"";
@@ -1470,7 +1472,7 @@ export function mountPortal(host, api, adapters = {}) {
       const placeholder=e("option","Choose "+({Event:"an event",Campaign:"a campaign",Member:"a member"}[label]||"a record"));placeholder.value="";
       record.replaceChildren(placeholder,...options.map(item=>{const option=e("option",item.label);option.value=item.value;return option;}));
     }
-    kind.addEventListener("change",updateRecords);updateRecords();reportForm.addEventListener("input",()=>{prepared=null;download.disabled=true;preview.replaceChildren(e("p","Choose Preview to refresh the report.","muted"));});
+    kind.addEventListener("change",updateRecords);updateRecords();reportForm.addEventListener("input",()=>{previewVersion++;prepared=null;download.disabled=true;preview.replaceChildren(e("p","Choose Preview to refresh the report.","muted"));});
     return box(ui.pageHeader({title:"Reports",sub:"Dates use Tanzania time. Contribution reports include only verified transfers. The payment register shows all statuses."}),reportForm,preview,download);
   }
 
