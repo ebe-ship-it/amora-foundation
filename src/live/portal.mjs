@@ -1762,11 +1762,11 @@ export function mountPortal(host, api, adapters = {}) {
   async function galleryAdminView(){
     if(!admin()||await api.rpc("can_manage_gallery")!==true)return box(workspaceHeading("Gallery management","Your session is not authorized to manage photographs."),section("Access restricted",e("p","Sign in with an authorized administrator account."),button("Account security",()=>go("Account"),"section-link"),button("Return to overview",()=>go("Admin"),"section-link")));
     const [albums,photos,events]=await Promise.all([all("gallery_albums"),all("gallery_photos"),all("events",{select:"id,name"})]);
-    const content=box(workspaceHeading("Gallery management","Create event-linked albums, review approved photographs and manage publication."));
-    const metrics=e("div","","metrics-grid");
-    for(const [label,count] of [["Published albums",albums.filter(a=>a.published).length],["Draft albums",albums.filter(a=>!a.published).length],["Approved photos",photos.filter(p=>p.approved).length],["Unapproved photos",photos.filter(p=>!p.approved).length]]){const tile=e("div","","metric-tile");tile.append(e("p",label),e("strong",count));metrics.append(tile);}
+    const content=box();
+    const metrics=e("div","","stat-row");
+    for(const [label,count] of [["Published albums",albums.filter(a=>a.published).length],["Draft albums",albums.filter(a=>!a.published).length],["Approved photos",photos.filter(p=>p.approved).length],["Unapproved photos",photos.filter(p=>!p.approved).length]]){metrics.append(ui.statCard({label,value:count}));}
     content.append(metrics);
-    const collection=e("div"),filters=section("Find an album");
+    const collection=e("div","","am-admin-album-grid"),filters=section("Find an album");
     const search=e("input");search.type="search";search.placeholder="Album title";const searchLabel=e("label","Search albums");searchLabel.append(search);
     const eventFilter=e("select"),eventLabel=e("label","Linked event");eventLabel.append(eventFilter);
     for(const entry of [opt("","All events"),opt("unlinked","No linked event"),...events.map(ev=>opt(ev.id,ev.name))]){const option=e("option",entry.label);option.value=entry.value;eventFilter.append(option);}
@@ -1785,7 +1785,7 @@ export function mountPortal(host, api, adapters = {}) {
       galleryEvent=eventFilter.value;
       createAlbum.elements.namedItem("event").value=galleryEvent==="unlinked"?"":galleryEvent;
     });
-    content.append(formDisclosure(createAlbum),filters,collection);
+    const create=button("Create album",()=>openMemberSheet("Create album",createAlbum),"primary");content.prepend(ui.pageHeader({title:"Gallery management",sub:"Create event-linked albums, review approved photographs and manage publication.",actions:[create]}));content.append(filters,collection);
     if(!albums.length)collection.append(section("Albums",e("p","No albums yet. Create an album above to upload event photographs.","empty")));
     for(const album of albums){
       const items=photos.filter(p=>p.album_id===album.id).sort((a,b)=>a.position-b.position);
@@ -1904,7 +1904,7 @@ export function mountPortal(host, api, adapters = {}) {
         line.append(confirmAction("Remove photograph",async()=>{await api.patch("gallery_photos",p.id,{approved:false});await api.removeObjects("amora-gallery",[p.preview_path,p.original_path]);await api.remove("gallery_photos",p.id);report("Photograph removed.");await render();}));
         controls.append(line);
       }
-      compactRows(controls);collection.append(controls);albumCards.push([album,controls]);
+      compactRows(controls);const tile=section(album.title,ui.statusBadge(album.published?"ok":"neutral",album.published?"Published":"Draft"),e("p",events.find(ev=>ev.id===album.event_id)?.name||"No linked event","muted"),e("p",items.length+" photographs · "+items.filter(p=>p.approved).length+" approved","muted"),button("Manage album",()=>openMemberSheet(album.title,controls),"primary"));tile.classList.add("am-admin-album");collection.append(tile);albumCards.push([album,tile]);
     }
     applyFilters();return content;
   }
