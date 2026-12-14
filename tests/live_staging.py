@@ -9,6 +9,8 @@ import io
 import json
 import os
 import secrets
+import uuid
+import hashlib
 import re
 import subprocess
 import time
@@ -370,37 +372,29 @@ def run():
                 must_succeed(settings(administrator, "guest", open=True), "Open isolated guest intake")
                 guest_context = browser.new_context(viewport={"width":390,"height":844},reduced_motion="reduce")
                 guest = guest_context.new_page()
-                guest.on("dialog", lambda dialog: dialog.accept())
                 guest.goto(ORIGIN + "/guest")
-                expect(guest.get_by_text("Fixture recipient", exact=True)).to_be_visible()
-                expect(guest.get_by_role("button",name="Upload M-Pesa screenshot",exact=True)).to_be_visible()
-                guest.get_by_role("button",name="Upload M-Pesa screenshot",exact=True).click()
-                guest_form = guest.locator("#guest-proof")
-                guest_form.get_by_label("Full name").fill("Fixture Visitor")
-                guest_form.get_by_label("Invited event").select_option(FIXTURE_EVENT)
-                guest_form.get_by_label("M-Pesa transaction ID from the SMS").fill("AMORA-GUEST-01")
-                local_tz = datetime.timezone(datetime.timedelta(hours=3))
-                guest_form.get_by_label("Payment date and time (Tanzania)").fill(
-                    (datetime.datetime.now(local_tz) - datetime.timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M"))
+                expect(guest.get_by_role("button",name="Message AMORA administration",exact=True)).to_be_visible()
+                expect(guest.locator("#guest-proof")).to_have_count(0)
+                expect(guest.get_by_text("Fixture recipient",exact=True)).to_have_count(0)
+                # Preserve old guest ticket tests by seeding a historical payment in the isolated stack.
+                guest_code = secrets.token_hex(32)
+                guest_hash = hashlib.sha256(guest_code.encode()).hexdigest()
+                guest_payment = str(uuid.uuid4())
                 guest_proof = io.BytesIO()
-                Image.new("RGB", (120, 80), "#f3f1ed").save(guest_proof, format="PDF")
-                guest_form.get_by_label("Payment evidence", exact=False).set_input_files({
-                    "name":"guest-proof.pdf","mimeType":"application/pdf","buffer":guest_proof.getvalue(),
-                })
-                submit_guest = guest_form.get_by_role("button",name="Send screenshot for review")
-                guest.route("**/api/functions/v1/guest-intake",lambda route: route.abort(),times=1)
-                submit_guest.click()
-                expect(guest.get_by_text("Not confirmed. Check this submission",exact=False)).to_be_visible()
-                guest_code = guest.locator(".guest-code").inner_text()
-                assert len(guest_code) == 64
-                with guest.expect_response(lambda r: r.url.endswith("/api/functions/v1/guest-intake") and r.request.method=="POST") as submitted_guest:
-                    submit_guest.click()
-                must_succeed(submitted_guest.value,"Submit isolated guest evidence")
-                expect(guest.locator(".guest-code")).to_have_text(guest_code)
-                expect(guest.get_by_text("Awaiting verification. Save your AMORA ticket code.",exact=True)).to_be_visible()
-                with guest.expect_response(lambda response: response.url.endswith("/api/functions/v1/guest-intake") and response.request.method=="POST") as checked_guest:
-                    guest.get_by_role("button",name="Check this submission",exact=True).click()
-                must_succeed(checked_guest.value, "Look up the guest submission with its private reference")
+                Image.new("RGB",(120,80),"#f3f1ed").save(guest_proof,format="PDF")
+                req = urllib.request.Request(API+"/storage/v1/object/payment-evidence/"+guest_payment+"/evidence",
+                    data=guest_proof.getvalue(),headers={"apikey":SERVICE,"Authorization":"Bearer "+SERVICE,
+                    "Content-Type":"application/pdf","x-upsert":"false"},method="POST")
+                with urllib.request.urlopen(req,timeout=20) as response:
+                    assert response.status == 200
+                run_sql(f"""
+                    insert into amora_private.guest_uploads(id,reference_hash,payload_hash)
+                    values ('{guest_payment}','{guest_hash}',repeat('7',64));
+                    select public.guest_submit_payment('Fixture Visitor',25000,'AMORA-GUEST-01',
+                      now()-interval '5 minutes','{FIXTURE_EVENT}','{guest_payment}','{guest_hash}');
+                """)
+                guest.get_by_label("AMORA ticket code",exact=True).fill(guest_code)
+                guest.get_by_role("button",name="Check status",exact=True).click()
                 expect(guest.locator(".guest-result").get_by_text("Awaiting verification",exact=True)).to_be_visible()
                 application = guest.locator("#guest-apply")
                 application.get_by_label("What is your full name?").fill("Fixture Applicant")
@@ -411,6 +405,34 @@ def run():
                 must_succeed(settings(administrator, "guest", open=False), "Close isolated guest intake")
                 assert rpc(administrator, "intake_is_open").json() is False
 
+                # Guests start and reopen their own conversation while payment intake is closed.
+                guest.reload()
+                guest.get_by_label("What should we call you?",exact=True).fill("Fixture inbox guest")
+                guest.get_by_label("How can we help?",exact=True).fill("Could you help me with the fixture event?")
+                guest.get_by_role("button",name="Send to AMORA",exact=True).click()
+                expect(guest.get_by_role("heading",name="Waiting for AMORA",exact=True)).to_be_visible()
+                contact_code = guest.locator("#guest-contact .guest-code").inner_text()
+                assert len(contact_code)==36
+                expect(guest.get_by_text("Could you help me with the fixture event?",exact=True)).to_be_visible()
+                administrator.get_by_role("button",name="Guest inbox",exact=True).first.click()
+                invite = administrator.locator("article").filter(has_text="Fixture inbox guest")
+                invite.get_by_role("button",name="Open conversation",exact=True).click()
+                administrator.get_by_label("Your reply",exact=True).fill("Hello! We can help with the fixture event.")
+                administrator.get_by_role("button",name="Send reply",exact=True).click()
+                expect(administrator.get_by_text("Reply sent to the private guest conversation.",exact=True)).to_be_visible()
+                guest.reload()
+                guest.locator("summary").get_by_text("Already messaged us? Open your conversation",exact=True).click()
+                guest.get_by_label("Private conversation code",exact=True).fill(contact_code)
+                guest.get_by_role("button",name="Open conversation",exact=True).click()
+                expect(guest.get_by_text("Hello! We can help with the fixture event.",exact=True)).to_be_visible()
+                guest.get_by_label("Your reply",exact=True).fill("Thank you, I’ll check back here.")
+                guest.get_by_role("button",name="Send reply",exact=True).click()
+                expect(guest.get_by_role("heading",name="Waiting for AMORA",exact=True)).to_be_visible()
+                assert rpc(administrator, "admin_guest_contact_pending_count").json() == 1
+                assert not rpc(guest, "admin_guest_contact_list", {"p_status":"all"}).ok
+                assert rpc(guest, "guest_contact_get", {"p_reference":str(uuid.uuid4())}).json() is None
+                administrator.get_by_role("button",name="Overview",exact=True).first.click()
+
                 payer_context, payer = authenticate(browser, "/member", "AMR-PAYERTEST")
                 check_gallery_review(browser, administrator)
                 assert any(cookie["httpOnly"] and cookie["secure"] for cookie in payer_context.cookies() if cookie["name"]=="__Host-amora")
@@ -419,6 +441,7 @@ def run():
                 payer.get_by_role("button", name="Giving", exact=True).click()
                 expect(payer.get_by_role("heading",name="How to pay with M-Pesa",exact=True)).to_be_visible()
                 expect(payer.get_by_role("heading",name="What happens next?",exact=True)).to_be_visible()
+                assert payer.locator(".proof-payment-instructions").evaluate("node => node.getBoundingClientRect().width") > 150
                 payer.get_by_label("Payment purpose").select_option("event:" + FIXTURE_EVENT)
                 image = Image.new("RGB", (750, 300), "white")
                 ImageDraw.Draw(image).text((35, 30), "Fixture payment\nAmount paid: TZS 25,000\nTransaction reference: AMORA-TEST-01", fill="black")
@@ -461,6 +484,7 @@ def run():
 
                 finance_context, finance = authenticate(browser, "/treasurer", "AMR-TREASTEST")
                 assert not settings(finance, "member", open=False).ok
+                assert not rpc(finance, "admin_guest_contact_list", {"p_status":"all"}).ok
                 finance.get_by_role("button", name="Payment verification", exact=True).first.click()
                 guest_row = finance.locator("article").filter(has_text="AMORA-GUEST-01")
                 guest_row.get_by_role("button",name="View payment proof",exact=True).click()
@@ -471,7 +495,7 @@ def run():
                 guest_row.get_by_role("button",name="Verify transfer",exact=True).click()
                 expect(guest_row).to_have_count(0)
                 guest.reload()
-                expect(guest.get_by_text("New submissions are closed.", exact=False)).to_be_visible()
+                expect(guest.get_by_role("button",name="Message AMORA administration",exact=True)).to_be_visible()
                 guest.get_by_label("AMORA ticket code",exact=True).fill(guest_code)
                 guest.get_by_role("button",name="Check status",exact=True).click()
                 expect(guest.locator(".guest-result").get_by_text("Payment verified",exact=True)).to_be_visible()

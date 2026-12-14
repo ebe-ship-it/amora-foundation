@@ -202,3 +202,26 @@ html[data-theme="dark"] {
 #app [data-verdict="valid"] {border-color:#328463}
 #app [data-verdict="review"] {border-color:#c18530}
 #app .admitted-total {font-size:2rem;font-variant-numeric:tabular-nums}
+
+/* The payment card is content, not a new grid cell in the step-number column. */
+#app .proof-step > .proof-payment-instructions { grid-column:2; min-width:0; width:100%; }
+#app .payment-instruction header > img { flex:none; }
+#app .payment-instruction header > span { min-width:0; }
+#app .guest-thread, #app .guest-message-list { min-width:0; }
+#app .guest-message-text, #app .guest-chat-message p { white-space:pre-wrap; overflow-wrap:anywhere; }
+#app .guest-message-list { padding-inline-start:1.2rem; }
+#app .guest-message-list li { margin-block:.6rem; padding:.7rem; border:1px solid var(--amora-line); border-radius:.6rem; }
+@media(max-width:400px){#app .proof-step > .proof-payment-instructions {grid-column:1/-1;}}
+@media (max-width: 760px) {
+ #app .foundation-hero .hero-copy { min-width:0; padding:clamp(20px,6vw,36px) clamp(16px,5vw,34px); }
+ #app .foundation-hero h1 { font-size:clamp(2.25rem,8.5vw,4.5rem); line-height:1; margin-block:12px 14px; text-wrap:balance; }
+ #app .foundation-hero .hero-summary { font-size:clamp(1rem,3.6vw,1.2rem); line-height:1.5; margin-block:0; }
+ #app .foundation-hero .hero-ctas { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:18px; }
+ #app .foundation-hero .hero-ctas a { display:flex; justify-content:center; align-items:center; min-width:0; min-height:44px; margin:0; padding:8px; text-align:center; white-space:normal; overflow-wrap:break-word; }
+ #app .foundation-hero .hero-ctas a:last-child { grid-column:1/-1; justify-self:start; }
+ #app .foundation-emblem { min-height:clamp(136px,34vw,214px); }
+ #app .foundation-emblem::before { width:min(38%,120px); }
+ #app .foundation-emblem::after { width:min(44%,144px); }
+ #app .foundation-emblem img { width:min(28%,112px); }
+ #app.public-mode .theme-control { min-height:44px; }
+}

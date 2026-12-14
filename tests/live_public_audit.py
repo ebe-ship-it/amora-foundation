@@ -84,10 +84,17 @@ async def audit():
                             assert not await page.locator('input[type="email"]').count()
                         elif route == "/guest":
                             assert await page.get_by_label("AMORA ticket code").is_visible()
-                            assert await page.get_by_text("You don’t need this code to upload a screenshot", exact=False).is_visible()
+                            assert await page.get_by_text("It is not your M-Pesa transaction ID or your private conversation code", exact=False).is_visible()
+                            assert await page.get_by_role("button",name="Send to AMORA",exact=True).is_visible()
                             assert not await page.get_by_role("button",name="Upload M-Pesa screenshot",exact=True).count()
                             assert not await page.locator('input[name="id"], input[name="password"]').count()
-                            assert await page.get_by_text("New submissions are closed.", exact=False).first.is_visible()
+                            assert await page.get_by_role("button",name="Message AMORA administration",exact=True).is_visible()
+                            if width==390:
+                                await page.get_by_role("button",name="Show me around",exact=True).click()
+                                assert await page.locator("dialog.page-guide").evaluate("node => getComputedStyle(node, '::backdrop').backdropFilter === 'none'")
+                                assert await page.locator(".page-guide-spotlight").is_visible()
+                                await page.keyboard.press("Escape")
+                                assert not await page.locator("dialog.page-guide").count()
                         if AXE and width == 390:
                             violations = await page.evaluate("""async () => {
                               const result = await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}});

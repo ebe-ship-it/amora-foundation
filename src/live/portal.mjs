@@ -14,13 +14,13 @@ export function mountPortal(host, api, adapters = {}) {
   let user=null, person=null, roles=[], permitted=[], intake=false, page=scope?"Sign in":path==="guest"?"Guest":path==="events"?"Public events":path==="gallery"?"Gallery":path==="verify"?"Verify":path==="setup"?"Setup":path==="guide"?"Guide":path==="credits"?"Credits":"Home", sequence=0, busy=false;
   let cleanups=[];
   let menuOpen=false,menuButton=null,menuSync=null,memberPayments=false,paymentDestination="general",lastSubmittedProof=null;
-  const adminPages=["Admin","People","Events","Admin giving","Communications","Recognition","Manage gallery","Settings"];
+  const adminPages=["Admin","People","Events","Admin giving","Communications","Guest inbox","Recognition","Manage gallery","Settings"];
   const treasuryPages=["Treasurer","Payment queue","Ledger","Finance history","Expenses","Finance reports"];
   const pageLabels={"Public events":"Events",Admin:"Overview","Admin giving":"Giving",Treasurer:"Overview","Event staff":"Check-in","Member events":"Events",Tickets:"Tickets",Account:"Profile & settings",Home:"Home","Manage gallery":"Gallery management","Payment queue":"Payment verification","Finance history":"Payment history","Finance reports":"Reports"};
   const labelFor=name=>pageLabels[name]||name;
   const workspaceFor=name=>treasuryPages.includes(name)?"Treasurer":name==="Event staff"?"Event staff":name==="IT workspace"?"IT workspace":adminPages.includes(name)?"Admin":memberPages.includes(name)?"Home":workspaceHome;
   const workspaceLabel=()=>workspaceHome==="Admin"?"Administration":workspaces.find(x=>x[0]===workspaceHome)?.[1]||"Member";
-  const adminIcons={"Public events":"Tickets","Member events":"Tickets",Certificates:"Membership",Tasks:"Updates",Settings:"Account",People:"Account",Events:"Tickets","Admin giving":"Giving",Communications:"Updates",Recognition:"Membership","Payment queue":"Giving",Ledger:"Treasurer","Finance history":"Treasurer",Expenses:"Treasurer",Guest:"Giving",Verify:"Admin"};
+  const adminIcons={"Public events":"Tickets","Member events":"Tickets",Certificates:"Membership",Tasks:"Updates",Settings:"Account",People:"Account",Events:"Tickets","Admin giving":"Giving",Communications:"Updates","Guest inbox":"Updates",Recognition:"Membership","Payment queue":"Giving",Ledger:"Treasurer","Finance history":"Treasurer",Expenses:"Treasurer",Guest:"Giving",Verify:"Admin"};
   function allowedTabs(){
     if(!user)return scope?[]:["Home","Public events","Gallery","Verify"];
     if(!inScope())return ["Account"];
@@ -242,6 +242,13 @@ export function mountPortal(host, api, adapters = {}) {
       steps.replaceChildren(...guideSteps[key].map(([title,detail],i)=>{const item=e("li","","guide-step");const copy=box(e("strong",title),e("p",detail));item.append(e("span",String(i+1).padStart(2,"0"),"step-number"),copy);return item;}));
     }
     select(Object.hasOwn(guideSteps,initial)?initial:"public");content.append(choices,button("Start interactive walkthrough",()=>replayTour(selected),"primary"),steps,href("All portal links","/","back-link"));
+    if(adapters.document){
+      const sample={kind:"ticket",title:"AMORA Garden Soirée",name:"Sample Attendee",date:"Example date · 6:00 p.m. EAT",detail:"Sample venue · Dar es Salaam",serial:"DEMO-0001",token:"00000000-0000-4000-8000-000000000001",status:"sample"};
+      const demo=section("See a sample AMORA ticket",e("p","This example is not valid for admission. Your own ticket is issued after event registration or payment verification."),
+        button("Download sample ticket PNG",()=>adapters.document(sample,"png"),"section-link"),
+        button("Download sample ticket PDF",()=>adapters.document(sample,"pdf"),"section-link"));
+      demo.id="sample-ticket";content.append(demo);
+    }
     return content;
   }
   function openGuide(){
@@ -364,68 +371,74 @@ export function mountPortal(host, api, adapters = {}) {
     return ticket;
   }
 
+  let guestConversationCode = "";
+  function guestContactPanel(){
+    const work=box(),status=e("p","","muted"),thread=e("div","","guest-thread");
+    status.setAttribute("role","status");status.setAttribute("aria-live","polite");
+    const contact=section("Message the AMORA team",e("p","Have a question about an event or how to pay? Tell us what you need and one of our administrators can reply here. No account needed."),e("p","Please don’t send money, screenshots, PINs or passwords in this message. Wait for the team to give you the next steps.","muted"),work,status,thread);
+    contact.id="guest-contact";
+    let opening,replyAttempt;
+    const validCode=code=>/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(code);
+    const labels={awaiting_admin:"Waiting for AMORA",awaiting_guest:"AMORA has replied",closed:"Conversation closed"};
+    function showCode(code){
+      const codeBlock=section("Keep your private conversation code",e("p","Save this code so you can come back and read replies. It is separate from a ticket code. Anyone with it can open this conversation.","muted"),e("code",code,"guest-code"));
+      codeBlock.append(button("Copy conversation code",async()=>{
+        try{await navigator.clipboard.writeText(code);status.textContent="Conversation code copied.";}
+        catch{status.textContent="You can select and copy the code shown here.";}
+      },"section-link"));
+      return codeBlock;
+    }
+    async function openThread(code){
+      if(!validCode(code))throw Error("Enter the private conversation code AMORA gave you.");
+      const current=await api.rpc("guest_contact_get",{p_reference:code},false);
+      if(!current){thread.replaceChildren();throw Error("We couldn’t find that conversation. Check the code and try again.");}
+      guestConversationCode=code;
+      const log=e("ol","","guest-message-list");
+      for(const message of current.messages||[]){
+        const item=e("li");item.append(e("strong",message.sender==="admin"?"AMORA administration":"You"),e("p",message.body,"guest-message-text"),e("small",date(message.created_at),"muted"));log.append(item);
+      }
+      thread.replaceChildren(showCode(code),section(labels[current.status]||"Your conversation",log,
+        button("Check for replies",()=>openThread(code),"section-link")));
+      if(current.status!=="closed")thread.append(form("Write a reply",[field("message","Your reply","textarea",{maxLength:2500})],async f=>{
+        const message=value(f,"message");if(!message)throw Error("Please enter a message.");
+        if(!replyAttempt||replyAttempt.message!==message||replyAttempt.code!==code)replyAttempt={message,code,id:crypto.randomUUID()};
+        await api.rpc("guest_contact_send",{p_reference:code,p_request_id:replyAttempt.id,p_message:message},false);
+        replyAttempt=null;await openThread(code);status.textContent="Your reply was sent to AMORA.";
+      },"Send reply"));
+      work.replaceChildren(button("Start a different conversation",()=>{
+        guestConversationCode="";opening=null;replyAttempt=null;status.textContent="";thread.replaceChildren();showEntry();
+      },"section-link"));
+    }
+    function showEntry(){
+      const start=form("Start a private conversation",[field("name","What should we call you?","text",{maxLength:120}),field("message","How can we help?","textarea",{maxLength:2500})],async f=>{
+        const name=value(f,"name"),message=value(f,"message");if(!name||!message)throw Error("Please add your name and a message.");
+        if(!opening||opening.name!==name||opening.message!==message)opening={name,message,code:crypto.randomUUID()};
+        await api.rpc("guest_contact_start",{p_reference:opening.code,p_name:name,p_message:message},false);
+        guestConversationCode=opening.code;
+        // Show the private code even if the immediate history refresh times out.
+        thread.replaceChildren(showCode(opening.code),button("Check for replies",()=>openThread(opening.code),"section-link"));
+        work.replaceChildren();
+        status.textContent="Your message was sent. Save the conversation code and check back here for a reply.";
+        try{await openThread(opening.code);}catch{/* The private code is shown so guests can retry safely. */}
+      },"Send to AMORA");
+      const existing=form("Open an existing conversation",[field("reference","Private conversation code","password",{maxLength:36,autocomplete:"off"})],f=>openThread(value(f,"reference").toLowerCase()),"Open conversation");
+      if(guestConversationCode)existing.elements.namedItem("reference").value=guestConversationCode;
+      work.replaceChildren(start,formDisclosure(existing,"Already messaged us? Open your conversation"));
+    }
+    showEntry();return contact;
+  }
+
   async function guestView(){
-    const events=await all("events",{select:"id,name,venue,starts_at,price_tzs,description",status:"eq.published",guests_allowed:"eq.true",order:"starts_at.asc.nullslast"},false);
-    const destination=intake?await api.rpc("guest_payment_destination",{},false):null;
-    const available=events.filter(ev=>ev.price_tzs>0&&(!ev.starts_at||Date.parse(ev.starts_at)>Date.now()));
-    const content=box(),hero=e("section","","guest-hero");hero.append(e("span","YOU ARE INVITED","eyebrow"),e("h1","Come as you are."),e("p",intake?"Join an AMORA event or request membership. No account needed.":"New submissions are closed. You can still check an existing payment or ticket without an account."));content.append(hero);
-    const uploadsOpen=!!(intake&&destination?.confirmed&&available.length);
-    const actions=e("div","","guest-actions");
-    for(const [label,target,style] of [
-      ...(uploadsOpen?[["Upload M-Pesa screenshot","guest-pay","primary"]]:[]),
-      ["Check existing payment or ticket","guest-status",uploadsOpen?"section-link":"primary"],
-      ...(intake?[["Request membership","guest-apply","section-link"]]:[])
-    ])actions.append(button(label,()=>{const dest=content.querySelector("#"+target);if(dest){dest.tabIndex=-1;const focus=target==="guest-pay"?dest:dest.querySelector("input")||dest;focus.focus({preventScroll:true});dest.scrollIntoView({behavior:motionBehavior()});}},style));content.append(actions);
-    const pay=section("Send proof of your M-Pesa transfer",e("p","Choose your event. Pay in M-Pesa, then upload the screenshot here. AMORA doesn’t charge you on this site. The treasurer checks the actual incoming transfer before your ticket is issued.","muted"));
-    pay.id="guest-pay";
-    if(!intake)pay.append(e("p","Payment submissions are currently closed. Do not send money until AMORA provides official payment details.","notice"));
-    if(!available.length)pay.append(e("p","No paid guest events are currently published.","empty"));
-    let guestAttempt;
-    if(uploadsOpen){const instructions=e("div");pay.append(instructions);const pf=form("Upload your payment screenshot",[field("event","Invited event","text",{options:available.map(ev=>opt(ev.id,ev.name+" · "+money(ev.price_tzs)))}),fileInput(),field("name","Full name","text",{maxLength:150}),field("reference","M-Pesa transaction ID from the SMS","text",{maxLength:100}),field("paid","Payment date and time (Tanzania)","datetime-local")],async(f,n)=>{
-      const ev=available.find(x=>x.id===value(f,"event"));if(!ev)throw Error("Choose a valid event.");
-      const paid=new Date(value(f,"paid")+"+03:00");if(Number.isNaN(paid.getTime()))throw Error("Enter a valid payment date.");
-      const file=evidenceFile(f);if(!window.confirm("Confirm you have already paid the correct amount to the official AMORA treasurer."))return;
-      const payload={action:"payment",name:value(f,"name"),event:ev.id,amount:String(ev.price_tzs),reference:value(f,"reference"),paid:paid.toISOString()};
-      const key=JSON.stringify([payload,file.name,file.size,file.lastModified]);
-      if(guestAttempt?.key!==key){
-        const code=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
-        const progress=e("p","Submitting proof…","notice");progress.setAttribute("role","status");
-        const retrieval=section("Save your AMORA ticket code",e("p","AMORA created this private code for you. Save it before leaving so you can get your receipt and ticket after the treasurer approves. It is not the transaction ID from M-Pesa.","muted"),e("code",code,"guest-code"),progress);
-        retrieval.append(button("Copy ticket code",async()=>{try{await navigator.clipboard.writeText(code);report("AMORA ticket code copied.");}catch{report("Select and copy your AMORA ticket code shown on this page.",true);}}),
-          button("Check this submission",async()=>{
-            const input=content.querySelector('#guest-status input[name="code"]');if(!input)return;
-            input.value=code;input.focus({preventScroll:true});input.closest("section").scrollIntoView({behavior:motionBehavior()});
-            await lookupGuest(code);
-          },"section-link"));
-        pay.append(retrieval);guestAttempt={key,code,progress};
-      }
-      const {code,progress}=guestAttempt;progress.textContent="Submitting proof…";
-      const data=new FormData();for(const [k,v] of Object.entries({...payload,code}))data.append(k,v);data.append("evidence",file);
-      try{
-        const result=await api.guestRequest(data);if(result?.submitted!==true)throw Error("Submission not confirmed.");
-      }catch(error){
-        progress.textContent="Not confirmed. Check this submission using the same AMORA ticket code before retrying. Do not pay again.";
-        throw error;
-      }
-      n.reset();progress.textContent="Awaiting verification. Save your AMORA ticket code.";report("Payment submitted. Wait for treasurer verification.");
-    },"Send screenshot for review",!uploadsOpen);pf.id="guest-proof";
-      const eventPicker=pf.querySelector('select[name="event"]');
-      const paint=()=>{const ev=available.find(item=>item.id===eventPicker.value);if(ev)instructions.replaceChildren(paymentInstruction(destination,ev.name,money(ev.price_tzs),"#guest-proof"));};
-      const screenshot=pf.elements.namedItem("evidence"),reference=pf.elements.namedItem("reference");
-      const extract=button("Read transaction ID from screenshot",async()=>{
-        const file=screenshot.files?.[0];
-        if(!file){report("Choose your M-Pesa screenshot first.",true);return;}
-        try{
-          const {extractReceiptDetails}=await import("./receipt-details.mjs");
-          const details=await extractReceiptDetails(file);
-          if(screenshot.files?.[0]!==file)return;
-          if(details.reference&&!reference.value){reference.value=details.reference;report("Check the suggested transaction ID against your M-Pesa SMS.");}
-          else if(!details.reference)report("I couldn’t read the transaction ID. You can copy it from your M-Pesa SMS.",true);
-        }catch{report("Screenshot reading isn’t available. Copy the transaction ID from your M-Pesa SMS.",true);}
-      },"section-link");
-      screenshot.closest("label").after(extract);
-      eventPicker.addEventListener("change",paint);paint();pay.append(pf);}
-    const statusPanel=section("Get your receipt or ticket");statusPanel.id="guest-status";const referenceHelp=e("p","Already sent a screenshot? Paste the private AMORA ticket code we gave you after sending it. You don’t need this code to upload a screenshot, and it is not your M-Pesa transaction ID.","muted");
+    const content=box(),hero=e("section","","guest-hero");hero.append(e("span","YOU ARE INVITED","eyebrow"),e("h1","Come as you are."),
+      e("p","Talk to the AMORA team about an event or get help with an existing ticket. You don’t need an account."));
+    content.append(hero);const actions=e("div","","guest-actions");
+    for(const [label,target,style] of [["Message AMORA administration","guest-contact","primary"],["Check an existing ticket","guest-status","section-link"]])actions.append(button(label,()=>{
+      const dest=content.querySelector("#"+target);if(!dest)return;
+      dest.tabIndex=-1;
+      const focus=dest.querySelector("input")||dest;focus.focus({preventScroll:true});dest.scrollIntoView({behavior:motionBehavior()});
+    },style));
+    content.append(actions,guestContactPanel());
+    const statusPanel=section("Get your receipt or ticket");statusPanel.id="guest-status";const referenceHelp=e("p","Already sent a screenshot? Use the AMORA ticket code you were given for an earlier submission. It is not your M-Pesa transaction ID or your private conversation code.","muted");
     referenceHelp.id="guest-reference-help";statusPanel.append(referenceHelp);
     const result=e("div","","guest-result");result.setAttribute("aria-live","polite");
     async function lookupGuest(code){
@@ -440,14 +453,13 @@ export function mountPortal(host, api, adapters = {}) {
       }
       result.replaceChildren(e("h3",record.status==="verified"?"Payment verified":record.status==="pending"?"Awaiting verification":"Payment "+record.status),e("p",record.name+" · "+record.event+" · "+money(record.amount)));
       if(record.receipt&&adapters.document)for(const format of ["pdf","png"])result.append(button("Receipt "+format.toUpperCase(),()=>adapters.document({kind:"receipt",title:record.event,name:record.name,serial:record.receipt,token:record.receipt,date:date(record.date),amount:record.amount},format)));
-      if(record.ticket&&adapters.document){result.append(e("p","Save your QR ticket privately before the event."));for(const format of ["pdf","png"])result.append(button("Ticket "+format.toUpperCase(),()=>adapters.document({kind:"ticket",title:record.event,name:record.name,serial:record.ticket_id,token:record.ticket,date:date(record.date)},format)));}
+      if(record.ticket&&adapters.document){result.append(e("p","Save your QR ticket privately before the event."));for(const format of ["pdf","png"])result.append(button("Ticket "+format.toUpperCase(),()=>adapters.document({kind:"ticket",title:record.event,name:record.name,serial:record.ticket_id,token:record.ticket,date:date(record.date),status:record.checked_in?"used":"issued"},format)));}
     }
     statusPanel.append(form("Check your submission",[field("code","AMORA ticket code","password",{maxLength:64,autocomplete:"off"})],f=>lookupGuest(value(f,"code").toLowerCase()),"Check status"),result);
     statusPanel.querySelector('input[name="code"]')?.setAttribute("aria-describedby",referenceHelp.id);
     statusPanel.append(e("p","Lost your code? Contact AMORA leadership for help. Do not pay again to get a new reference.","muted"));
-    if(intake)content.append(pay);
     content.append(statusPanel);
-    if(!intake){content.append(paymentInstruction(null,"Guest event payments",""),href("Explore AMORA gallery","/gallery","portal-link"));return content;}
+    if(!intake){content.append(href("Explore AMORA gallery","/gallery","portal-link"));return content;}
     const membership=section("Want to become an AMORA member?",e("p","Your answers go directly to the membership administrator, not the treasurer. If approved, the administrator will privately give you a membership ID and temporary password."));
     membership.id="guest-apply";if(!intake)membership.append(e("p","Membership request submissions are currently closed.","notice"));
     membership.append(form("Request membership",[field("name","What is your full name?","text",{maxLength:150}),field("reason","Why do you want to join AMORA?","textarea",{maxLength:2000}),field("skills","What can you contribute apart from money?","textarea",{maxLength:2000}),field("code","Private guest payment reference (optional)","password",{required:false,maxLength:64})],async(f,n)=>{
@@ -656,7 +668,7 @@ export function mountPortal(host, api, adapters = {}) {
     const picker=e("select");picker.setAttribute("aria-label","Payment purpose");
     for(const o of [opt("general","General giving"),...events.map(x=>opt("event:"+x.id,"Event: "+x.name)),...campaigns.map(x=>opt("campaign:"+x.id,"Campaign: "+x.name))]){const op=e("option",o.label);op.value=o.value;picker.append(op);}picker.value=selected; if(!picker.value)picker.value="general";picker.disabled=!paymentOpen;first.append(picker);
     const second=step(2,"Send the payment in M-Pesa","Use Lipa na M-Pesa and the number shown below. Check the recipient name and amount, then save a screenshot of the confirmation.");
-    const instructionSlot=e("div");
+    const instructionSlot=e("div","","proof-payment-instructions");
     if(paymentOpen){
       const paint=()=>{
         const event=events.find(item=>"event:"+item.id===picker.value);
@@ -737,7 +749,7 @@ export function mountPortal(host, api, adapters = {}) {
         card.append(e("p",t.checked_in_at?"This ticket has already been used. Keep a copy for your records.":"Download and keep this QR code. You’ll need it at the entrance. Keep your ticket private.","notice"));
         if(adapters.qr){const canvas=e("canvas");canvas.width=canvas.height=288;canvas.className="live-qr";void adapters.qr(canvas,t.token).catch(error=>report(error.message,true));card.append(canvas,button("Unbranded QR",()=>adapters.qr(canvas,t.token,false)));}
         card.append(disclosure("Show private ticket code",e("code",t.token),"form-disclosure"));
-        if(adapters.document){for(const format of ["pdf","png"])card.append(button("Download "+format.toUpperCase(),()=>adapters.document({kind:"ticket",title:label,name:person.full_name,serial:t.id,token:t.token,date:event?date(event.starts_at):""},format)));card.append(button("Download unbranded ticket PNG",()=>adapters.document({kind:"ticket",title:label,name:person.full_name,serial:t.id,token:t.token,date:event?date(event.starts_at):"",unbranded:true},"png")));}
+        if(adapters.document){for(const format of ["pdf","png"])card.append(button("Download "+format.toUpperCase(),()=>adapters.document({kind:"ticket",title:label,name:person.full_name,serial:t.id,token:t.token,date:event?date(event.starts_at)+" EAT":"",detail:event?.venue,status:t.checked_in_at?"used":"issued"},format)));card.append(button("Download unbranded ticket PNG",()=>adapters.document({kind:"ticket",title:label,name:person.full_name,serial:t.id,token:t.token,date:event?date(event.starts_at)+" EAT":"",detail:event?.venue,status:t.checked_in_at?"used":"issued",unbranded:true},"png")));}
       }
       return card;
     }));
@@ -874,6 +886,60 @@ export function mountPortal(host, api, adapters = {}) {
     return content;
   }
 
+  async function guestInboxView(){
+    if(!admin()||!inScope())throw Error("Administrator access required.");
+    const labels={awaiting_admin:"Needs a reply",awaiting_guest:"Waiting for guest",closed:"Closed",all:"All conversations"};
+    const filters=e("select");
+    for(const key of Object.keys(labels)){const option=e("option",labels[key]);option.value=key;filters.append(option);}
+    const filterLabel=e("label","Conversation status");filterLabel.append(filters);
+    const rows=section("Conversations"),detail=box(),cursors=[null];
+    detail.setAttribute("aria-label","Selected guest conversation");
+    const content=box(workspaceHeading("Guest inbox","Reply privately. New messages and guest replies appear under Needs a reply."),filterLabel,button("Refresh guest inbox",async()=>{cursors.length=1;detail.replaceChildren();await paint();},"section-link"),rows,detail);
+    let listRequest=0,threadRequest=0;
+    const notify=e("p","","muted"),listBody=box();notify.setAttribute("role","status");rows.append(notify,listBody);
+    async function paint(){
+      const request=++listRequest,cursor=cursors.at(-1);
+      notify.textContent="Loading conversations…";listBody.replaceChildren();
+      try{
+        const records=await api.rpc("admin_guest_contact_list",{p_status:filters.value,p_before:cursor?.updated_at||null,p_before_id:cursor?.id||null});
+        if(request!==listRequest)return;
+        notify.textContent=records.length?records.length+" conversations on this page":"No conversations in this view.";
+        listBody.append(...records.map(r=>row(r.name,labels[r.status]+" · "+date(r.updated_at)+" EAT · "+r.preview,button("Open conversation",()=>show(r.id,true),"section-link"))));
+        const nav=e("div","","live-actions");
+        if(cursors.length>1)nav.append(button("Previous conversations",async()=>{cursors.pop();await paint();}));
+        if(records.length===40)nav.append(button("More conversations",async()=>{cursors.push(records.at(-1));await paint();}));
+        listBody.append(nav);
+      }catch{if(request===listRequest)notify.textContent="Couldn’t load the inbox. Choose Refresh guest inbox to retry.";}
+    }
+    async function show(id,moveFocus=false){
+      const request=++threadRequest,record=await api.rpc("admin_guest_contact_get",{p_id:id});
+      if(request!==threadRequest)return;
+      if(!record)throw Error("This conversation could not be found.");
+      const thread=section(record.name,e("p",labels[record.status],"notice"));
+      for(const msg of record.messages){
+        const article=e("article","","guest-chat-message");
+        article.append(e("strong",msg.sender==="admin"?"AMORA Administration":"Guest"),e("p",msg.body),e("small",date(msg.created_at)+" EAT"));thread.append(article);
+      }
+      if(record.status!=="closed"){
+        let lastBody=null,requestId=null;
+        thread.append(form("Reply privately",[field("message","Your reply","textarea",{maxLength:2500})],async f=>{
+          const body=value(f,"message");if(body!==lastBody){lastBody=body;requestId=crypto.randomUUID();}
+          if(await api.rpc("admin_guest_contact_reply",{p_id:id,p_request_id:requestId,p_message:body})!==true)throw Error("Reply could not be confirmed.");
+          await show(id,true);cursors.length=1;await paint();report("Reply sent to the private guest conversation.");
+        },"Send reply"));
+      }
+      const closed=record.status==="closed";
+      thread.append(confirmAction(closed?"Reopen conversation":"Close conversation",async()=>{
+        if(await api.rpc("admin_guest_contact_set_status",{p_id:id,p_status:closed?"awaiting_admin":"closed"})!==true)throw Error("Status could not be confirmed.");
+        await show(id,true);cursors.length=1;await paint();report(closed?"Conversation reopened.":"Conversation closed.");
+      }));
+      detail.replaceChildren(thread);
+      if(moveFocus){const h=thread.firstElementChild;h.tabIndex=-1;h.focus({preventScroll:true});h.scrollIntoView({behavior:motionBehavior(),block:"start"});}
+    }
+    filters.addEventListener("change",()=>{cursors.length=1;threadRequest++;detail.replaceChildren();void paint();});
+    await paint();return content;
+  }
+
   async function adminView(){
     if(!admin())throw Error("Membership administrator privileges required.");
     const area=page;
@@ -891,10 +957,12 @@ export function mountPortal(host, api, adapters = {}) {
       const metrics=e("div","","metrics-grid overview-metrics");
       for(const [label,value] of [["Active members",people.filter(p=>p.kind==="member"&&p.status==="active").length],["Pending applications",pendingApps],["Published events",events.filter(ev=>ev.status==="published").length],["Expense proposals",pendingExpenses]]){const tile=e("div","","metric-tile");tile.append(e("p",label),e("strong",value));metrics.append(tile);}
       const attention=section("Awaiting action");
-      const queue=[["People","Membership applications",pendingApps],["Events","Event suggestions",suggestions.length],["Admin giving","Expense proposals",pendingExpenses],["Communications","Support requests",openSupport]];
+      let pendingGuest=null;
+      try{pendingGuest=await api.rpc("admin_guest_contact_pending_count");}catch{/* Inbox remains available even when the dashboard total fails. */}
+      const queue=[["People","Membership applications",pendingApps],["Events","Event suggestions",suggestions.length],["Admin giving","Expense proposals",pendingExpenses],["Communications","Support requests",openSupport],["Guest inbox","Guest messages",pendingGuest??0]];
       for(const [target,title,count] of queue.filter(x=>x[2]>0)){const item=button("",()=>go(target),"queue-link");item.append(e("span",title),e("strong",count),e("span","›","tile-arrow"));attention.append(item);}
       if(attention.children.length===1)attention.append(e("p","No pending work in these queues.","empty"));
-      const tiles=[shortcut("People","People","Applications, directory & credentials"),shortcut("Events","Events","Drafts, publishing & suggestions"),shortcut("Admin giving","Giving","Campaigns & expense approvals"),shortcut("Communications","Communications","Announcements, support, polls & tasks"),shortcut("Recognition","Recognition","Certificates & gifts"),shortcut("Manage gallery","Gallery","Approved photos & albums"),shortcut("Settings","Settings","Security and payment availability")];
+      const tiles=[shortcut("People","People","Applications, directory & credentials"),shortcut("Events","Events","Drafts, publishing & suggestions"),shortcut("Admin giving","Giving","Campaigns & expense approvals"),shortcut("Communications","Communications","Announcements, support, polls & tasks"),shortcut("Guest inbox","Guest inbox","Private guest messages",pendingGuest??undefined),shortcut("Recognition","Recognition","Certificates & gifts"),shortcut("Manage gallery","Gallery","Approved photos & albums"),shortcut("Settings","Settings","Security and payment availability")];
       if(roles.includes("staff"))tiles.push(button("Switch to event staff",()=>chooseWorkspace("Event staff"),"section-link"));
       if(roles.includes("treasurer"))tiles.push(button("Switch to Treasury",()=>chooseWorkspace("Treasurer"),"section-link"));
       return box(workspaceHeading("Administration","Manage your community, one action at a time."),metrics,attention,e("h2","Workspaces"),groupGrid(tiles),e("p","Start in People to issue credentials. Open the three-dot menu to switch workspaces.","inline-hint"));
@@ -1680,6 +1748,7 @@ export function mountPortal(host, api, adapters = {}) {
       else if(page==="Membership")result=await membershipView();
       else if(page==="Updates")result=await updatesView();
       else if(page==="Settings")result=await settingsView();
+      else if(page==="Guest inbox")result=await guestInboxView();
       else if(adminPages.includes(page)&&page!=="Manage gallery")result=await adminView();
       else if(page==="Manage gallery")result=await galleryAdminView();
       else if(page==="Finance reports")result=await financialReportsView();

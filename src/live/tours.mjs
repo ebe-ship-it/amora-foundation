@@ -74,9 +74,13 @@ const guides = {
     ['input[name=token]', "Verify identity", "Check the ticket and match the displayed attendee name. Confirm admission only after a valid result."],
   ],
   Guest: [
-    [".guest-hero", "Visit as a guest", "No membership account is needed. Check submission availability before paying."],
-    ["#guest-status input", "Find an existing ticket", "Use the private reference saved after submission to retrieve your receipt or ticket."],
-    ['#guest-proof select', "Choose the invited event", "Check the event and amount against your transfer before sending proof."],
+    [".guest-hero", "You are welcome here", "You do not need an account to ask the AMORA team for help."],
+    ['#guest-contact textarea[name="message"]', "Write privately to AMORA", "Tell the administrators which event you’re interested in. Save the separate conversation code so you can return to see their reply."],
+    ['#guest-status input[name="code"]', "Find an existing ticket", "Use this only if you already have an AMORA ticket code. It is different from your conversation code."],
+  ],
+  "Guest inbox": [
+    ["h1", "Private guest inbox", "Only authorized administrators can review and reply to guest messages."],
+    ["select", "Start with Needs a reply", "Every new guest message and follow-up is queued here. Waiting for guest and Closed are separate filters."],
   ],
   "Payment queue": [
     ["h1", "Review a payment", "Compare the receipt with the actual incoming transfer before approving."],
@@ -108,6 +112,8 @@ export function mountPageGuide(root, page, personId) {
   launcher.addEventListener("click", () => {
     dialog = document.createElement("dialog");
     dialog.className = "page-guide";
+    const spotlight=document.createElement("div");
+    spotlight.className="page-guide-spotlight";spotlight.setAttribute("aria-hidden","true");spotlight.hidden=true;
     dialog.setAttribute("aria-label", "Page tour");
     dialog.innerHTML = `
       <div aria-live="polite" aria-atomic="true">
@@ -129,6 +135,12 @@ export function mountPageGuide(root, page, personId) {
       for (const disclosure of opened) disclosure.open = false;
       opened = [];
     }
+    function paintSpotlight() {
+      const target=steps[index].target,r=target.getBoundingClientRect();
+      const left=Math.max(0,r.left-6),top=Math.max(0,r.top-6),right=Math.min(innerWidth,r.right+6),bottom=Math.min(innerHeight,r.bottom+6);
+      spotlight.hidden=!target.isConnected||right<=left||bottom<=top;
+      if(!spotlight.hidden)Object.assign(spotlight.style,{left:left+"px",top:top+"px",width:(right-left)+"px",height:(bottom-top)+"px"});
+    }
     function position() {
       const target = steps[index].target;
       const available = innerHeight - dialog.offsetHeight;
@@ -136,6 +148,7 @@ export function mountPageGuide(root, page, personId) {
       window.scrollBy({top: rect.top - Math.max(76, (available - rect.height) / 2), behavior: "instant"});
       const bounds = target.getBoundingClientRect();
       dialog.classList.toggle("page-guide-top", bounds.bottom > available - 12 && bounds.top > dialog.offsetHeight + 12);
+      paintSpotlight();
     }
     function show(step) {
       clear();
@@ -169,11 +182,13 @@ export function mountPageGuide(root, page, personId) {
     dialog.onclose = () => {
       clear();
       window.removeEventListener("resize", position);
-      dialog.remove();
+      window.removeEventListener("scroll", paintSpotlight, true);
+      spotlight.remove();dialog.remove();
       if (launcher.isConnected) launcher.focus();
     };
-    document.body.append(dialog);
+    document.body.append(spotlight,dialog);
     window.addEventListener("resize", position);
+    window.addEventListener("scroll", paintSpotlight, true);
     show(0);
   });
   return () => dialog?.close();

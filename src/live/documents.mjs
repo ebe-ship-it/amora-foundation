@@ -28,6 +28,29 @@ function fit(g,text,x,y,width,size=36,weight="normal",family="system-ui"){
   g.fillText(String(text||""),x,y,width);
 }
 function border(g,x,y,w,h,color,width=2){g.strokeStyle=color;g.lineWidth=width;g.strokeRect(x,y,w,h);}
+function ticketArtwork(g,data,qr,logo){
+  const ink="#142f26",paper="#fbf4e5",gold="#f4d990",soft="#d7e5da",mono="ui-monospace,monospace",serif="Georgia,serif";
+  const box=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
+  const type=(v,x,y,w,s,c,b="normal",f="system-ui")=>{g.fillStyle=c;fit(g,v,x,y,w,s,b,f);};
+  const line=(x,y,u,v,c,d=[])=>{g.strokeStyle=c;g.lineWidth=2;g.setLineDash(d);g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke();g.setLineDash([]);};
+  const dot=(x,y)=>{g.fillStyle=paper;g.beginPath();g.arc(x,y,20,0,Math.PI*2);g.fill();};
+  const title=String(data.title||"AMORA event").trim();
+  let size=84,lines=[];
+  do{g.font="bold "+size+"px "+serif;lines=wrapCell(g,title,1010);if(lines.length<=2||size===32)break;size=Math.max(32,size-4);}while(true);
+  if(lines.length>2){let end=lines.slice(1).join(" ");while(end&&g.measureText(end+"…").width>1010)end=end.slice(0,-1);lines=[lines[0],end.trimEnd()+"…"];}
+  box(0,0,1600,760,paper);box(0,0,1118,760,ink);box(0,0,1118,10,gold);box(1118,0,482,10,"#cab084");
+  border(g,31,31,1538,698,"#8e8b6b",1);line(1118,42,1118,718,"#8d7250",[5,9]);dot(1118,0);dot(1118,760);
+  logo(68,52,68);type("AMORA FOUNDATION",154,79,895,26,"#fff","bold");type("YOUTH-LED COMMUNITY  /  EVENT ADMISSION",154,111,895,16,soft,"bold",mono);line(68,146,1048,146,"#547061");
+  type(data.status==="sample"?"DESIGN SAMPLE / NOT VALID FOR ENTRY":data.status==="used"?"ALREADY ADMITTED / KEEP FOR YOUR RECORDS":"OFFICIAL EVENT PASS",68,193,980,19,gold,"bold",mono);
+  lines.forEach((t,i)=>type(t,68,(lines.length===1?320:276)+i*Math.min(85,size+12),1010,size,"#fff","bold",serif));
+  line(68,400,1048,400,"#547061");type("ATTENDEE",68,449,440,18,gold,"bold",mono);type("DATE & VENUE",573,449,475,18,gold,"bold",mono);
+  type(data.name||"—",68,498,460,35,"#fff","bold");type(data.date||"Date to be announced",573,498,475,26,"#fff","bold");type(data.detail||"Check the event page for the venue.",573,535,475,22,soft);
+  line(68,563,1048,563,"#547061");type(data.status==="sample"?"Fictional sample. Not for use at the entrance.":data.status==="used"?"This pass has already been used.":"Keep this pass private. Show the QR at the entrance.",68,607,980,25,soft);type("TICKET ID  "+String(data.serial||"—"),68,686,980,20,soft,"normal",mono);
+  type("AMORA / ADMISSION",1165,98,380,19,ink,"bold",mono);type(data.status==="sample"?"Sample QR":"Scan at entry",1165,160,380,46,ink,"bold",serif);
+  box(1163,187,394,394,"#fff");border(g,1163,187,394,394,"#c4a771",1);const smooth=g.imageSmoothingEnabled;g.imageSmoothingEnabled=false;g.drawImage(qr,1180,204);g.imageSmoothingEnabled=smooth;
+  type("STAFF FALLBACK / PRIVATE CODE",1165,624,390,18,ink,"bold",mono);type(data.token,1165,661,390,17,ink,"normal",mono);
+}
+
 export async function documentDownload(data,format="pdf") {
   if(!["member","receipt","ticket","certificate"].includes(data.kind)||!data.token||!["pdf","png"].includes(format))throw Error("Document has not been issued.");
   const c=document.createElement("canvas"),g=c.getContext("2d");
@@ -54,16 +77,7 @@ export async function documentDownload(data,format="pdf") {
     g.drawImage(qr,1240,735);g.fillStyle="#607165";fit(g,"Scan to verify",1240,1000,240,19);
     fit(g,"Document ID: "+data.serial,150,940,1010,20);fit(g,"Verification token: "+data.token,150,972,1010,19);
   }else if(data.kind==="ticket"){
-    g.fillStyle="#153c2b";g.fillRect(0,0,1120,760);g.fillStyle="#e5b74c";g.fillRect(0,0,1120,12);logo(55,45,80);
-    g.fillStyle="#fff";fit(g,"AMORA FOUNDATION",155,93,900,33,"bold");g.fillStyle="#c7ddca";fit(g,"E V E N T   A D M I S S I O N",55,185,1000,25,"bold");
-    g.fillStyle="#fff";fit(g,data.title,55,295,1000,70,"bold","Georgia, serif");fit(g,data.name,55,380,1000,38,"bold");
-    g.fillStyle="#c7ddca";fit(g,data.date||"",55,440,1000,30);fit(g,data.detail||"",55,490,1000,26);
-    g.strokeStyle="#aec9b3";g.setLineDash([9,9]);g.beginPath();g.moveTo(55,530);g.lineTo(1065,530);g.stroke();g.setLineDash([]);
-    g.fillStyle="#fff";fit(g,"Download and keep this QR code.",55,590,1000,28,"bold");fit(g,"You’ll need it at the entrance. Keep it private.",55,635,1000,25);
-    g.fillStyle="#c7ddca";fit(g,"Ticket ID: "+data.serial,55,705,1000,19);
-    g.strokeStyle="#9ba99d";g.setLineDash([12,10]);g.beginPath();g.moveTo(1120,20);g.lineTo(1120,740);g.stroke();g.setLineDash([]);
-    g.drawImage(qr,1180,155);g.fillStyle="#153c2b";g.textAlign="center";fit(g,"SCAN AT ENTRY",1360,560,370,24,"bold");g.textAlign="left";
-    for(let x=1180;x<1540;x+=10){g.fillStyle="#153c2b";g.fillRect(x,620,(x%30===10?6:3),65);}
+    ticketArtwork(g,data,qr,logo);
   }else{
     g.fillStyle="#123b29";g.fillRect(0,0,1000,240);logo(60,40,110);
     g.fillStyle="#fff";fit(g,"AMORA FOUNDATION",190,98,750,45,"bold");fit(g,"FOR THE YOUTH FOR FUTURE",193,140,750,20);
