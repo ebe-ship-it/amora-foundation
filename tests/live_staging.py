@@ -142,7 +142,7 @@ def run():
                 assert not settings(administrator, "destination", current="incorrect", number="000001",
                                     recipient="Fixture recipient", reason="Fixture confirmation").ok
                 administrator.get_by_role("button", name="Settings", exact=True).click()
-                administrator.locator("summary").filter(has_text="Confirm destination").click(timeout=8000)
+                administrator.locator("summary").filter(has_text="Confirm payment destination").click(timeout=8000)
                 administrator.get_by_label("M-Pesa Lipa number").fill("000001")
                 administrator.get_by_label("Registered recipient").fill("Fixture recipient")
                 administrator.get_by_label("Reason for confirmation or change").fill("Fixture confirmation")
