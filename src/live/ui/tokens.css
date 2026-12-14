@@ -43,3 +43,10 @@ html[data-theme="dark"] {
   --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:24px; --s-6:32px; --s-7:48px; --s-8:64px;
   --r-sm:8px; --r-md:14px; --r-pill:999px;
 }
+
+/* S2.2: photograph contrast is intentionally theme-independent. */
+:root {
+ --photo-ink:#FFFFFF;
+ --photo-overlay-mobile:linear-gradient(0deg,rgba(9,18,12,.92) 0%,rgba(9,18,12,.55) 60%,rgba(9,18,12,.25) 100%);
+ --photo-overlay-desktop:linear-gradient(90deg,rgba(9,18,12,.92) 0%,rgba(9,18,12,.70) 45%,rgba(9,18,12,.10) 100%);
+}
