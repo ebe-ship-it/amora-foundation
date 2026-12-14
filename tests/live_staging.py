@@ -575,13 +575,18 @@ def run():
                 assert not settings(finance, "member", open=False).ok
                 assert not rpc(finance, "admin_guest_contact_list", {"p_status":"all"}).ok
                 finance.get_by_role("button", name="Payment verification", exact=True).first.click()
-                guest_row = finance.locator("article").filter(has_text="AMORA-GUEST-01")
-                guest_row.get_by_role("button",name="View payment proof",exact=True).click()
+                finance.get_by_role("tab",name=re.compile(r"Earlier submissions")).click()
+                guest_row = finance.locator(".treasury-receipt-row").filter(has_text="AMORA-GUEST-01")
+                guest_row.click()
+                guest_panel = finance.locator(".am-treasury-detail:visible")
+                guest_panel.get_by_role("button",name="View payment proof",exact=True).click()
                 evidence_dialog = finance.get_by_role("dialog", name="Payment proof")
                 expect(evidence_dialog.get_by_text("This proof is a PDF.",exact=False)).to_be_visible()
                 expect(evidence_dialog.get_by_role("link",name="Open PDF in a new tab",exact=True)).to_be_visible()
-                finance.get_by_role("dialog").get_by_role("button",name="Close",exact=True).click()
-                guest_row.get_by_role("button",name="Verify transfer",exact=True).click()
+                evidence_dialog.get_by_role("button",name="Close",exact=True).click()
+                expect(guest_panel.get_by_role("button",name="Verify transfer",exact=True)).to_be_disabled()
+                guest_panel.get_by_label("I checked this payment in the M-Pesa records.").check()
+                guest_panel.get_by_role("button",name="Verify transfer",exact=True).click()
                 expect(guest_row).to_have_count(0)
                 guest.reload()
                 expect(guest.get_by_role("button",name="Contact AMORA administration",exact=True)).to_be_visible()
@@ -593,11 +598,14 @@ def run():
                         guest.get_by_role("button",name=label,exact=True).click()
                     assert Path(document.value.path()).read_bytes().startswith(b"%PDF")
                 guest_context.close()
-                party_review = finance.locator(".treasury-receipt-row").filter(has=finance.get_by_role("heading",name="Fixture Payer",exact=True))
+                finance.get_by_role("tab",name=re.compile(r"To review")).click()
+                party_review = finance.locator(".treasury-receipt-row").filter(has_text="Fixture Payer")
                 expect(party_review).to_contain_text("50,000")
                 for width in (320,390,1440):
                     finance.set_viewport_size({"width":width,"height":780})
-                    party_review.get_by_role("button",name="View receipt",exact=True).click()
+                    party_review.click()
+                    panel = finance.locator(".am-treasury-detail:visible")
+                    panel.get_by_role("button",name="View receipt",exact=True).click()
                     receipt=finance.get_by_role("dialog",name="Payment receipt",exact=True)
                     picture=receipt.get_by_role("img",name="Submitted payment evidence")
                     expect(picture).to_be_visible()
@@ -612,12 +620,13 @@ def run():
                     receipt.get_by_role("button",name="Fit to screen",exact=True).click()
                     finance.keyboard.press("Escape")
                     expect(receipt).to_have_count(0)
-                expect(party_review.get_by_label("Amount received (TZS)")).not_to_be_visible()
-                party_review.locator("summary").get_by_text("Review payment",exact=True).click()
-                expect(party_review).to_contain_text("Fixture Sponsored Guest")
-                party_review.get_by_label("Amount received (TZS)").fill("50000")
-                party_review.get_by_role("button",name="Approve",exact=True).click()
-                expect(party_review.get_by_label("M-Pesa reference")).to_be_visible()
+                    if width < 1024:
+                        finance.get_by_role("dialog",name="Payment review").get_by_role("button",name="Close",exact=True).click()
+                expect(panel).to_contain_text("Fixture Sponsored Guest")
+                expect(panel.get_by_label("Amount received (TZS)")).to_have_value("50000")
+                expect(panel.get_by_label("Amount received (TZS)")).to_have_attribute("readonly","")
+                expect(panel.get_by_role("button",name="Approve",exact=True)).to_be_disabled()
+                expect(panel.get_by_label("M-Pesa reference")).to_be_visible()
                 assert not rpc(finance, "send_member_event_tickets", {"p_id":proof}).ok
                 assert rpc(finance, "start_payment_proof_review", {"p_id":proof}).ok
                 args = {"p_id":proof,"p_amount":50000,"p_reference":"AMORATEST01",
@@ -635,8 +644,11 @@ def run():
                 expect(payer.locator(".cinema-ticket")).to_have_count(0)
                 assert rpc(payer, "my_sponsored_event_tickets").json() == []
                 finance.reload()
-                send_card = finance.locator(".proof-review-card").filter(has_text="Fixture Sponsored Guest")
-                send_card.get_by_role("button",name="Send ticket",exact=True).click()
+                finance.get_by_role("tab",name=re.compile(r"Ready to send")).click()
+                finance.locator(".treasury-receipt-row").filter(has_text="Fixture Payer").click()
+                send_card = finance.locator(".am-treasury-detail:visible")
+                expect(send_card).to_contain_text("Fixture Sponsored Guest")
+                send_card.get_by_role("button",name=re.compile(r"Send 2 ticket")).click()
                 expect(finance.get_by_text("2 ticket(s) sent to the member’s My tickets.",exact=True)).to_be_visible()
                 assert rpc(finance,"send_member_event_tickets",{"p_id":proof}).json()=={"count":2,"already_sent":True}
                 payer.reload()
@@ -672,6 +684,8 @@ def run():
                         return fillText.call(this, text, ...args);
                     };
                 }""")
+                finance.get_by_role("button",name="Preview",exact=True).click()
+                expect(finance.locator(".am-report-preview")).to_contain_text("Verified total")
                 with finance.expect_download() as report:
                     finance.get_by_role("button",name="Download PDF",exact=True).click()
                 report_bytes = Path(report.value.path()).read_bytes()
@@ -732,11 +746,12 @@ def run():
                 for revoked_token in (ticket,sponsored_ticket):
                     assert rpc(scanner,"staff_scan",{"p_event":FIXTURE_EVENT,"p_token":revoked_token,"p_admit":True}).json()[0]["result"]=="revoked"
                 finance.goto(ORIGIN + "/treasurer#Expenses")
+                finance.get_by_role("button",name="Propose an expense",exact=True).click()
                 finance.get_by_label("Expense amount (TZS)").fill("2468")
                 finance.get_by_role("button",name="Send for approval",exact=True).click()
                 expect(finance.get_by_text("Expense sent for approval.",exact=True)).to_be_visible()
-                expense=finance.locator(".live-line").filter(has_text="Foundation expense").filter(has_text="2,468")
-                expect(expense).to_contain_text("pending")
+                expense=finance.locator("tr").filter(has_text="Foundation expense").filter(has_text="2,468")
+                expect(expense).to_contain_text("Pending")
                 notices="/api/rest/v1/notifications?select=id,message&title=eq.Foundation%20expense%20approved"
                 assert all("2468" not in n["message"] for n in browser_request(payer,notices).json())
                 records=browser_request(finance,"/api/rest/v1/expenses?select=id&amount_tzs=eq.2468")
