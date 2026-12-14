@@ -148,10 +148,11 @@ def check_admission_race(browser, scanner, administrator, staff, paid_ticket):
       select id,'{event}','{revoked}',now() from public.people where login_id='AMR-OTHERTEST';
     """)
     scanner.reload()
-    selector = scanner.get_by_label("Assigned event")
+    selector = scanner.get_by_label("Event",exact=True)
     selector.select_option(FIXTURE_EVENT)
     assert selector.evaluate("""node => Boolean(node.compareDocumentPosition(
       document.querySelector('.scanner-stage')) & Node.DOCUMENT_POSITION_FOLLOWING)""")
+    scanner.get_by_text("Enter a code by hand",exact=True).click()
     token_input = scanner.get_by_label("QR ticket identifier")
     token_input.fill(paid_ticket)
     selector.select_option(event)
@@ -223,6 +224,7 @@ def check_gallery_review(browser, administrator):
         })
         album.get_by_label("Photo caption 1").fill(caption)
         album.get_by_role("button", name="Upload photos", exact=True).click()
+        administrator.get_by_role("dialog",name="Confirm authorized upload").get_by_role("button",name="Upload photographs",exact=True).click()
         item = album.locator("article").filter(has_text=caption)
         expect(item.get_by_text("Unapproved draft")).to_be_visible()
         return item
@@ -230,10 +232,12 @@ def check_gallery_review(browser, administrator):
     def approve(item):
         item.locator("summary").click()
         item.get_by_role("button", name="Approve photograph", exact=True).click()
+        administrator.get_by_role("dialog",name="Publish photograph?").get_by_role("button",name="Approve photograph",exact=True).click()
         expect(item.get_by_text("Approved", exact=True)).to_be_visible()
 
     approve(upload("Fixture cover photo"))
     album.get_by_role("button", name="Publish album", exact=True).click()
+    administrator.get_by_role("dialog",name="Publish album?").get_by_role("button",name="Publish album",exact=True).click()
     expect(album.get_by_role("button", name="Unpublish album", exact=True)).to_be_visible()
     draft = upload("Fixture second photo")
     visitor_context = browser.new_context(reduced_motion="reduce")
@@ -332,6 +336,7 @@ def check_announcement_controls(browser, administrator, member):
     choose("Update A","Move down")
     expect(names).to_have_text(["Update C","Update B","Update A","Draft D"])
     choose("Update C","Remove")
+    administrator.get_by_role("dialog",name="Remove announcement?").get_by_role("button",name="Remove",exact=True).click()
     expect(names).to_have_text(["Update B","Update A","Draft D"])
     member.reload()
     expect(updates).to_have_text(["Update B","Update A"])
@@ -621,7 +626,7 @@ def run():
                     finance.keyboard.press("Escape")
                     expect(receipt).to_have_count(0)
                     if width < 1024:
-                        finance.get_by_role("dialog",name="Payment review").get_by_role("button",name="Close",exact=True).click()
+                        finance.get_by_role("dialog",name="Payment review").get_by_role("button",name="Back to payment list",exact=True).click()
                 expect(panel).to_contain_text("Fixture Sponsored Guest")
                 expect(panel.get_by_label("Amount received (TZS)")).to_have_value("50000")
                 expect(panel.get_by_label("Amount received (TZS)")).to_have_attribute("readonly","")
@@ -710,6 +715,9 @@ def run():
                 })
                 field = scanner.get_by_label("QR ticket identifier")
                 expect(field).to_have_value(ticket, timeout=15000)
+                expect(scanner.get_by_role("heading",name="Valid ticket",exact=True)).to_be_visible()
+                expect(scanner.locator(".admitted-total")).to_have_text("0")
+                scanner.get_by_text("Enter a code by hand",exact=True).click()
                 field.fill("")
                 scanner.get_by_role("button",name="Start camera").click()
                 try:
@@ -727,10 +735,13 @@ def run():
                         }
                     }""")
                     raise AssertionError(f"Camera could not decode the test frame: {status} {probe}") from error
-                scanner.get_by_role("button",name="Verify ticket",exact=True).click()
-                scanner.get_by_role("button",name="Confirm admission").click()
+                expect(scanner.get_by_role("heading",name="Valid ticket",exact=True)).to_be_visible()
+                expect(scanner.locator(".admitted-total")).to_have_text("0")
+                scanner.get_by_role("button",name="Admit",exact=True).click()
                 expect(scanner.get_by_role("heading",name="Admission confirmed",exact=True)).to_be_visible()
                 expect(scanner.locator(".admitted-total")).to_have_text("1")
+                scanner.get_by_role("button",name="Stop camera",exact=True).click()
+                field.fill(ticket)
                 scanner.get_by_role("button",name="Verify ticket",exact=True).click()
                 expect(scanner.get_by_role("heading",name="Already admitted",exact=True)).to_be_visible(timeout=10000)
                 expect(scanner.locator(".admitted-total")).to_have_text("1")
