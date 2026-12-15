@@ -405,7 +405,7 @@ def run():
                 expect(nav_tools.get_by_role("button",name="Settings",exact=True)).not_to_be_visible()
                 nav_tools.locator("summary").click()
                 nav_tools.get_by_role("button", name="Settings", exact=True).click()
-                expect(administrator.get_by_text("This does not open public guest payments or restore guest chat.",exact=True)).to_be_visible()
+                expect(administrator.get_by_text("Guests can book published paid events and submit membership applications when open. Guest chat stays off.",exact=True)).to_be_visible()
                 launch = administrator.get_by_role("button", name="Show me around", exact=True)
                 launch.click()
                 guide = administrator.get_by_role("dialog", name="Page tour")
@@ -439,9 +439,26 @@ def run():
                 guest_context = browser.new_context(viewport={"width":390,"height":844},reduced_motion="reduce")
                 guest = guest_context.new_page()
                 guest.goto(ORIGIN + "/guest")
-                expect(guest.get_by_role("button",name="Contact AMORA administration",exact=True)).to_be_visible()
-                expect(guest.locator("#guest-proof")).to_have_count(0)
-                expect(guest.get_by_text("Fixture recipient",exact=True)).to_have_count(0)
+                expect(guest.locator("#guest-contact")).to_be_visible()
+                expect(guest.locator("#guest-proof")).to_be_visible()
+                guest.locator("#guest-proof select").select_option(FIXTURE_EVENT)
+                expect(guest.locator("#guest-pay")).to_contain_text("Fixture recipient")
+                booking = guest.locator("#guest-proof")
+                booking.locator('input[name="name"]').fill("Synthetic New Guest")
+                booking.locator('input[name="evidence"]').set_input_files({
+                    "name":"synthetic-guest-proof.png", "mimeType":"image/png",
+                    "buffer":b"\x89PNG\r\n\x1a\nsynthetic fixture proof",
+                })
+                with guest.expect_response(lambda r: r.url.endswith("/api/functions/v1/guest-intake") and r.request.method == "POST") as booking_result:
+                    booking.get_by_role("button",name="Submit payment",exact=True).click()
+                must_succeed(booking_result.value, "Submit guest proof in isolation")
+                expect(guest.locator(".guest-access-key")).to_contain_text("Awaiting approval")
+                with guest.expect_download() as key_file:
+                    guest.get_by_role("button",name="Download key file",exact=True).click()
+                guest.reload()
+                guest.get_by_label("Or upload saved key file").set_input_files(key_file.value.path())
+                expect(guest.locator(".guest-result")).to_contain_text("Synthetic New Guest")
+                expect(guest.locator(".guest-result")).to_contain_text("Awaiting approval")
                 # Preserve old guest ticket tests by seeding a historical payment in the isolated stack.
                 guest_code = secrets.token_hex(32)
                 guest_hash = hashlib.sha256(guest_code.encode()).hexdigest()
@@ -459,9 +476,9 @@ def run():
                     select public.guest_submit_payment('Fixture Visitor',25000,'AMORA-GUEST-01',
                       now()-interval '5 minutes','{FIXTURE_EVENT}','{guest_payment}','{guest_hash}');
                 """)
-                guest.get_by_label("AMORA ticket code",exact=True).fill(guest_code)
+                guest.get_by_label("Private access key",exact=True).fill(guest_code)
                 guest.get_by_role("button",name="Check status",exact=True).click()
-                expect(guest.locator(".guest-result").get_by_text("Awaiting verification",exact=True)).to_be_visible()
+                expect(guest.locator(".guest-result").get_by_text("Awaiting approval",exact=True)).to_be_visible()
                 application = guest.locator("#guest-apply")
                 application.get_by_label("What is your full name?").fill("Fixture Applicant")
                 application.get_by_label("Why do you want to join AMORA?").fill("Synthetic fixture application.")
@@ -473,7 +490,7 @@ def run():
 
                 # Chat is retired; administrators can still read historical records.
                 guest.reload()
-                expect(guest.get_by_role("button",name="Contact AMORA administration",exact=True)).to_be_visible()
+                expect(guest.locator("#guest-contact")).to_be_visible()
                 assert not guest.get_by_role("button",name="Send to AMORA",exact=True).count()
                 contact_code=str(uuid.uuid4())
                 payload={"p_reference":contact_code,"p_name":"Fixture archived guest","p_message":"A historical enquiry"}
@@ -525,6 +542,25 @@ def run():
                 payer.get_by_label("Receipt file (up to 4 MB)").set_input_files(evidence)
                 preview=payer.locator(".receipt-file-preview")
                 expect(preview).to_contain_text("Not sent yet.")
+                expect(preview.get_by_role("img",name="Selected receipt preview")).to_be_visible()
+                # Returning from M-Pesa when the copy button has focus must leave the draft intact.
+                copy_number = payer.get_by_role("button",name="Copy number",exact=True)
+                copy_number.focus()
+                assert copy_number.evaluate("node => document.activeElement === node && !node.closest('form')")
+                draft_purpose = payer.get_by_label("Payment purpose").element_handle()
+                with payer.expect_response(lambda r: r.url.endswith("/rpc/member_payments_open")):
+                    payer.evaluate("window.dispatchEvent(new Event('focus'))")
+                assert draft_purpose.evaluate("""node => new Promise(resolve => {
+                    const observer = new MutationObserver(() => {
+                        if (!node.isConnected) { observer.disconnect(); resolve(false); }
+                    });
+                    if (!node.isConnected) { resolve(false); return; }
+                    observer.observe(document.getElementById('content'), {childList:true,subtree:true});
+                    setTimeout(() => { observer.disconnect(); resolve(node.isConnected); }, 750);
+                })"""), "Returning from M-Pesa replaced the payment draft"
+                expect(payer.get_by_label("Payment purpose")).to_have_value("event:" + FIXTURE_EVENT)
+                expect(guests_input).to_have_value("Fixture Sponsored Guest")
+                expect(payer.locator(".event-party-fields [role=status]")).to_contain_text("50,000")
                 expect(preview.get_by_role("img",name="Selected receipt preview")).to_be_visible()
                 payer.get_by_text("Add receipt details (optional)",exact=True).click()
                 payer.get_by_label("Amount in TZS",exact=True).fill("0")
@@ -581,11 +617,11 @@ def run():
                 guest_row.get_by_role("button",name="Verify transfer",exact=True).click()
                 expect(guest_row).to_have_count(0)
                 guest.reload()
-                expect(guest.get_by_role("button",name="Contact AMORA administration",exact=True)).to_be_visible()
-                guest.get_by_label("AMORA ticket code",exact=True).fill(guest_code)
+                expect(guest.locator("#guest-contact")).to_be_visible()
+                guest.get_by_label("Private access key",exact=True).fill(guest_code)
                 guest.get_by_role("button",name="Check status",exact=True).click()
-                expect(guest.locator(".guest-result").get_by_text("Payment verified",exact=True)).to_be_visible()
-                for label in ("Receipt PDF","Ticket PDF"):
+                expect(guest.locator(".guest-result").get_by_text("Payment approved",exact=True)).to_be_visible()
+                for label in ("Download receipt PDF","Download ticket PDF"):
                     with guest.expect_download() as document:
                         guest.get_by_role("button",name=label,exact=True).click()
                     assert Path(document.value.path()).read_bytes().startswith(b"%PDF")
@@ -716,6 +752,10 @@ def run():
                 expect(scanner.locator(".admitted-total")).to_have_text("1")
                 scanner.get_by_role("button",name="Verify ticket",exact=True).click()
                 expect(scanner.get_by_role("heading",name="Already admitted",exact=True)).to_be_visible(timeout=10000)
+                scanner.get_by_role("button",name="Check another ticket",exact=True).click()
+                expect(field).to_have_value("")
+                expect(field).to_be_focused()
+                expect(scanner.get_by_role("heading",name="Already admitted",exact=True)).to_have_count(0)
                 expect(scanner.locator(".admitted-total")).to_have_text("1")
                 totals = attendance(administrator, FIXTURE_EVENT)
                 assert totals["admitted"] == 1 and totals["duplicates"] == 1

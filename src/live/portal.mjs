@@ -451,46 +451,99 @@ export function mountPortal(host, api, adapters = {}) {
     return contact;
   }
   async function guestView(){
-    const content=box(),hero=e("section","","guest-hero");hero.append(e("span","YOU ARE INVITED","eyebrow"),e("h1","Come as you are."),
-      e("p","Have an event question or need a ticket you’ve already booked? We’re happy to help. No account needed."));
-    content.append(hero);const actions=e("div","","guest-actions");
-    for(const [label,target,style] of [["Contact AMORA administration","guest-contact","primary"],["Check an existing ticket","guest-status","section-link"]])actions.append(button(label,()=>{
-      const dest=content.querySelector("#"+target);if(!dest)return;
-      dest.tabIndex=-1;
-      const focus=dest.querySelector("input")||dest;focus.focus({preventScroll:true});dest.scrollIntoView({behavior:motionBehavior()});
-    },style));
-    content.append(actions,guestContactPanel());
-    const statusPanel=section("Get your receipt or ticket");statusPanel.id="guest-status";const referenceHelp=e("p","Already sent a screenshot? Use the AMORA ticket code you were given for an earlier submission. It is not your M-Pesa transaction ID.","muted");
-    referenceHelp.id="guest-reference-help";statusPanel.append(referenceHelp);
+    const content=box(),hero=e("section","","guest-hero");
+    const guestIntro=e("p","Check a payment or retrieve a ticket with your private access key. No account needed.");
+    hero.append(e("h1","Guest tickets"),guestIntro);
+    content.append(hero);
+    const panels=e("div","","am-guest-panels");
+    const payment=section("Make a payment");payment.id="guest-pay";
+    const statusPanel=section("Retrieve your ticket");statusPanel.id="guest-status";
+    const actions=e("div","","guest-actions");
+    function focusGuestField(field){
+      field.focus({preventScroll:true});
+      field.scrollIntoView({block:"center",behavior:motionBehavior()});
+    }
+    actions.append(button("Retrieve my ticket",()=>focusGuestField(codeField),"section-link"));
+    content.append(actions,panels);panels.append(payment,statusPanel);
+    const canonicalCode=raw=>String(raw||"").trim().replace(/[\s-]/g,"").toLowerCase();
+    const validCode=code=>/^[a-f0-9]{64}$/.test(code);
+    const newCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join("");
+    function downloadKey(code){
+      const url=URL.createObjectURL(new Blob([code+"\n"],{type:"text/plain"}));
+      const link=e("a");link.href=url;link.download="AMORA-private-access.txt";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    }
     const result=e("div","","guest-result");result.setAttribute("aria-live","polite");
-    async function lookupGuest(code){
-      result.replaceChildren();
-      if(!/^[a-f0-9]{64}$/.test(code))throw Error("Paste the complete private AMORA code.");
+    async function lookupGuest(raw){
+      const code=canonicalCode(raw);result.replaceChildren();
+      if(!validCode(code))throw Error("Enter the full private access key or upload your saved key file.");
       const data=new FormData();data.append("action","status");data.append("code",code);
-      result.append(e("p","Checking this submission…","muted"));
+      result.append(e("p","Checking…","muted"));
       let record;
-      try{record=await api.guestRequest(data);}catch(error){
-        result.replaceChildren(e("p",error?.message||"Could not check this submission. Try again with the same reference.","notice"));
-        return;
-      }
-      result.replaceChildren(e("h3",record.status==="verified"?"Payment verified":record.status==="pending"?"Awaiting verification":"Payment "+record.status),e("p",record.name+" · "+record.event+" · "+money(record.amount)));
-      if(record.receipt&&adapters.document)for(const format of ["pdf","png"])result.append(button("Receipt "+format.toUpperCase(),()=>adapters.document({kind:"receipt",title:record.event,name:record.name,serial:record.receipt,token:record.receipt,date:date(record.date),amount:record.amount},format)));
+      try{record=await api.guestRequest(data);}catch(error){result.replaceChildren(e("p",error?.status===404?"No submission found. Check your key. If you just paid, contact AMORA before paying again.":error?.message||"Could not check status. Try again.","notice"));return;}
+      const labels={verified:"Payment approved",pending:"Awaiting approval",rejected:"Payment denied",clarification:"More information needed",reversed:"Payment reversed"};
+      result.replaceChildren(ui.statusBadge(record.status==="verified"?"ok":record.status==="pending"?"wait":record.status==="rejected"?"bad":"neutral",labels[record.status]||"Payment status: "+record.status),e("p",[record.name,record.event,record.amount!=null?money(record.amount):""].filter(Boolean).join(" · ")));
+      if(record.reason)result.append(e("p",record.reason,"notice"));
+      if(record.status==="pending")result.append(e("p","Check again after the treasurer reviews your payment.","muted"));
+      if(record.status==="verified"&&!record.ticket)result.append(e("p","Payment approved. If your ticket is not available, contact AMORA.","notice"));
+      if(record.receipt&&adapters.document)for(const format of ["pdf","png"])result.append(button("Download receipt "+format.toUpperCase(),()=>adapters.document({kind:"receipt",title:record.event,name:record.name,serial:record.receipt,token:record.receipt,date:date(record.date),amount:record.amount},format)));
       if(record.ticket&&adapters.document){
         const entry={kind:"ticket",title:record.event,name:record.name,serial:record.ticket_id,token:record.ticket,date:date(record.date),status:record.checked_in?"used":"issued"};
-        result.append(e("p","Save your QR ticket privately before the event."),ticketPreview(entry));
-        for(const format of ["pdf","png"])result.append(button("Ticket "+format.toUpperCase(),()=>adapters.document(entry,format)));
+        result.append(e("p","Keep your QR ticket private."),ticketPreview(entry));
+        for(const format of ["pdf","png"])result.append(button("Download ticket "+format.toUpperCase(),()=>adapters.document(entry,format)));
       }
     }
-    statusPanel.append(form("Check your submission",[field("code","AMORA ticket code","password",{maxLength:64,autocomplete:"off"})],f=>lookupGuest(value(f,"code").toLowerCase()),"Check status"),result);
-    statusPanel.querySelector('input[name="code"]')?.setAttribute("aria-describedby",referenceHelp.id);
-    statusPanel.append(e("p","Lost your code? Contact AMORA leadership for help. Do not pay again to get a new reference.","muted"));
-    content.append(statusPanel);
-    if(!intake){content.append(href("Explore AMORA gallery","/gallery","portal-link"));return content;}
+    const referenceHelp=e("p","Paste your private access key or upload the key file you saved after payment.","muted");referenceHelp.id="guest-reference-help";
+    statusPanel.append(referenceHelp);
+    const lookupForm=form("Check status",[field("code","Private access key","password",{maxLength:100,autocomplete:"off"})],f=>lookupGuest(value(f,"code")),"Check status");
+    lookupForm.classList.remove("card","section");lookupForm.querySelector("h2")?.remove();
+    const codeField=lookupForm.elements.namedItem("code");codeField.setAttribute("aria-describedby",referenceHelp.id);
+    const keyLabel=e("label","Or upload saved key file"),keyFile=e("input");keyFile.type="file";keyFile.accept=".txt,text/plain";keyLabel.append(keyFile);
+    keyFile.addEventListener("change",async()=>{try{const file=keyFile.files?.[0];if(!file)return;if(file.size>256)throw Error("Choose your AMORA access key text file.");const code=canonicalCode(await file.text());if(!validCode(code))throw Error("This is not an AMORA access key.");codeField.value=code;lookupForm.requestSubmit();}catch(error){result.replaceChildren(e("p",error.message,"notice"));}finally{keyFile.value="";}});
+    lookupForm.insertBefore(keyLabel,lookupForm.querySelector('button[type="submit"]'));statusPanel.append(lookupForm,result,e("p","Lost your key? Contact AMORA. Do not pay again.","muted"));
+    const instructions=e("div","","guest-payment-instructions"),access=e("div","","guest-access-key");
+    access.hidden=true;payment.append(instructions,access);
+    let options;
+    try{const f=new FormData();f.append("action","options");options=await api.guestRequest(f);}catch{instructions.append(e("p","Payment options are unavailable. Refresh the page or contact AMORA.","notice"));}
+    if(options&&!options.open)instructions.append(e("p","Guest payments are currently closed. Please check back later.","notice"));
+    else if(options&&!options.events?.length)instructions.append(e("p","No events are available for guest payments right now.","notice"));
+    else if(options){
+      const destination=options.destination,events=options.events;
+      guestIntro.textContent="Book an eligible event or retrieve an existing ticket. No account needed.";
+      const booking=form("Book your ticket",[field("event","1. Choose an event","text",{options:[opt("","Select event"),...events.map(ev=>opt(ev.id,ev.name+" · "+money(ev.price_tzs)))]}),field("name","3. Your full name","text",{maxLength:150}),field("evidence","4. Upload M-Pesa screenshot","file",{accept:"image/png,image/jpeg,image/webp,application/pdf,.png,.jpg,.jpeg,.webp,.pdf"})],async(f,n)=>{
+        if(confirmed)return;
+        const event=events.find(ev=>ev.id===value(f,"event"));if(!event)throw Error("Choose your event.");
+        const name=value(f,"name");if(!name)throw Error("Enter your full name.");
+        const file=await evidenceFile(f);
+        if(!key){
+          key=newCode();
+          access.hidden=false;access.replaceChildren(e("h3","Save your private access key"),e("p","Do not lose or share this key. Anyone with it can access your ticket.","notice"),e("p",key,"guest-key-value"),(()=>{const b=e("button","Download key file","primary");b.type="button";b.addEventListener("click",()=>downloadKey(key));return b;})(),button("Copy key",async()=>{try{await navigator.clipboard.writeText(key);report("Access key copied.");}catch{report("Copy the full key shown above.",true);}},"section-link"),e("p","Keep this file private. Use it to check your payment and get your ticket.","muted"));
+          access.scrollIntoView({block:"nearest",behavior:motionBehavior()});
+        }
+        // Keep the same key for retries, including a response lost in transit.
+        const data=new FormData();for(const [k,v] of Object.entries({action:"payment",code:key,event:event.id,price:String(event.price_tzs),name,number:destination.number,recipient:destination.recipient}))data.append(k,v);data.append("evidence",file,file.name);
+        codeField.value=key;
+        const response=await api.guestRequest(data);
+        if(response?.submitted!==true)throw Error("Submission not confirmed. Save your key and check status before retrying.");
+        confirmed=true;n.hidden=true;access.prepend(e("h3","Payment submitted"),ui.statusBadge("wait","Awaiting approval"));
+        access.append(button("Check my payment",async()=>{await lookupGuest(key);statusPanel.scrollIntoView({behavior:motionBehavior()});},"section-link"));
+        report("Payment submitted. Save your access key.");
+      },"Submit payment");
+      booking.id="guest-proof";booking.classList.remove("card","section");booking.querySelector("h2")?.remove();booking.workingLabel="Submitting…";
+      let key=null,confirmed=false;
+      const eventInput=booking.elements.namedItem("event"),payBox=e("div","","notice");
+      function showPrice(){const ev=events.find(x=>x.id===eventInput.value);payBox.replaceChildren();if(!ev){payBox.append(e("p","Choose an event to see where to pay."));return;}payBox.append(e("h3","2. Pay through M-Pesa"),e("p","Amount: "+money(ev.price_tzs)),e("p","Number: "+destination.number),e("p","Recipient: "+destination.recipient));if(destination.instructions)payBox.append(e("p",destination.instructions));payBox.append(button("Copy payment number",async()=>{try{await navigator.clipboard.writeText(destination.number);report("Payment number copied.");}catch{report("Copy the displayed payment number manually.",true);}},"section-link"),e("p","Confirm the recipient before sending money. Keep the transaction ID visible in your screenshot.","muted"));}
+      eventInput.addEventListener("change",showPrice);booking.insertBefore(payBox,booking.elements.namedItem("name").parentElement);showPrice();
+      booking.refreshSubmitState=()=>{booking.querySelector('button[type="submit"]').disabled=confirmed;};
+      instructions.append(booking);
+      actions.prepend(button("Make a payment",()=>focusGuestField(eventInput),"section-link"));
+    }
+    panels.append(guestContactPanel());
+    if(!intake){const closed=section("Want to become an AMORA member?",e("p","Membership request submissions are currently closed.","notice"));closed.id="guest-apply";panels.append(closed);content.append(href("Explore AMORA gallery","/gallery","portal-link"));return content;}
     const membership=section("Want to become an AMORA member?",e("p","Your answers go directly to the membership administrator, not the treasurer. If approved, the administrator will privately give you a membership ID and temporary password."));
     membership.id="guest-apply";if(!intake)membership.append(e("p","Membership request submissions are currently closed.","notice"));
-    membership.append(form("Request membership",[field("name","What is your full name?","text",{maxLength:150}),field("reason","Why do you want to join AMORA?","textarea",{maxLength:2000}),field("skills","What can you contribute apart from money?","textarea",{maxLength:2000}),field("code","Earlier AMORA ticket code (optional)","password",{required:false,maxLength:64})],async(f,n)=>{
+    membership.append(form("Request membership",[field("name","What is your full name?","text",{maxLength:150}),field("reason","Why do you want to join AMORA?","textarea",{maxLength:2000}),field("skills","What can you contribute apart from money?","textarea",{maxLength:2000}),field("code","Earlier private access key (optional)","password",{required:false,maxLength:64})],async(f,n)=>{
       const data=new FormData();for(const k of ["name","reason","skills","code"])data.append(k,value(f,k));data.append("action","application");const result=await api.guestRequest(data);if(result?.submitted!==true)throw Error("Application not confirmed");n.reset();report("Membership request sent to the administrator. Contact AMORA leadership directly for the decision.");
-    },"Send membership request",!intake));content.append(membership,href("Explore AMORA gallery","/gallery","portal-link"));return content;
+    },"Send membership request",!intake));const hints=["Use your full name.","Tell us why you want to join.","Share a skill, idea or way to volunteer.","Only if you already have a private access key."];membership.querySelectorAll("label").forEach((label,i)=>{if(hints[i])label.append(e("small",hints[i],"am-public-help"));});panels.append(membership);content.append(href("Explore AMORA gallery","/gallery","portal-link"));return content;
   }
   const eventColumns="id,name,description,venue,starts_at,price_tzs,guests_allowed,status";
   const getUpcoming = async () => (await all("events", {
@@ -1039,9 +1092,9 @@ export function mountPortal(host, api, adapters = {}) {
     ],f=>savePaymentSettings({operation:"destination",number:value(f,"number"),recipient:value(f,"recipient"),
       instructions:value(f,"instructions"),reason:value(f,"reason"),current:f.get("password")},"Destination confirmed. Both intake switches are closed."),"Confirm destination")));
     payment.dataset.guide="official-destination";content.append(payment);
-    for(const [operation,title,open] of [["member","Member payment submissions",memberPayments],["guest","Membership applications & free-event registration",guestOpen]]){
-      const label=(open?"Close ":"Open ")+(operation==="member"?"member payment submissions":"applications & free-event registration");
-      const panel=section(title,e("p",open?"Open":"Closed","notice"),e("p",operation==="member"?"Members can upload proof of an external M-Pesa transfer when open.":"This does not open public guest payments or restore guest chat.","muted"));
+    for(const [operation,title,open] of [["member","Member payment submissions",memberPayments],["guest","Guest bookings & membership applications",guestOpen]]){
+      const label=(open?"Close ":"Open ")+(operation==="member"?"member payment submissions":"guest bookings & membership applications");
+      const panel=section(title,e("p",open?"Open":"Closed","notice"),e("p",operation==="member"?"Members can upload proof of an external M-Pesa transfer when open.":"Guests can book published paid events and submit membership applications when open. Guest chat stays off.","muted"));
       if(open||destination?.confirmed)panel.append(formDisclosure(form(label,[passwordField()],f=>
         savePaymentSettings({operation,open:!open,current:f.get("password")},title+(open?" closed.":" opened.")),label),label));
       panel.dataset.guide=operation+"-intake";content.append(panel);
@@ -1753,6 +1806,13 @@ export function mountPortal(host, api, adapters = {}) {
     function verdict(record){
       result.dataset.verdict=["admitted","eligible"].includes(record?.result)?"valid":record?.result==="wrong_event"?"review":"declined";
       result.replaceChildren(e("h2",scanLabel(record?.result)),e("p",record?.attendee||""),e("p",record?.event_name||""));
+      if(record?.result&&record.result!=="eligible")result.append(button("Check another ticket",()=>{
+        const input=scanner.elements.namedItem("token");
+        input.value="";
+        clearCheck();
+        cameraStatus.textContent="Ready for the next ticket. Start the camera, choose an image, or enter the code.";
+        input.focus();
+      },"section-link"));
     }
     const scanner=form("Verify event ticket",[field("event","Assigned event","text",{options:assigned.map(ev=>opt(ev.id,ev.name))}),field("token","QR ticket identifier","text",{maxLength:36})],async f=>{
       clearCheck();
@@ -2149,7 +2209,8 @@ export function mountPortal(host, api, adapters = {}) {
   document.addEventListener?.("keydown",event=>{if(menuOpen&&event.key==="Escape"){event.preventDefault?.();menuOpen=false;menuSync?.();menuButton?.focus();}});
   window.addEventListener?.("resize",()=>{menuSync?.();});
   window.addEventListener?.("scroll",()=>{if(menuOpen)menuSync?.();},{passive:true});
-  window.addEventListener?.("focus",()=>{void (async()=>{await syncAssignedRoles();if(user&&!busy&&["Home","Tickets","Membership","Giving","Certificates","Updates","Tasks","Payment queue"].includes(page)&&!document.querySelector("dialog[open]")&&!document.activeElement?.closest("form"))await render();})();});
+  // Returning from M-Pesa must not remount Giving and discard the local proof draft.
+  window.addEventListener?.("focus",()=>{void (async()=>{await syncAssignedRoles();if(user&&!busy&&["Home","Tickets","Membership","Certificates","Updates","Tasks","Payment queue"].includes(page)&&!document.querySelector("dialog[open]")&&!document.activeElement?.closest("form"))await render();})();});
   document.addEventListener?.("visibilitychange",()=>void syncAssignedRoles());
   void start();
 }

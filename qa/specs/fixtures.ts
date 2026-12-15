@@ -19,6 +19,7 @@ export const test = base.extend({
       if (!url.pathname.startsWith('/api/')) return route.continue();
       if (url.pathname === '/api/session/refresh') return route.fulfill({ status: 401, json: { message: 'Synthetic signed-out user' } });
       if (url.pathname === '/api/rest/v1/rpc/intake_is_open') return route.fulfill({ json: false });
+      if (url.pathname === '/api/functions/v1/guest-intake' && route.request().postData()?.includes('name="action"\r\n\r\noptions')) return route.fulfill({ json: { open: false, destination: null, events: [] } });
       if (route.request().method() !== 'GET') return route.fulfill({ status: 403, json: { message: 'No writes in this fixture' } });
       return route.fulfill({ json: url.pathname === '/api/rest/v1/events' ? [event] : [] });
     });

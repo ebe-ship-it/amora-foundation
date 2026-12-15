@@ -14,7 +14,7 @@ if os.getenv("AMORA_A11Y_ONLY") == "1":
 PAGES = {
     "/": "There’s a place for you here.",
     "/events": "Events",
-    "/guest": "Come as you are.",
+    "/guest": "Guest tickets",
     "/gallery": "Moments that matter.",
     "/verify": "Verify a document",
     "/guide": "Your guide to AMORA",
@@ -118,12 +118,21 @@ async def audit():
                             assert await page.locator('input[name="password"]').is_visible()
                             assert not await page.locator('input[type="email"]').count()
                         elif route == "/guest":
-                            assert await page.get_by_label("AMORA ticket code").is_visible()
-                            assert await page.get_by_text("It is not your M-Pesa transaction ID", exact=False).is_visible()
-                            assert not await page.get_by_role("button",name="Send to AMORA",exact=True).count()
-                            assert not await page.get_by_role("button",name="Upload M-Pesa screenshot",exact=True).count()
+                            access_key = page.get_by_label("Private access key", exact=True)
+                            assert await access_key.is_visible()
+                            assert await page.get_by_label("Or upload saved key file").is_visible()
                             assert not await page.locator('input[name="id"], input[name="password"]').count()
-                            assert await page.get_by_role("button",name="Contact AMORA administration",exact=True).is_visible()
+                            assert await page.locator("#guest-contact").is_visible()
+                            retrieve = page.get_by_role("button", name="Retrieve my ticket", exact=True)
+                            await retrieve.click()
+                            assert await access_key.evaluate("node => node === document.activeElement")
+                            pay = page.get_by_role("button", name="Make a payment", exact=True)
+                            booking = page.locator("#guest-proof")
+                            assert await pay.count() == await booking.count()
+                            if await pay.count():
+                                await pay.click()
+                                event = booking.get_by_label("1. Choose an event")
+                                assert await event.evaluate("node => node === document.activeElement")
                             if width==390:
                                 await page.get_by_role("button",name="Show me around",exact=True).click()
                                 assert await page.locator("dialog.page-guide").evaluate("node => getComputedStyle(node, '::backdrop').backdropFilter === 'none'")

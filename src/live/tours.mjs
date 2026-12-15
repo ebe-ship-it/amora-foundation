@@ -38,7 +38,7 @@ const guides = {
     ["h1", "Manage settings", "Only authorized owners can change where payments go or open intake."],
     ['[data-guide="official-destination"]', "Confirm the payment recipient", "Verify the official number and recipient before changing it. You will confirm the change with your current AMORA password."],
     ['[data-guide="member-intake"]', "Member submissions", "This switch controls whether signed-in members can submit payment proof. It does not open guest intake."],
-    ['[data-guide="guest-intake"]', "Applications and free-event registration", "This separate switch does not open public guest payments or restart guest chat."],
+    ['[data-guide="guest-intake"]', "Guest bookings and membership applications", "This switch controls guest bookings and membership applications. It does not restore guest chat."],
   ],
   Treasurer: [
     ["h1", "Treasury overview", "Start with the outstanding payment queue, then check the ledger and reports."],
@@ -71,7 +71,7 @@ const guides = {
   Guest: [
     [".guest-hero", "You are welcome here", "You do not need an account to ask the AMORA team for help."],
     ['#guest-contact', "Find official contact details", "Use AMORA’s published phone or WhatsApp links when available. Don’t share sign-in details or send money to unverified numbers."],
-    ['#guest-status input[name="code"]', "Find an existing ticket", "Use this only if you already have an AMORA ticket code."],
+    ['#guest-status input[name="code"]', "Find an existing ticket", "Paste your private access key or upload the saved key file."],
   ],
   "Guest inbox": [
     ["h1", "Private guest inbox", "Only authorized administrators can view these earlier messages. New replies are disabled."],

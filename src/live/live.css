@@ -794,3 +794,17 @@ dialog.payment-evidence-dialog{width:min(calc(100vw - 24px),760px);max-block-siz
  #app .treasury-receipt-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
  #app .treasury-review-fold>summary{width:fit-content}
 }
+
+/* Guest booking and private recovery: single card per task, readable on narrow screens. */
+#app #guest-pay .live-form,#app #guest-status .live-form{border:0;box-shadow:none;padding:0;margin:0;background:transparent;min-width:0;display:grid;gap:12px}
+#app .guest-payment-instructions,#app .guest-access-key,#app .guest-result{min-width:0;display:grid;gap:8px}
+#app .guest-access-key[hidden],#app #guest-pay form[hidden]{display:none!important}
+#app .guest-key-value{overflow-wrap:anywhere;word-break:break-all;font-family:monospace;user-select:all;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--amora-paper)}
+#app #guest-pay :is(input,select,button),#app #guest-status :is(input,button){max-width:100%;min-width:0}
+#app #guest-status input[type=file],#app #guest-pay input[type=file]{width:100%;box-sizing:border-box}
+#app #guest-pay .notice{display:grid;gap:var(--s-1);overflow-wrap:anywhere}
+#app #guest-pay button,#app #guest-status button{min-height:44px}
+#app .am-guest-panels{align-items:start}
+
+#app .album-tile .tile-action{color:var(--amora-ink)}
+@media (min-width:860px){#app .am-guest-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}#app #guest-apply{grid-column:1/-1}}
