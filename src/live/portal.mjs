@@ -527,13 +527,18 @@ export function mountPortal(host, api, adapters = {}) {
   }
   async function guestView(){
     const content=box(),hero=e("section","","guest-hero");
-    hero.append(e("h1","Guest tickets"),e("p","Pay, upload your receipt and save your access key. No account needed."));
+    const guestIntro=e("p","Check a payment or retrieve a ticket with your private access key. No account needed.");
+    hero.append(e("h1","Guest tickets"),guestIntro);
     content.append(hero);
     const panels=e("div","","am-guest-panels");
     const payment=section("Make a payment");payment.id="guest-pay";
     const statusPanel=section("Retrieve your ticket");statusPanel.id="guest-status";
     const actions=e("div","","guest-actions");
-    for(const [label,dest] of [["Make a payment",payment],["Retrieve my ticket",statusPanel]])actions.append(button(label,()=>{dest.tabIndex=-1;(dest.querySelector("input")||dest.querySelector("select")||dest).focus({preventScroll:true});dest.scrollIntoView({behavior:motionBehavior()});},"section-link"));
+    function focusGuestField(field){
+      field.focus({preventScroll:true});
+      field.scrollIntoView({block:"center",behavior:motionBehavior()});
+    }
+    actions.append(button("Retrieve my ticket",()=>focusGuestField(codeField),"section-link"));
     content.append(actions,panels);panels.append(payment,statusPanel);
     const canonicalCode=raw=>String(raw||"").trim().replace(/[\s-]/g,"").toLowerCase();
     const validCode=code=>/^[a-f0-9]{64}$/.test(code);
@@ -578,6 +583,7 @@ export function mountPortal(host, api, adapters = {}) {
     else if(options&&!options.events?.length)instructions.append(e("p","No events are available for guest payments right now.","notice"));
     else if(options){
       const destination=options.destination,events=options.events;
+      guestIntro.textContent="Book an eligible event or retrieve an existing ticket. No account needed.";
       const booking=form("Book your ticket",[field("event","1. Choose an event","text",{options:[opt("","Select event"),...events.map(ev=>opt(ev.id,ev.name+" · "+money(ev.price_tzs)))]}),field("name","3. Your full name","text",{maxLength:150}),field("evidence","4. Upload M-Pesa screenshot","file",{accept:"image/png,image/jpeg,image/webp,application/pdf,.png,.jpg,.jpeg,.webp,.pdf"})],async(f,n)=>{
         if(confirmed)return;
         const event=events.find(ev=>ev.id===value(f,"event"));if(!event)throw Error("Choose your event.");
@@ -604,6 +610,7 @@ export function mountPortal(host, api, adapters = {}) {
       eventInput.addEventListener("change",showPrice);booking.insertBefore(payBox,booking.elements.namedItem("name").parentElement);showPrice();
       booking.refreshSubmitState=()=>{booking.querySelector('button[type="submit"]').disabled=confirmed;};
       instructions.append(booking);
+      actions.prepend(button("Make a payment",()=>focusGuestField(eventInput),"section-link"));
     }
     panels.append(guestContactPanel());
     if(!intake){const closed=section("Want to become an AMORA member?",e("p","Membership request submissions are currently closed.","notice"));closed.id="guest-apply";panels.append(closed);content.append(href("Explore AMORA gallery","/gallery","portal-link"));return content;}
