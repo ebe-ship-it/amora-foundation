@@ -716,6 +716,10 @@ def run():
                 expect(scanner.locator(".admitted-total")).to_have_text("1")
                 scanner.get_by_role("button",name="Verify ticket",exact=True).click()
                 expect(scanner.get_by_role("heading",name="Already admitted",exact=True)).to_be_visible(timeout=10000)
+                scanner.get_by_role("button",name="Check another ticket",exact=True).click()
+                expect(field).to_have_value("")
+                expect(field).to_be_focused()
+                expect(scanner.get_by_role("heading",name="Already admitted",exact=True)).to_have_count(0)
                 expect(scanner.locator(".admitted-total")).to_have_text("1")
                 totals = attendance(administrator, FIXTURE_EVENT)
                 assert totals["admitted"] == 1 and totals["duplicates"] == 1
