@@ -133,6 +133,8 @@ async def audit():
                                 await replay.wait_for(timeout=3000)
                                 assert await replay.evaluate("node => node === document.activeElement")
                                 assert not await page.locator("dialog.page-guide").count()
+                        if route == "/gallery" and width == 390 and os.getenv("AMORA_SUPABASE_STATUS"):
+                            await page.locator(".album-tile .tile-action").first.wait_for(state="visible")
                         if AXE and width == 390:
                             violations = await page.evaluate("""async () => {
                               const result = await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}});
