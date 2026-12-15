@@ -585,7 +585,7 @@ export function mountPortal(host, api, adapters = {}) {
         const file=await evidenceFile(f);
         if(!key){
           key=newCode();
-          access.hidden=false;access.replaceChildren(e("h3","Save your private access key"),e("p","Do not lose or share this key. Anyone with it can access your ticket.","notice"),e("p",key,"guest-key-value"),button("Download key file",()=>downloadKey(key),"primary"),button("Copy key",async()=>{try{await navigator.clipboard.writeText(key);report("Access key copied.");}catch{report("Copy the full key shown above.",true);}},"section-link"),e("p","Keep this file private. Use it to check your payment and get your ticket.","muted"));
+          access.hidden=false;access.replaceChildren(e("h3","Save your private access key"),e("p","Do not lose or share this key. Anyone with it can access your ticket.","notice"),e("p",key,"guest-key-value"),(()=>{const b=e("button","Download key file","primary");b.type="button";b.addEventListener("click",()=>downloadKey(key));return b;})(),button("Copy key",async()=>{try{await navigator.clipboard.writeText(key);report("Access key copied.");}catch{report("Copy the full key shown above.",true);}},"section-link"),e("p","Keep this file private. Use it to check your payment and get your ticket.","muted"));
           access.scrollIntoView({block:"nearest",behavior:motionBehavior()});
         }
         // Keep the same key for retries, including a response lost in transit.
@@ -1127,9 +1127,9 @@ export function mountPortal(host, api, adapters = {}) {
     ],f=>savePaymentSettings({operation:"destination",number:value(f,"number"),recipient:value(f,"recipient"),
       instructions:value(f,"instructions"),reason:value(f,"reason"),current:f.get("password")},"Destination confirmed. Both intake switches are closed."),"Confirm destination");payment.append(button("Confirm payment destination",()=>openMemberSheet("Confirm payment destination",destinationForm),"primary"));}
     payment.classList.add("am-setting-card");payment.dataset.guide="official-destination";content.append(payment);
-    for(const [operation,title,open] of [["member","Member payment submissions",memberPayments],["guest","Membership applications & free-event registration",guestOpen]]){
-      const label=(open?"Close ":"Open ")+(operation==="member"?"member payment submissions":"applications & free-event registration");
-      const panel=section(title,ui.statusBadge(open?"ok":"neutral",open?"On · Open":"Off · Closed"),e("p",operation==="member"?"Members can upload proof of an external M-Pesa transfer when open.":"This does not open public guest payments or restore guest chat.","muted"));
+    for(const [operation,title,open] of [["member","Member payment submissions",memberPayments],["guest","Guest payments & membership applications",guestOpen]]){
+      const label=(open?"Close ":"Open ")+(operation==="member"?"member payment submissions":"guest payments & membership applications");
+      const panel=section(title,ui.statusBadge(open?"ok":"neutral",open?"On · Open":"Off · Closed"),e("p",operation==="member"?"Members can upload proof of an external M-Pesa transfer when open.":"Guests can pay for published guest events and apply for membership when open.","muted"));
       if(open||destination?.confirmed){const change=form(label,[passwordField()],f=>savePaymentSettings({operation,open:!open,current:f.get("password")},title+(open?" closed.":" opened.")),label);panel.append(button(label,()=>openMemberSheet(label,change),"primary"));}
       panel.classList.add("am-setting-card");panel.dataset.guide=operation+"-intake";content.append(panel);
     }
