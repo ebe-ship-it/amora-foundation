@@ -224,7 +224,7 @@ export function mountPortal(host, api, adapters = {}) {
       }
     };
     menuButton=menu;menuSync=syncMenu;
-    menu.addEventListener("click",()=>{menuOpen=!menuOpen;syncMenu();if(menuOpen)nav.querySelector("button")?.focus?.({preventScroll:true});});
+    menu.addEventListener("click",()=>{menuOpen=!menuOpen;syncMenu();if(menuOpen)nav.querySelector(editorialHome?"a":"button")?.focus?.({preventScroll:true});});
     if(tabs.length){if(user)menu.title=labelFor(page);actions.append(menu);}else actions.append(button("Help",()=>openPageHelp(),"quiet-button help-control"));
     if(user&&active()&&!person.must_change_password&&person.kind==="member"){
       const switcher=e("select","","role-switcher");switcher.setAttribute("aria-label","Switch workspace");
@@ -253,7 +253,14 @@ export function mountPortal(host, api, adapters = {}) {
         if(admin()&&route!=="admin")links.append(href("Administration","/admin"));nav.append(links);
       }
       const end=e("div","","workspace-nav-end");end.append(button("Help",()=>openPageHelp(),"quiet-button"),button("Sign out",signOut,"quiet-button"));nav.append(end);
-    }else if(!scope){const links=e("div","","public-portal-menu");links.append(e("span","PORTAL ACCESS","eyebrow"),href("Member sign-in","/member"),href("Administrator","/admin"),href("Guest access","/guest"),href("Help & instructions","/guide"));if(editorialHome)links.append(href("Event staff","/staff"),href("Treasury","/treasurer"),theme);nav.append(links);}
+    }else if(!scope){
+      const links=e("div","","public-portal-menu");
+      if(editorialHome){
+        const choices=[["Member sign in","/member"],["Administration","/admin"],["Treasurer","/treasurer"],["Guest access","/guest"],["Help & instructions","/guide"]];
+        links.append(e("span","PORTAL ACCESS","eyebrow"),...choices.map(([title,url])=>{const a=href(title,url);const arrow=e("span","↗","home-menu-arrow");arrow.setAttribute("aria-hidden","true");a.append(arrow);return a;}));
+        nav.replaceChildren(links);
+      }else{links.append(e("span","PORTAL ACCESS","eyebrow"),href("Member sign-in","/member"),href("Administrator","/admin"),href("Guest access","/guest"),href("Help & instructions","/guide"));nav.append(links);}
+    }
     nav.onfocusout=event=>{if(menuOpen&&!nav.contains(event.relatedTarget)&&event.relatedTarget!==menu){menuOpen=false;syncMenu();}};
     const dismissMenu=event=>{if(event.key!=="Escape"||!menuOpen)return;event.preventDefault();menuOpen=false;syncMenu();menu.focus();};
     nav.onkeydown=dismissMenu;menu.addEventListener("keydown",dismissMenu);syncMenu();
@@ -636,48 +643,83 @@ export function mountPortal(host, api, adapters = {}) {
 
     const home=e("div","","amora-home");
     const hero=e("section","","amora-home-hero");
+    hero.id="home-top";
     const scene=e("picture","","amora-home-scene");
     const phone=e("source");phone.media="(max-width: 600px)";phone.srcset="/assets/garden-avenue-mobile.webp";
-    const photo=e("img");photo.src="/assets/garden-avenue.webp";photo.alt="A quiet garden path lined with clipped trees at Kew Palace";photo.width=1920;photo.height=1285;photo.fetchPriority="high";photo.decoding="async";
+    const photo=e("img");photo.src="/assets/garden-avenue.webp";photo.alt="A quiet garden path lined with trees at Kew Palace";photo.width=1920;photo.height=1285;photo.fetchPriority="high";photo.decoding="async";
     scene.append(phone,photo);
     const lead=e("div","","amora-home-hero-copy amora-home-container");
-    lead.append(e("p","A YOUTH-LED FOUNDATION","amora-home-kicker"),e("h1","Good grows together."),e("p","We bring young people together to volunteer and care for our community.","amora-home-intro"));
+    lead.append(e("p","AMORA FOUNDATION / COMMUNITY & SERVICE","amora-home-kicker"),e("h1","Together, for a kinder world."),e("p","A space for young people to give back, connect and make a difference through community service.","amora-home-intro"));
     const primary=e("div","","amora-home-actions");
     primary.append(href("Member sign in","/member","amora-home-button amora-home-red"),href("Guest access","/guest","amora-home-button amora-home-outline"));
-    lead.append(primary);hero.append(scene,lead);
+    lead.append(primary,href("Discover AMORA ↓","#our-purpose","amora-home-scroll"));hero.append(scene,lead);
 
     const body=e("div","","amora-home-container amora-home-content");
     const mission=e("section","","amora-home-mission");mission.id="our-purpose";
-    const missionTitle=e("h2","We show up for each other.");missionTitle.id="home-ways";
-    mission.append(e("p","OUR PURPOSE","amora-home-kicker"),missionTitle,e("p","AMORA makes it easier to lend a hand, give what you can, and take part in local events."));
-    const feature=e("section","","amora-home-feature event-editorial");feature.id="home-events";
-    const eventCopy=e("div","","amora-home-event-copy");
-    const eventActions=e("div","","amora-home-event-actions");
-    feature.append(eventCopy,eventActions);
-    function eventMessage(title,detail){
-      eventCopy.replaceChildren(e("p","EVENTS","amora-home-kicker"),e("h2",title),e("p",detail));
-      eventActions.replaceChildren(href("Browse events","/events","amora-home-event-link"));
-    }
-    eventMessage("Upcoming events","Checking what’s next.");
-    void getUpcoming().then(items=>{
-      const event=items[0];
-      if(!event){eventMessage("Upcoming events","There are no upcoming events listed yet.");return;}
-      const data=[event.starts_at?date(event.starts_at)+" EAT":"Date to be announced",event.venue||"Venue to be announced",event.price_tzs===0?"Free":money(event.price_tzs)];
-      const facts=e("ul","","amora-home-event-facts");facts.setAttribute("aria-label","Event information");
-      for(const value of data)facts.append(e("li",value));
-      eventCopy.replaceChildren(e("p","NEXT EVENT","amora-home-kicker"),e("h2",event.name),facts);
-      eventActions.replaceChildren(button("Event details",()=>eventDetails(event),"amora-home-event-link"),href("All events","/events","amora-home-event-secondary"));
-    }).catch(()=>eventMessage("Upcoming events","We couldn’t load the event list just now."));
-    body.append(mission,feature);
+    const missionTitle=e("h2","Small acts. Shared purpose.");missionTitle.id="home-ways";
+    mission.append(e("p","01 / WHO WE ARE","amora-home-kicker"),missionTitle,e("p","AMORA brings people together to volunteer, give what they can and support our community. Every act of care matters."));
+    const explore=e("div","","amora-home-explore");explore.append(href("Upcoming events ↓","#home-events"),href("Our gallery ↓","#home-gallery"),href("Get in touch ↓","#home-contact"));mission.append(explore);
 
-    const footer=e("footer","","amora-home-footer");
+    const events=e("section","","amora-home-events");events.id="home-events";
+    const eventHead=e("div","","amora-home-section-head");eventHead.append(e("p","02 / WHAT’S ON","amora-home-kicker"),e("h2","Come together."));
+    const eventList=e("div","","amora-home-event-list event-editorial");eventList.setAttribute("aria-live","polite");
+    events.append(eventHead,eventList,href("View all events","/events","amora-home-text-link"));
+    eventList.append(e("p","Loading upcoming events…","amora-home-empty"));
+    void getUpcoming().then(items=>{
+      eventList.replaceChildren();
+      if(!items.length){eventList.append(e("p","There are no upcoming events listed yet. Check back for the next gathering.","amora-home-empty"));return;}
+      for(const event of items.slice(0,3)){
+        const card=e("article","","amora-home-event-card");
+        const meta=e("div","","amora-home-event-meta");
+        meta.append(e("span",event.starts_at?date(event.starts_at)+" EAT":"Date to be announced"),e("span",event.price_tzs===0?"Free":money(event.price_tzs)));
+        const copy=e("div","","amora-home-event-copy");copy.append(e("h3",event.name),e("p",event.venue||"Venue to be announced"));
+        card.append(meta,copy,button("Event details",()=>eventDetails(event),"amora-home-event-link"));eventList.append(card);
+      }
+    }).catch(()=>eventList.replaceChildren(e("p","We couldn’t load the event list just now.","amora-home-empty")));
+
+    const gallery=e("section","","amora-home-gallery");gallery.id="home-gallery";
+    const galleryHead=e("div","","amora-home-section-head");galleryHead.append(e("p","03 / OUR GALLERY","amora-home-kicker"),e("h2","Moments worth keeping."),e("p","Explore photographs from our gatherings and community work."));
+    const galleryGrid=e("div","","amora-home-gallery-grid");galleryGrid.setAttribute("aria-live","polite");
+    galleryGrid.append(e("p","Loading gallery…","amora-home-empty"));
+    gallery.append(galleryHead,galleryGrid,href("Explore the full gallery","/gallery","amora-home-text-link"));
+    void Promise.all([all("gallery_albums",{select:"id,title,description,photo_date,category",published:"eq.true",order:"photo_date.desc",limit:12},false),all("gallery_photos",{select:"id,album_id,caption,preview_path,position,is_cover",approved:"eq.true",order:"position.asc"},false)]).then(async ([albums,photos])=>{
+      const available=albums.filter(a=>photos.some(p=>p.album_id===a.id)).slice(0,3);
+      if(!available.length){galleryGrid.replaceChildren(e("p","Our approved photographs will appear here once published.","amora-home-empty"));return;}
+      const cards=await Promise.all(available.map(async album=>{
+        const pics=photos.filter(p=>p.album_id===album.id),cover=pics.find(p=>p.is_cover)||pics[0];
+        const tile=href("","/gallery","amora-home-album");
+        const art=e("div","","amora-home-album-art");
+        try{const url=await api.signedUrl("amora-gallery",cover.preview_path,false);if(url){const img=e("img");img.src=url;img.alt=cover.caption||album.title;img.loading="lazy";img.decoding="async";img.addEventListener("error",()=>{art.replaceChildren(e("span","Photo unavailable"));});art.append(img);}else art.append(e("span","Photo unavailable"));}catch{art.append(e("span","Photo unavailable"));}
+        const caption=e("div","","amora-home-album-copy");caption.append(e("strong",album.title),e("span",pics.length+" "+(pics.length===1?"photo":"photos")));
+        tile.append(art,caption);return tile;
+      }));
+      galleryGrid.replaceChildren(...cards);
+    }).catch(()=>galleryGrid.replaceChildren(e("p","The gallery is temporarily unavailable.","amora-home-empty")));
+    body.append(mission,events,gallery);
+
+    const footer=e("footer","","amora-home-footer");footer.id="home-contact";
     const footerGrid=e("div","","amora-home-container amora-home-footer-grid");
-    const brandLink=href("","/","amora-home-footer-brand");brandLink.setAttribute("aria-label","AMORA Foundation home");
-    const footerMark=e("img");footerMark.src="/assets/amora-emblem.svg";footerMark.alt="";footerMark.width=27;footerMark.height=27;footerMark.loading="lazy";
-    brandLink.append(footerMark,e("strong","AMORA Foundation"));
+    const identity=e("div","","amora-home-footer-identity");
+    const brandLink=href("","#home-top","amora-home-footer-brand");brandLink.setAttribute("aria-label","AMORA Foundation home");
+    const footerMark=e("img");footerMark.src="/assets/amora-emblem.svg";footerMark.alt="";footerMark.width=36;footerMark.height=36;footerMark.loading="lazy";
+    brandLink.append(footerMark,e("strong","AMORA Foundation"));identity.append(brandLink,e("p","Together, for a kinder world."));
+    const contact=e("div","","amora-home-contact");contact.append(e("p","04 / GET IN TOUCH","amora-home-kicker"),e("h2","We’d love to hear from you."),href("amorafoundation.tz@gmail.com","mailto:amorafoundation.tz@gmail.com","amora-home-contact-link"));
+    const number=String(adapters.publicContact||"").trim();
+    if(/^\+[1-9]\d{7,14}$/.test(number))contact.append(href(number,"tel:"+number,"amora-home-contact-link"));
+    else contact.append(e("p","Phone contact coming soon.","amora-home-phone-note"));
     const quick=e("nav","","amora-home-footer-links");quick.setAttribute("aria-label","Footer navigation");
-    quick.append(href("My tickets","/member#Tickets"),href("Help","/guide"),href("Credits","/credits"));
-    footerGrid.append(brandLink,quick);footer.append(footerGrid);
+    quick.append(href("Help & instructions","/guide"),href("Verify a ticket","/verify"),href("My tickets","/member#Tickets"),href("Credits","/credits"));
+    const appearance=button("",()=>{
+      const next=document.documentElement.dataset.theme==="dark"?"light":"dark";
+      document.documentElement.dataset.theme=next;
+      try{localStorage.setItem("amora-appearance",next);}catch{}
+      syncAppearance();
+    },"amora-home-appearance");
+    appearance.setAttribute("aria-label","Toggle light and dark appearance");
+    function syncAppearance(){const dark=document.documentElement.dataset.theme==="dark";appearance.textContent=dark?"Light appearance":"Dark appearance";appearance.setAttribute("aria-pressed",String(dark));}
+    syncAppearance();
+    const bottom=e("div","","amora-home-footer-bottom");bottom.append(e("span","AMORA Foundation"),appearance,href("Back to top ↑","#home-top"));
+    footerGrid.append(identity,contact,quick,bottom);footer.append(footerGrid);
     home.append(hero,body,footer);
     return home;
   }

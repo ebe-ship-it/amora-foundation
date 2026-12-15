@@ -56,7 +56,7 @@ try{
   for(const n of ['planner_setup_page','generator_setup_page','test_run'])assert(pwNames.has(n),'Missing Playwright agent tool '+n);
   const preview=await invoke(playwright,'planner_setup_page',{project:'chromium-desktop',seedFile:'qa/specs/seed.spec.ts'});
   const snapshot=await invoke(playwright,'browser_snapshot');
-  assert((preview+snapshot).includes('Good grows together.'),'Playwright seed did not render AMORA');
+  assert((preview+snapshot).includes('Together, for a kinder world.'),'Playwright seed did not render AMORA');
   console.log('Playwright MCP opened the AMORA loopback seed and exposes generator and healer tools.');
   await chrome.init();
   const list=await chrome.request('tools/list');
