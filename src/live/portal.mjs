@@ -533,14 +533,14 @@ export function mountPortal(host, api, adapters = {}) {
     const payment=section("Make a payment");payment.id="guest-pay";
     const statusPanel=section("Retrieve your ticket");statusPanel.id="guest-status";
     const actions=e("div","","guest-actions");
-    for(const [label,dest] of [["Make a payment",payment],["Retrieve my ticket",statusPanel]])actions.append(button(label,()=>{dest.tabIndex=-1;dest.focus({preventScroll:true});dest.scrollIntoView({behavior:motionBehavior()});},"section-link"));
+    for(const [label,dest] of [["Make a payment",payment],["Retrieve my ticket",statusPanel]])actions.append(button(label,()=>{dest.tabIndex=-1;(dest.querySelector("input")||dest.querySelector("select")||dest).focus({preventScroll:true});dest.scrollIntoView({behavior:motionBehavior()});},"section-link"));
     content.append(actions,panels);panels.append(payment,statusPanel);
     const canonicalCode=raw=>String(raw||"").trim().replace(/[\s-]/g,"").toLowerCase();
     const validCode=code=>/^[a-f0-9]{64}$/.test(code);
     const newCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join("");
     function downloadKey(code){
       const url=URL.createObjectURL(new Blob([code+"\n"],{type:"text/plain"}));
-      const link=e("a");link.href=url;link.download="AMORA-private-access-"+code.slice(0,8)+".txt";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+      const link=e("a");link.href=url;link.download="AMORA-private-access.txt";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
     }
     const result=e("div","","guest-result");result.setAttribute("aria-live","polite");
     async function lookupGuest(raw){
@@ -597,7 +597,7 @@ export function mountPortal(host, api, adapters = {}) {
         access.append(button("Check my payment",async()=>{await lookupGuest(key);statusPanel.scrollIntoView({behavior:motionBehavior()});},"section-link"));
         report("Payment submitted. Save your access key.");
       },"Submit payment");
-      booking.classList.remove("card","section");booking.querySelector("h2")?.remove();booking.workingLabel="Submitting…";
+      booking.id="guest-proof";booking.classList.remove("card","section");booking.querySelector("h2")?.remove();booking.workingLabel="Submitting…";
       let key=null,confirmed=false;
       const eventInput=booking.elements.namedItem("event"),payBox=e("div","","notice");
       function showPrice(){const ev=events.find(x=>x.id===eventInput.value);payBox.replaceChildren();if(!ev){payBox.append(e("p","Choose an event to see where to pay."));return;}payBox.append(e("h3","2. Pay through M-Pesa"),e("p","Amount: "+money(ev.price_tzs)),e("p","Number: "+destination.number),e("p","Recipient: "+destination.recipient));if(destination.instructions)payBox.append(e("p",destination.instructions));payBox.append(button("Copy payment number",async()=>{try{await navigator.clipboard.writeText(destination.number);report("Payment number copied.");}catch{report("Copy the displayed payment number manually.",true);}},"section-link"),e("p","Confirm the recipient before sending money. Keep the transaction ID visible in your screenshot.","muted"));}
@@ -609,9 +609,9 @@ export function mountPortal(host, api, adapters = {}) {
     if(!intake){const closed=section("Want to become an AMORA member?",e("p","Membership request submissions are currently closed.","notice"));closed.id="guest-apply";panels.append(closed);content.append(href("Explore AMORA gallery","/gallery","portal-link"));return content;}
     const membership=section("Want to become an AMORA member?",e("p","Your answers go directly to the membership administrator, not the treasurer. If approved, the administrator will privately give you a membership ID and temporary password."));
     membership.id="guest-apply";if(!intake)membership.append(e("p","Membership request submissions are currently closed.","notice"));
-    membership.append(form("Request membership",[field("name","What is your full name?","text",{maxLength:150}),field("reason","Why do you want to join AMORA?","textarea",{maxLength:2000}),field("skills","What can you contribute apart from money?","textarea",{maxLength:2000}),field("code","Earlier AMORA ticket code (optional)","password",{required:false,maxLength:64})],async(f,n)=>{
+    membership.append(form("Request membership",[field("name","What is your full name?","text",{maxLength:150}),field("reason","Why do you want to join AMORA?","textarea",{maxLength:2000}),field("skills","What can you contribute apart from money?","textarea",{maxLength:2000}),field("code","Earlier private access key (optional)","password",{required:false,maxLength:64})],async(f,n)=>{
       const data=new FormData();for(const k of ["name","reason","skills","code"])data.append(k,value(f,k));data.append("action","application");const result=await api.guestRequest(data);if(result?.submitted!==true)throw Error("Application not confirmed");n.reset();report("Membership request sent to the administrator. Contact AMORA leadership directly for the decision.");
-    },"Send membership request",!intake));const hints=["Use your full name.","Tell us why you want to join.","Share a skill, idea or way to volunteer.","Only if you already have an AMORA ticket code."];membership.querySelectorAll("label").forEach((label,i)=>{if(hints[i])label.append(e("small",hints[i],"am-public-help"));});panels.append(membership);content.append(href("Explore AMORA gallery","/gallery","portal-link"));return content;
+    },"Send membership request",!intake));const hints=["Use your full name.","Tell us why you want to join.","Share a skill, idea or way to volunteer.","Only if you already have a private access key."];membership.querySelectorAll("label").forEach((label,i)=>{if(hints[i])label.append(e("small",hints[i],"am-public-help"));});panels.append(membership);content.append(href("Explore AMORA gallery","/gallery","portal-link"));return content;
   }
   const eventColumns="id,name,description,venue,starts_at,price_tzs,guests_allowed,status";
   const getUpcoming = async () => (await all("events", {
