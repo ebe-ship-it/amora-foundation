@@ -1,0 +1,53 @@
+{
+  "name": "amora-foundation",
+  "compatibilityDate": "2026-12-13",
+  "compatibilityFlags": [
+    "fetch_redirect_error"
+  ],
+  "workersDev": true,
+  "assets": {
+    "htmlHandling": "none",
+    "notFoundHandling": "none",
+    "runWorkerFirst": [
+      "/",
+      "/api/*",
+      "/member*",
+      "/admin*",
+      "/treasurer*",
+      "/staff*",
+      "/it*",
+      "/setup*",
+      "/events*",
+      "/guest*",
+      "/gallery*",
+      "/verify*",
+      "/guide*",
+      "/credits",
+      "/credits/"
+    ]
+  },
+  "env": {
+    "ASSETS": {
+      "type": "assets"
+    },
+    "SUPABASE_URL": {
+      "type": "text",
+      "value": "https://fitmzulpckjxwkrowccz.supabase.co"
+    },
+    "SUPABASE_PUBLISHABLE_KEY": {
+      "type": "secret"
+    },
+    "AMORA_SESSION_KEY": {
+      "type": "secret"
+    }
+  },
+  "manifest": {
+    "type": "complete",
+    "mainModule": "worker.mjs",
+    "modules": {
+      "worker.mjs": {
+        "type": "esm"
+      }
+    }
+  }
+}
