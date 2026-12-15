@@ -2149,7 +2149,8 @@ export function mountPortal(host, api, adapters = {}) {
   document.addEventListener?.("keydown",event=>{if(menuOpen&&event.key==="Escape"){event.preventDefault?.();menuOpen=false;menuSync?.();menuButton?.focus();}});
   window.addEventListener?.("resize",()=>{menuSync?.();});
   window.addEventListener?.("scroll",()=>{if(menuOpen)menuSync?.();},{passive:true});
-  window.addEventListener?.("focus",()=>{void (async()=>{await syncAssignedRoles();if(user&&!busy&&["Home","Tickets","Membership","Giving","Certificates","Updates","Tasks","Payment queue"].includes(page)&&!document.querySelector("dialog[open]")&&!document.activeElement?.closest("form"))await render();})();});
+  // Returning from M-Pesa must not remount Giving and discard the local proof draft.
+  window.addEventListener?.("focus",()=>{void (async()=>{await syncAssignedRoles();if(user&&!busy&&["Home","Tickets","Membership","Certificates","Updates","Tasks","Payment queue"].includes(page)&&!document.querySelector("dialog[open]")&&!document.activeElement?.closest("form"))await render();})();});
   document.addEventListener?.("visibilitychange",()=>void syncAssignedRoles());
   void start();
 }
