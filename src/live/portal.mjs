@@ -641,7 +641,7 @@ export function mountPortal(host, api, adapters = {}) {
     const photo=e("img");photo.src="/assets/dar-botanical-garden.webp";photo.alt="Tree-lined path in the Dar es Salaam Botanical Gardens";photo.width=1024;photo.height=768;photo.fetchPriority="high";photo.decoding="async";scene.append(photo,e("figcaption","Dar es Salaam Botanical Gardens"));
     const lead=e("div","","amora-home-hero-copy");
     lead.append(e("p","A YOUTH-LED CHARITY","amora-home-kicker"),e("h1","There’s a place for you here."),e("p","We bring young people together to volunteer, give and care for our community.","amora-home-intro"));
-    const primary=e("div","","amora-home-actions");primary.append(href("Explore events","/events","amora-home-button amora-home-red"),href("Guest access","/guest","amora-home-button amora-home-outline"),href("My tickets","/member#Tickets","amora-home-text-link"));
+    const primary=e("div","","amora-home-actions");primary.append(href("Member sign in","/member","amora-home-button amora-home-red"),href("Guest access","/guest","amora-home-button amora-home-outline"),href("My tickets","/member#Tickets","amora-home-text-link"));
     lead.append(primary);hero.append(lead,scene);
 
     const mission=e("section","","amora-home-container amora-home-mission");mission.id="our-purpose";

@@ -6,6 +6,7 @@ import './live/live.css';
 import './live/pack-controls.css';
 import './live/editorial.css';
 import './live/home-reference.css';
+import './live/audit-release.css';
 
 export function mountLiveLaunch(host: HTMLElement) {
   try {

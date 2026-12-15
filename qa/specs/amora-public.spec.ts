@@ -12,7 +12,8 @@ test('public event routes preserve keyboard focus and payable destinations are n
   await expect(nav.getByRole('link', { name: 'Administrator', exact: true })).toHaveAttribute('href', '/admin');
   await page.keyboard.press('Escape');
   await expect(menu).toBeFocused();
-  await page.locator('.amora-home-hero').getByRole('link', { name: 'Explore events' }).click();
+  await menu.click();
+  await nav.getByRole('button', { name: 'Events', exact: true }).click();
   await expect(page).toHaveURL(/\/events$/);
   const event = page.getByRole('button', { name: 'Event details', exact: true });
   await event.click();
