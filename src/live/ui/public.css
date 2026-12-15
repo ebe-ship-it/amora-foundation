@@ -148,3 +148,14 @@
 #app .am-public-gallery .am-public-gallery-heading{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-4);min-height:0;box-shadow:var(--shadow-1)}
 #app .am-public-gallery .am-public-gallery-heading :is(h1,p){color:var(--ink)}
 .am-hero-word{display:inline-block}
+
+/* Guest booking and private recovery: single card per task, readable on narrow screens. */
+#app #guest-pay .live-form,#app #guest-status .live-form{border:0;box-shadow:none;padding:0;margin:0;background:transparent;min-width:0;display:grid;gap:var(--s-3)}
+#app .guest-payment-instructions,#app .guest-access-key,#app .guest-result{min-width:0;display:grid;gap:var(--s-2)}
+#app .guest-access-key[hidden],#app #guest-pay form[hidden]{display:none!important}
+#app .guest-key-value{overflow-wrap:anywhere;word-break:break-all;font-family:monospace;user-select:all;padding:var(--s-3);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2)}
+#app #guest-pay :is(input,select,button),#app #guest-status :is(input,button){max-width:100%;min-width:0}
+#app #guest-status input[type=file],#app #guest-pay input[type=file]{width:100%;box-sizing:border-box}
+#app #guest-pay .notice{display:grid;gap:var(--s-1);overflow-wrap:anywhere}
+#app #guest-pay button,#app #guest-status button{min-height:44px}
+#app .am-guest-panels{align-items:start}
