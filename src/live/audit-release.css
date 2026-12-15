@@ -1,0 +1,25 @@
+/* Guest booking and private recovery: single card per task, readable on narrow screens. */
+#app #guest-pay .live-form,#app #guest-status .live-form{border:0;box-shadow:none;padding:0;margin:0;background:transparent;min-width:0;display:grid;gap:12px}
+#app .guest-payment-instructions,#app .guest-access-key,#app .guest-result{min-width:0;display:grid;gap:8px}
+#app .guest-access-key[hidden],#app #guest-pay form[hidden]{display:none!important}
+#app .guest-key-value{overflow-wrap:anywhere;word-break:break-all;font-family:monospace;user-select:all;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--amora-paper)}
+#app #guest-pay :is(input,select,button),#app #guest-status :is(input,button){max-width:100%;min-width:0}
+#app #guest-status input[type=file],#app #guest-pay input[type=file]{width:100%;box-sizing:border-box}
+#app #guest-pay .notice{display:grid;gap:var(--s-1);overflow-wrap:anywhere}
+#app #guest-pay button,#app #guest-status button{min-height:44px}
+#app .am-guest-panels{align-items:start}
+
+#app .album-tile .tile-action{color:var(--amora-ink)}
+@media (min-width:860px){#app .am-guest-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}#app #guest-apply{grid-column:1/-1}}
+#app .scanner-stage{box-sizing:border-box;width:100%;max-width:100%;min-width:0;grid-template-columns:minmax(0,1fr);padding:clamp(10px,3vw,18px);gap:12px;overflow:hidden}
+#app .scanner-stage > *{box-sizing:border-box;min-width:0;max-width:100%}
+#app .scanner-frame{box-sizing:border-box;width:100%;max-width:100%;min-width:0;min-height:0;aspect-ratio:4/3;max-height:360px;margin:0;display:grid;grid-template-columns:minmax(0,1fr);place-content:center;justify-items:center;gap:8px;padding:12px;text-align:center;background:#17212b}
+#app .scanner-frame:after{inset:14% 17%;border:2px solid #f4e9d5;border-radius:14px}
+#app .scanner-frame > span{position:relative;z-index:0;max-width:100%;font-size:clamp(12px,3.4vw,15px);line-height:1.35;white-space:normal;overflow-wrap:anywhere;padding-inline:10%;color:#f4e9d5}
+#app .scanner-frame:has(video) > :is(span,svg){visibility:hidden}
+#app .scanner-stage > p{margin:0;line-height:1.45;font-size:.88rem;overflow-wrap:anywhere}
+#app .scanner-stage > button{width:100%;min-height:44px;margin:0;white-space:normal}
+#app .scanner-stage input[type=file]{box-sizing:border-box;width:100%;max-width:100%;min-width:0;font-size:.8rem;padding:8px}
+#app .scanner-stage label{display:grid;gap:6px;min-width:0}
+#app form:has(.scanner-stage){min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}
+#app form:has(.scanner-stage) :is(input,select){min-width:0;max-width:100%;box-sizing:border-box}

@@ -1,8 +1,43 @@
 name: AMORA release checks
+
 on:
   pull_request:
-    branches: ["chatgpt/amora-workspace-layout", "chatgpt/amora-production-redesign"]
+    paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'public/**'
+      - 'supabase/**'
+      - 'deploy/**'
+      - 'tests/**'
+      - 'qa/**'
+      - 'scripts/**'
+      - '.codex/**'
+      - '.github/workflows/amora-release-checks.yml'
+      - 'index.html'
+      - 'package*.json'
+      - 'playwright.config.ts'
+      - 'vite.config.*'
+      - 'tsconfig*.json'
+  push:
+    branches: [main, chatgpt/amora-charity-operations]
+    paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'public/**'
+      - 'supabase/**'
+      - 'deploy/**'
+      - 'tests/**'
+      - 'qa/**'
+      - 'scripts/**'
+      - '.codex/**'
+      - 'index.html'
+      - 'package*.json'
+      - 'playwright.config.ts'
+      - 'vite.config.*'
+      - 'tsconfig*.json'
   workflow_dispatch:
+  schedule:
+    - cron: '23 2 * * *'
 
 permissions:
   contents: read
@@ -13,21 +48,38 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'dot/amora-qa' || (github.event.pull_request.head.sha || github.sha) }}
+          persist-credentials: false
+      - name: Record exact candidate revision
+        run: |
+          git log -1 --format='Tested commit: %H%nTested tree: %T'
+          git status --porcelain
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: '3.12'
       - run: npm ci
+      - run: node --check src/live/portal.mjs
       - run: npm run build:live && npm run package:cloudflare
       - run: node --test tests/worker_session_test.mjs && node tests/proof_first_regression.mjs
-      - name: Smoke-test the packaged Worker in Cloudflare workerd
+      - name: Smoke-test packaged Worker in workerd
         run: npx --yes --package=workerd@1.20261208.1 -c "node tests/workerd_proxy_test.mjs"
-      - run: |
+      - name: Install isolated browser and bindings
+        run: |
+          npx playwright install --with-deps chromium
           python -m pip install playwright==1.57.0 pillow==12.0.0
-          python -m playwright install --with-deps chromium
+          browser_path=$(node -e 'process.stdout.write(require("playwright").chromium.executablePath())')
+          printf 'CHROMIUM=%s\nAMORA_QA_CHROME=%s\n' "$browser_path" "$browser_path" >> "$GITHUB_ENV"
+      - name: Verify Playwright and DevTools on loopback
+        env:
+          AMORA_QA_DISPOSABLE_CONTAINER: 'true'
+        run: |
+          npm run qa:browser
+          npm run qa:mcp:smoke
       - name: Start isolated Supabase
         run: |
           printf '%s\n' 'AMORA_ALLOWED_ORIGIN=http://127.0.0.1:3000' > supabase/functions/.env
@@ -35,8 +87,16 @@ jobs:
             grep -Ei 'error|failed|unhealthy' "$RUNNER_TEMP/amora-supabase-start.log" | tail -20
             exit 1
           fi
-      - name: Run bundled app against isolated Auth, Storage and PostgreSQL
+      - name: Run exact app revision against isolated Auth, Storage and PostgreSQL
         run: |
           npx --yes supabase@3.6.0 status -o json > "$RUNNER_TEMP/amora-local-supabase.json"
           curl -fsSL https://cdn.jsdelivr.net/npm/axe-core@4.10.3/axe.min.js -o "$RUNNER_TEMP/axe.js"
           AMORA_RUN_PUBLIC_MATRIX=1 AMORA_AXE_PATH="$RUNNER_TEMP/axe.js" AMORA_SUPABASE_STATUS="$RUNNER_TEMP/amora-local-supabase.json" python tests/live_staging.py
+      - name: Upload synthetic Playwright test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: amora-qa-${{ github.run_id }}
+          path: qa-results/playwright.xml
+          if-no-files-found: ignore
+          retention-days: 7

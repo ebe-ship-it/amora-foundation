@@ -12,7 +12,10 @@
     "preview": "vite preview",
     "build:live": "npm run typecheck && vite build --mode live && node scripts/build-shell.mjs --live",
     "preview:live": "node --env-file-if-exists=.dev.vars deploy/preview.mjs",
-    "package:cloudflare": "node deploy/package-cloudflare.mjs"
+    "package:cloudflare": "node deploy/package-cloudflare.mjs",
+    "qa:browser": "playwright test",
+    "qa:browser:install": "playwright install chromium",
+    "qa:mcp:smoke": "node qa/mcp-smoke.mjs"
   },
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "5.3.1",
@@ -29,10 +32,12 @@
     "three": "0.160.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@types/three": "0.160.0",
+    "chrome-devtools-mcp": "1.16.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "vite": "7.3.8"

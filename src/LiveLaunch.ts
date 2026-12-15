@@ -5,6 +5,8 @@ import { mountRive } from './RiveArt';
 import './live/live.css';
 import './live/pack-controls.css';
 import './live/editorial.css';
+import './live/home-reference.css';
+import './live/audit-release.css';
 
 export function mountLiveLaunch(host: HTMLElement) {
   try {
@@ -15,6 +17,7 @@ export function mountLiveLaunch(host: HTMLElement) {
     }).catch(() => {});
     if ('caches' in window) void caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('amora-demo-shell-')).map(key=>caches.delete(key)))).catch(()=>{});
     mountPortal(host, api, {
+      publicContact: import.meta.env.VITE_AMORA_PUBLIC_ADMIN_PHONE_E164,
       qr: (...args) => import("./live/documents.mjs").then(module => module.qrCanvas(...args)),
       document: (...args) => import("./live/documents.mjs").then(module => module.documentDownload(...args)),
       events: (...args) => enhance(args[0], () => import('./live/LiveAdapters').then(module => () => module.mountLiveEvents(...args))),

@@ -68,7 +68,8 @@ test("issued login, rotation, MFA, media and logout pass through the Worker with
     assert.match(logout.headers.get("set-cookie"),/Max-Age=0/);
     assert.equal(captured.at(-1).url.pathname,"/auth/v1/logout");
     const workspace = await request("/it");
-    assert.equal(await workspace.text(),"/index.html");
+    assert.equal(workspace.status,308);
+    assert.equal(new URL(workspace.headers.get("location")).pathname,"/member");
     assert.equal(workspace.headers.get("cache-control"),"no-store");
   } finally {
     globalThis.fetch=originalFetch;

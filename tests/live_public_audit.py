@@ -8,13 +8,13 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 BASE = os.getenv("AMORA_BASE_URL", "https://amora-foundation.amorafoundation-tz.workers.dev").rstrip("/")
-SCREENS = [(320, 568), (360, 640), (390, 844), (768, 1024), (853, 384), (1440, 900)]
+SCREENS = [(320, 568), (360, 640), (390, 844), (430, 932), (768, 1024), (853, 384), (1024, 768), (1440, 900), (1920, 1080)]
 if os.getenv("AMORA_A11Y_ONLY") == "1":
     SCREENS = [(390, 844)]
 PAGES = {
-    "/": "For the youth. For the future.",
+    "/": "Good grows together.",
     "/events": "Events",
-    "/guest": "Come as you are.",
+    "/guest": "Guest tickets",
     "/gallery": "Moments that matter.",
     "/verify": "Verify a document",
     "/guide": "Your guide to AMORA",
@@ -24,11 +24,10 @@ PAGES = {
     "/admin": "Welcome to AMORA.",
     "/treasurer": "Welcome to AMORA.",
     "/staff": "Welcome to AMORA.",
-    "/it": "Welcome to AMORA.",
 }
 AXE = Path(os.environ["AMORA_AXE_PATH"]).read_text() if os.getenv("AMORA_AXE_PATH") else None
 SHOTS = Path(os.environ["AMORA_SCREENSHOTS"]) if os.getenv("AMORA_SCREENSHOTS") else None
-LOGIN_ROUTES = {"/member", "/admin", "/treasurer", "/staff", "/it"}
+LOGIN_ROUTES = {"/member", "/admin", "/treasurer", "/staff"}
 
 
 async def audit():
@@ -69,20 +68,82 @@ async def audit():
                         if route == "/":
                             await page.locator(".event-editorial").wait_for(timeout=10000)
                             toggle = page.get_by_role("button", name="Open navigation menu")
+                            skip=page.locator(".skip-link")
+                            assert await skip.evaluate("n => getComputedStyle(n).opacity === '0'")
+                            await skip.focus()
+                            assert await skip.evaluate("n => getComputedStyle(n).opacity === '1'")
+                            await skip.evaluate("n => n.blur()")
+                            hero=page.locator(".amora-home-hero")
+                            assert await hero.get_by_role("link",name="Member sign in",exact=True).get_attribute("href") == "/member"
+                            assert await hero.locator(".amora-home-actions a").count() == 2
+                            assert await hero.get_by_role("link",name="Guest access",exact=True).is_visible()
+                            assert await page.locator(".amora-home-content > section").count() == 2
+                            assert await page.get_by_role("heading",name="We show up for each other.",exact=True).is_visible()
+                            header=page.locator(".live-header")
+                            assert await header.get_by_role("link").count() == 1
+                            assert await header.get_by_role("button").count() == 1
+                            footer=page.locator(".amora-home-footer")
+                            assert await footer.get_by_role("link",name="My tickets",exact=True).get_attribute("href") == "/member#Tickets"
+                            assert await hero.evaluate("""n => {const h=n.getBoundingClientRect(),a=n.querySelector('.amora-home-actions').getBoundingClientRect(),b=n.querySelector('.amora-home-scene').getBoundingClientRect();return b.left<=h.left+1&&b.top<=h.top+1&&b.right>=h.right-1&&b.bottom>=h.bottom-1&&a.left>=h.left-1&&a.top>=h.top-1&&a.right<=h.right+1&&a.bottom<=h.bottom+1;}"""), "Hero actions or image do not fit the viewport section"
+                            assert await hero.evaluate("""n => {const bottom=n.getBoundingClientRect().bottom;return bottom >= innerHeight-2 && (innerHeight < 480 || bottom <= innerHeight+4);}"""), "Landing did not fit first screen"
+                            if width <= 430:
+                                assert await footer.evaluate("n => n.getBoundingClientRect().height < 225")
+                            assert await footer.locator('nav a').count() == 3
+                            assert await page.locator(".amora-home-scene img").evaluate("img => img.decode().then(() => img.naturalWidth > 0 && img.currentSrc.includes('garden-avenue'))")
                             await toggle.click()
-                            assert await page.get_by_role("link", name="Member sign-in").is_visible()
-                            assert await page.get_by_role("link", name="Administrator", exact=True).is_visible()
+                            menu_sign_in = page.locator("#workspace-navigation").get_by_role("link",name="Member sign-in",exact=True)
+                            assert await menu_sign_in.is_visible()
+                            assert await page.locator("#workspace-navigation").get_by_role("link",name="Administrator",exact=True).is_visible()
                             await page.keyboard.press("Escape")
-                            assert not await page.get_by_role("link", name="Member sign-in").is_visible()
+                            assert not await menu_sign_in.is_visible()
                             assert await toggle.evaluate("(node) => node === document.activeElement"), "Menu did not restore focus"
+                            await toggle.click()
+                            assert await page.locator("#workspace-navigation").get_by_role("link",name="Event staff",exact=True).get_attribute("href") == "/staff"
+                            appearance=page.locator("#workspace-navigation").get_by_role("button",name="Toggle light and dark appearance")
+                            await appearance.focus()
+                            await page.keyboard.press("Space")
+                            assert await appearance.evaluate("(node) => node === document.activeElement"), "Theme toggle lost focus"
+                            await page.keyboard.press("Space")
+                        elif route == "/events":
+                            open_event=page.get_by_role("button",name="Event details",exact=True)
+                            if await open_event.count():
+                                await open_event.first.click()
+                                dialog=page.get_by_role("dialog",name="Event details",exact=True)
+                                assert await dialog.is_visible()
+                                assert await dialog.evaluate("node => node.scrollWidth <= node.clientWidth+1")
+                                for control in await dialog.locator(".event-details-actions > *").all():
+                                    assert await control.evaluate("el => el.getBoundingClientRect().height >= 44")
+                                await page.keyboard.press("Escape")
+                                assert await open_event.first.evaluate("node => node === document.activeElement")
                         elif route in LOGIN_ROUTES:
                             assert await page.locator('input[name="id"]').is_visible()
                             assert await page.locator('input[name="password"]').is_visible()
                             assert not await page.locator('input[type="email"]').count()
                         elif route == "/guest":
-                            assert await page.get_by_label("Private payment reference").is_visible()
+                            access_key = page.get_by_label("Private access key", exact=True)
+                            assert await access_key.is_visible()
+                            assert await page.get_by_label("Or upload saved key file").is_visible()
                             assert not await page.locator('input[name="id"], input[name="password"]').count()
-                            assert await page.get_by_text("New submissions are closed.", exact=False).first.is_visible()
+                            assert await page.locator("#guest-contact").is_visible()
+                            retrieve = page.get_by_role("button", name="Retrieve my ticket", exact=True)
+                            await retrieve.click()
+                            assert await access_key.evaluate("node => node === document.activeElement")
+                            pay = page.get_by_role("button", name="Make a payment", exact=True)
+                            booking = page.locator("#guest-proof")
+                            assert await pay.count() == await booking.count()
+                            if await pay.count():
+                                await pay.click()
+                                event = booking.get_by_label("1. Choose an event")
+                                assert await event.evaluate("node => node === document.activeElement")
+                            if width==390:
+                                await page.get_by_role("button",name="Show me around",exact=True).click()
+                                assert await page.locator("dialog.page-guide").evaluate("node => getComputedStyle(node, '::backdrop').backdropFilter === 'none'")
+                                assert await page.locator(".page-guide-spotlight").is_visible()
+                                await page.get_by_role("button",name="Skip",exact=True).click()
+                                replay=page.get_by_role("button",name="Replay page tour",exact=True)
+                                await replay.wait_for(timeout=3000)
+                                assert await replay.evaluate("node => node === document.activeElement")
+                                assert not await page.locator("dialog.page-guide").count()
                         if AXE and width == 390:
                             violations = await page.evaluate("""async () => {
                               const result = await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}});
@@ -92,11 +153,11 @@ async def audit():
                             }""")
                             if violations:
                                 contrast.append({"route": route, "theme": theme, "violations": violations})
-                        if SHOTS and route == "/" and theme == "light" and width in [390, 1440]:
+                        if SHOTS and route == "/" and theme == "light" :
                             SHOTS.mkdir(parents=True, exist_ok=True)
                             await page.evaluate("document.fonts.ready")
                             await page.evaluate("document.activeElement?.blur()")
-                            await page.screenshot(path=str(SHOTS / f"after-home-{'mobile' if width == 390 else 'desktop'}.png"))
+                            await page.screenshot(path=str(SHOTS / f"home-{width}x{height}.png"))
                         passed += 1
                     except Exception as error:
                         issues.append({"route": route, "width": width, "theme": theme, "error": str(error).splitlines()[0]})

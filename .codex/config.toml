@@ -1,0 +1,7 @@
+# Project-local DevTools, using the dependency locked in package-lock.json.
+# Only isolated loopback URLs, no personal Chrome profiles or production sessions.
+[mcp_servers.amora_chrome_devtools]
+command = "node"
+args = ["scripts/amora-devtools.mjs"]
+startup_timeout_sec = 30
+tool_timeout_sec = 45

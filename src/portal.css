@@ -35,7 +35,7 @@ html[data-theme='dark'] {
 
 .skip-link {
   position: fixed;
-  z-index: 8;
+  z-index: 100;
   top: 8px;
   left: 8px;
   padding: 10px 16px;
@@ -43,9 +43,11 @@ html[data-theme='dark'] {
   background: var(--surface);
   color: var(--green);
   transform: translateY(-160%);
+  opacity: 0;
+  pointer-events: none;
 }
 
-.skip-link:focus { transform: none; }
+.skip-link:focus { transform: none; opacity: 1; pointer-events: auto; }
 #content:focus { outline: none; }
 
 :is(button, input, select, textarea, a, .coverflow, .carousel):focus-visible {
