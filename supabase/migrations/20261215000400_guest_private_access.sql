@@ -12,7 +12,7 @@ $$;
 
 create or replace function public.guest_access_status(p_hash text)
 returns jsonb language sql stable security definer set search_path to '' as $$
- select coalesce((select jsonb_build_object('name',pe.full_name,'payment',q.id,'amount',coalesce(p.amount_tzs,q.suggested_amount_tzs,e.price_tzs),'status',case when q.status='submitted' then 'pending' else q.status end,'reason',q.review_reason,'event',e.name,'date',e.starts_at,
+ select coalesce((select jsonb_build_object('name',pe.full_name,'payment',q.id,'amount',coalesce(p.amount_tzs,q.suggested_amount_tzs,e.price_tzs),'status',case when q.status='submitted' then 'pending' when q.status='verified' then coalesce(p.status,q.status) else q.status end,'reason',q.review_reason,'event',e.name,'date',e.starts_at,
  'receipt',case when p.status='verified' then r.id end,'ticket',case when p.status='verified' and t.revoked_at is null then t.token end,'ticket_id',case when p.status='verified' and t.revoked_at is null then t.id end,'checked_in',t.checked_in_at is not null)
  from amora_private.guest_claims g join public.people pe on pe.id=g.person_id join public.payment_proofs q on q.person_id=pe.id join public.events e on e.id=q.event_id
  left join public.payments p on p.id=q.id left join public.contributions c on c.payment_id=p.id left join public.receipts r on r.contribution_id=c.id
