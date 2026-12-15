@@ -55,3 +55,14 @@ html[data-theme=dark] #app.home-editorial-mode{--home-paper:#201a1d;--home-text:
 @keyframes amora-warm-section{from{background-color:transparent}to{background-color:#a86e5810}}
 @supports(animation-timeline:view()){ @media(prefers-reduced-motion:no-preference){#app.home-editorial-mode :is(.amora-home-mission,.amora-home-ways,.amora-home-feature){animation:amora-soft-reveal linear both;animation-timeline:view();animation-range:entry 0% entry 65%}#app.home-editorial-mode .amora-home-card{animation:amora-warm-section linear both;animation-timeline:view();animation-range:entry 0% cover 35%}}}
 @media(prefers-reduced-motion:reduce){#app.home-editorial-mode *{animation:none!important;transition:none!important}}
+
+/* Keep controls in view on the shortest phone screens without clipping large text. */
+@media(max-width:340px){
+ #app.home-editorial-mode .amora-home-hero{grid-template-rows:auto}
+ #app.home-editorial-mode .amora-home-hero-copy{padding-bottom:28px}
+}
+@media(max-height:480px) and (min-width:601px){
+ #app.home-editorial-mode .amora-home-hero-copy{padding-block:14px;gap:8px}
+ #app.home-editorial-mode .amora-home-hero h1{font-size:clamp(1.9rem,8svh,3.1rem)!important}
+ #app.home-editorial-mode .amora-home-hero .amora-home-intro{font-size:14px;line-height:1.4}
+}
