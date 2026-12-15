@@ -526,6 +526,25 @@ def run():
                 preview=payer.locator(".receipt-file-preview")
                 expect(preview).to_contain_text("Not sent yet.")
                 expect(preview.get_by_role("img",name="Selected receipt preview")).to_be_visible()
+                # Returning from M-Pesa when the copy button has focus must leave the draft intact.
+                copy_number = payer.get_by_role("button",name="Copy number",exact=True)
+                copy_number.focus()
+                assert copy_number.evaluate("node => document.activeElement === node && !node.closest('form')")
+                draft_purpose = payer.get_by_label("Payment purpose").element_handle()
+                with payer.expect_response(lambda r: r.url.endswith("/rpc/member_payments_open")):
+                    payer.evaluate("window.dispatchEvent(new Event('focus'))")
+                assert draft_purpose.evaluate("""node => new Promise(resolve => {
+                    const observer = new MutationObserver(() => {
+                        if (!node.isConnected) { observer.disconnect(); resolve(false); }
+                    });
+                    if (!node.isConnected) { resolve(false); return; }
+                    observer.observe(document.getElementById('content'), {childList:true,subtree:true});
+                    setTimeout(() => { observer.disconnect(); resolve(node.isConnected); }, 750);
+                })"""), "Returning from M-Pesa replaced the payment draft"
+                expect(payer.get_by_label("Payment purpose")).to_have_value("event:" + FIXTURE_EVENT)
+                expect(guests_input).to_have_value("Fixture Sponsored Guest")
+                expect(payer.locator(".event-party-fields [role=status]")).to_contain_text("50,000")
+                expect(preview.get_by_role("img",name="Selected receipt preview")).to_be_visible()
                 payer.get_by_text("Add receipt details (optional)",exact=True).click()
                 payer.get_by_label("Amount in TZS",exact=True).fill("0")
                 payer.get_by_text("Add receipt details (optional)",exact=True).click()
