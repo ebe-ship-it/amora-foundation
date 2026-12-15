@@ -1,0 +1,52 @@
+name: Package verified AMORA release
+on:
+  push:
+    branches: [chatgpt/amora-package-f265dea]
+    paths: ['.github/workflows/package-verified-amora.yml']
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f265dea7e43d5d1fdf8590a3aee1d2cdd082d928
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && npm run build:live && npm run package:cloudflare
+      - name: Prepare deployment transfer
+        run: |
+          test "$(git rev-parse HEAD)" = "f265dea7e43d5d1fdf8590a3aee1d2cdd082d928"
+          python -m pip install blake3
+          mkdir -p "$RUNNER_TEMP/amora-release"
+          cp -a .cloudflare/output/v1/workers/default/. "$RUNNER_TEMP/amora-release/"
+          python - <<'PY'
+          import os, pathlib, json, base64, blake3
+          root = pathlib.Path(os.environ['RUNNER_TEMP']) / 'amora-release'
+          assets = root / 'assets'
+          manifest = {}
+          for p in sorted(assets.rglob('*')):
+              if not p.is_file(): continue
+              b = p.read_bytes()
+              ext = p.suffix.lstrip('.')
+              h = blake3.blake3(base64.b64encode(b) + ext.encode()).hexdigest()[:32]
+              manifest['/' + p.relative_to(assets).as_posix()] = {'hash': h, 'size': len(b)}
+          (root / 'asset-manifest.json').write_text(json.dumps(manifest, separators=(',', ':')))
+          (root / 'source-commit.txt').write_text('f265dea7e43d5d1fdf8590a3aee1d2cdd082d928\n')
+          print('Packaged', len(manifest), 'public assets')
+          PY
+      - name: Store package on private temporary transfer branch
+        run: |
+          git config user.name "AMORA release packaging"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout --orphan chatgpt/amora-built-f265dea
+          git rm -rf .
+          mkdir -p release
+          cp -a "$RUNNER_TEMP/amora-release/." release/
+          git add -f release
+          git commit -m "Packaged verified AMORA source f265dea7e43d5d1fdf8590a3aee1d2cdd082d928"
+          git push origin HEAD:refs/heads/chatgpt/amora-built-f265dea
