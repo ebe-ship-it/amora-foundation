@@ -24,12 +24,13 @@ test('public event routes preserve keyboard focus and payable destinations are n
   expect(errors).toEqual([]);
 });
 
-test('guest existing-ticket path is private and offers no payment or chat form', async ({ page }) => {
+test('guest private access remains available while intake is closed', async ({ page }) => {
   await page.goto('/guest');
-  await page.getByRole('button', { name: 'Check an existing ticket', exact: true }).click();
-  await expect(page.getByLabel('AMORA ticket code')).toBeFocused();
+  await page.getByRole('button', { name: 'Retrieve my ticket', exact: true }).click();
+  await expect(page.getByLabel('Private access key')).toBeFocused();
   await expect(page.getByRole('button', { name: 'Send to AMORA', exact: true })).toHaveCount(0);
-  await expect(page.locator('input[type=file]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Contact AMORA administration' })).toBeVisible();
+  await expect(page.locator('#guest-proof')).toHaveCount(0);
+  await expect(page.getByLabel('Or upload saved key file')).toBeVisible();
+  await expect(page.locator('#guest-contact')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth + 1));
 });
