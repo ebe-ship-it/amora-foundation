@@ -1753,6 +1753,13 @@ export function mountPortal(host, api, adapters = {}) {
     function verdict(record){
       result.dataset.verdict=["admitted","eligible"].includes(record?.result)?"valid":record?.result==="wrong_event"?"review":"declined";
       result.replaceChildren(e("h2",scanLabel(record?.result)),e("p",record?.attendee||""),e("p",record?.event_name||""));
+      if(record?.result&&record.result!=="eligible")result.append(button("Check another ticket",()=>{
+        const input=scanner.elements.namedItem("token");
+        input.value="";
+        clearCheck();
+        cameraStatus.textContent="Ready for the next ticket. Start the camera, choose an image, or enter the code.";
+        input.focus();
+      },"section-link"));
     }
     const scanner=form("Verify event ticket",[field("event","Assigned event","text",{options:assigned.map(ev=>opt(ev.id,ev.name))}),field("token","QR ticket identifier","text",{maxLength:36})],async f=>{
       clearCheck();
