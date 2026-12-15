@@ -32,12 +32,13 @@ test('events use cards and guest access preserves private lookup', async ({ page
   await expect(page.locator('.amora-home-footer').getByRole('link', { name: 'Photo & design credits' })).toHaveAttribute('href', '/credits');
   await expect(page.locator('.event-rail')).toHaveCount(0);
   await page.goto('/guest');
-  await expect(page.getByLabel('AMORA ticket code', { exact: true })).toHaveAttribute('type', 'password');
-  await expect(page.getByLabel('AMORA ticket code', { exact: true })).toHaveAttribute('maxlength', '64');
-  await expect(page.getByRole('button', { name: 'Paste', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Private access key', { exact: true })).toHaveAttribute('type', 'password');
+  await expect(page.getByLabel('Private access key', { exact: true })).toHaveAttribute('maxlength', '100');
+  await expect(page.getByLabel('Or upload saved key file')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Check status', exact: true })).toBeVisible();
   await expect(page.locator('#guest-apply')).toContainText('Membership request submissions are currently closed.');
-  await expect(page.locator('input[type=file]')).toHaveCount(0);
+  await expect(page.locator('#guest-pay')).toContainText('Guest payments are currently closed');
+  await expect(page.locator('#guest-proof')).toHaveCount(0);
 });
 
 test('bundled homepage animation keeps the photograph covering the hero', async ({ page }) => {
