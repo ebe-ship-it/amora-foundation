@@ -75,7 +75,7 @@ async def audit():
                             await skip.evaluate("n => n.blur()")
                             hero=page.locator(".amora-home-hero")
                             assert await hero.get_by_role("link",name="Member sign in",exact=True).get_attribute("href") == "/member"
-                            assert await hero.get_by_role("link",name="My tickets",exact=True).get_attribute("href") == "/member#Tickets"
+                            assert not await hero.get_by_role("link",name="My tickets",exact=True).count()
                             assert await hero.get_by_role("link",name="Guest access",exact=True).is_visible()
                             assert await page.locator(".amora-home-cards article").count() == 4
                             footer=page.locator(".amora-home-footer")
