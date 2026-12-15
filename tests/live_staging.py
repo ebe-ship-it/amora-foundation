@@ -337,8 +337,11 @@ def check_announcement_controls(browser, administrator, member):
     expect(updates).to_have_text(["Update B","Update A"])
     guest_page=browser.new_page()
     guest_page.goto(ORIGIN+"/")
-    expect(guest_page.locator(".amora-home-announcements")).to_contain_text("Update A")
-    expect(guest_page.locator(".amora-home-announcements")).not_to_contain_text("Update C")
+    expect(guest_page.locator(".amora-home-announcements")).to_have_count(0)
+    public_feed="/api/rest/v1/announcements?select=title&published=eq.true&order=display_order.desc.nullslast,created_at.desc,id.asc"
+    public_before=browser_request(guest_page, public_feed)
+    must_succeed(public_before, "Read public announcement data")
+    assert [item["title"] for item in public_before.json()] == ["Update B","Update A"]
     filter_by.select_option("removed")
     expect(names).to_have_text(["Update C"])
     choose("Update C","Restore draft")
@@ -350,7 +353,9 @@ def check_announcement_controls(browser, administrator, member):
     member.reload()
     expect(updates).to_have_text(["Update B","Update A","Update C"])
     guest_page.reload()
-    expect(guest_page.locator(".amora-home-announcements")).to_contain_text("Update C")
+    public_after=browser_request(guest_page, public_feed)
+    must_succeed(public_after, "Read reordered public announcement data")
+    assert [item["title"] for item in public_after.json()] == ["Update B","Update A","Update C"]
     guest_page.close()
     print("Verified the admin announcement list, adjacent reorder, archive and restore, and public/member ordering.")
 

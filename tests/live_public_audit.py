@@ -12,7 +12,7 @@ SCREENS = [(320, 568), (360, 640), (390, 844), (430, 932), (768, 1024), (853, 38
 if os.getenv("AMORA_A11Y_ONLY") == "1":
     SCREENS = [(390, 844)]
 PAGES = {
-    "/": "There’s a place for you here.",
+    "/": "Good grows together.",
     "/events": "Events",
     "/guest": "Guest tickets",
     "/gallery": "Moments that matter.",
@@ -75,20 +75,21 @@ async def audit():
                             await skip.evaluate("n => n.blur()")
                             hero=page.locator(".amora-home-hero")
                             assert await hero.get_by_role("link",name="Member sign in",exact=True).get_attribute("href") == "/member"
-                            assert not await hero.get_by_role("link",name="My tickets",exact=True).count()
+                            assert await hero.locator(".amora-home-actions a").count() == 2
                             assert await hero.get_by_role("link",name="Guest access",exact=True).is_visible()
-                            assert await page.locator(".amora-home-cards article").count() == 4
+                            assert await page.locator(".amora-home-content > section").count() == 2
+                            assert await page.get_by_role("heading",name="We show up for each other.",exact=True).is_visible()
+                            header=page.locator(".live-header")
+                            assert await header.get_by_role("link").count() == 1
+                            assert await header.get_by_role("button").count() == 1
                             footer=page.locator(".amora-home-footer")
                             assert await footer.get_by_role("link",name="My tickets",exact=True).get_attribute("href") == "/member#Tickets"
                             assert await hero.evaluate("""n => {const h=n.getBoundingClientRect(),a=n.querySelector('.amora-home-actions').getBoundingClientRect(),b=n.querySelector('.amora-home-scene').getBoundingClientRect();return b.left<=h.left+1&&b.top<=h.top+1&&b.right>=h.right-1&&b.bottom>=h.bottom-1&&a.left>=h.left-1&&a.top>=h.top-1&&a.right<=h.right+1&&a.bottom<=h.bottom+1;}"""), "Hero actions or image do not fit the viewport section"
                             assert await hero.evaluate("""n => {const bottom=n.getBoundingClientRect().bottom;return bottom >= innerHeight-2 && (innerHeight < 480 || bottom <= innerHeight+4);}"""), "Landing did not fit first screen"
                             if width <= 430:
                                 assert await footer.evaluate("n => n.getBoundingClientRect().height < 225")
-                            access=footer.locator("summary").get_by_text("Portal access",exact=True)
-                            await access.click()
-                            assert await footer.get_by_role("link",name="Event staff",exact=True).get_attribute("href") == "/staff"
-                            await access.click()
-                            assert await page.locator(".amora-home-scene img").evaluate("img => img.decode().then(() => img.naturalWidth > 0)")
+                            assert await footer.locator('nav a').count() == 3
+                            assert await page.locator(".amora-home-scene img").evaluate("img => img.decode().then(() => img.naturalWidth > 0 && img.currentSrc.includes('garden-avenue'))")
                             await toggle.click()
                             menu_sign_in = page.locator("#workspace-navigation").get_by_role("link",name="Member sign-in",exact=True)
                             assert await menu_sign_in.is_visible()
@@ -96,7 +97,9 @@ async def audit():
                             await page.keyboard.press("Escape")
                             assert not await menu_sign_in.is_visible()
                             assert await toggle.evaluate("(node) => node === document.activeElement"), "Menu did not restore focus"
-                            appearance=page.get_by_role("button",name="Toggle light and dark appearance")
+                            await toggle.click()
+                            assert await page.locator("#workspace-navigation").get_by_role("link",name="Event staff",exact=True).get_attribute("href") == "/staff"
+                            appearance=page.locator("#workspace-navigation").get_by_role("button",name="Toggle light and dark appearance")
                             await appearance.focus()
                             await page.keyboard.press("Space")
                             assert await appearance.evaluate("(node) => node === document.activeElement"), "Theme toggle lost focus"
