@@ -20,6 +20,7 @@ await member.control.chooseWorkspace("Home");
 for(const page of ["Membership","Member events","Tickets","Certificates","Tasks","Updates","Gallery","Account"]){await member.go(page);check(!member.main().textContent.includes("Unable to load"),page);}
 const admin=await exercise(source,"/admin",{empty,desktop});for(const page of ["People","Events","Admin giving","Communications","Recognition","Manage gallery","Settings"]){await admin.go(page);check(!admin.main().textContent.includes("Unable to load"),page);}
 const guest=await exercise(source,"/guest",{empty,desktop});check(!guest.main().querySelectorAll("input").some(x=>x.name==="id"),"guest has no login");
-const publicHome=await exercise(source,"/",{empty,desktop});check(publicHome.main().textContent.includes("Good grows together."),"public homepage");
+const publicHome=await exercise(source,"/",{empty,desktop});check(publicHome.main().textContent.includes("Together, for a kinder world."),"public homepage");
+check(publicHome.main().textContent.includes("Moments worth keeping.")&&publicHome.main().textContent.includes("amorafoundation.tz@gmail.com"),"homepage gallery and contact");
 }
 console.log(passed+" fixture assertions passed. No real auth, file transport or live browser tested.");
