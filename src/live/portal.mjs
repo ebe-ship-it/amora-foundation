@@ -481,7 +481,7 @@ export function mountPortal(host, api, adapters = {}) {
       let record;
       try{record=await api.guestRequest(data);}catch(error){result.replaceChildren(e("p",error?.status===404?"No submission found. Check your key. If you just paid, contact AMORA before paying again.":error?.message||"Could not check status. Try again.","notice"));return;}
       const labels={verified:"Payment approved",pending:"Awaiting approval",rejected:"Payment denied",clarification:"More information needed",reversed:"Payment reversed"};
-      result.replaceChildren(ui.statusBadge(record.status==="verified"?"ok":record.status==="pending"?"wait":record.status==="rejected"?"bad":"neutral",labels[record.status]||"Payment status: "+record.status),e("p",[record.name,record.event,record.amount!=null?money(record.amount):""].filter(Boolean).join(" · ")));
+      result.replaceChildren(e("h3",labels[record.status]||"Payment status: "+record.status),e("p",[record.name,record.event,record.amount!=null?money(record.amount):""].filter(Boolean).join(" · ")));
       if(record.reason)result.append(e("p",record.reason,"notice"));
       if(record.status==="pending")result.append(e("p","Check again after the treasurer reviews your payment.","muted"));
       if(record.status==="verified"&&!record.ticket)result.append(e("p","Payment approved. If your ticket is not available, contact AMORA.","notice"));
@@ -524,7 +524,7 @@ export function mountPortal(host, api, adapters = {}) {
         codeField.value=key;
         const response=await api.guestRequest(data);
         if(response?.submitted!==true)throw Error("Submission not confirmed. Save your key and check status before retrying.");
-        confirmed=true;n.hidden=true;access.prepend(e("h3","Payment submitted"),ui.statusBadge("wait","Awaiting approval"));
+        confirmed=true;n.hidden=true;access.prepend(e("h3","Payment submitted"),e("p","Awaiting approval","notice"));
         access.append(button("Check my payment",async()=>{await lookupGuest(key);statusPanel.scrollIntoView({behavior:motionBehavior()});},"section-link"));
         report("Payment submitted. Save your access key.");
       },"Submit payment");

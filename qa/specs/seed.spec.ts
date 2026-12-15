@@ -5,5 +5,5 @@ test('AMORA loopback seed, public visitor only', async ({ page, baseURL }) => {
   expect(url.origin).toBe('http://127.0.0.1:3030');
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.locator('.amora-home-hero').getByRole('link', { name: 'Explore events' })).toBeVisible();
+  await expect(page.locator('.amora-home-hero').getByRole('link', { name: 'Member sign in' })).toBeVisible();
 });
