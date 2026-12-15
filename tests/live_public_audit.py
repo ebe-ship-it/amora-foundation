@@ -12,7 +12,7 @@ SCREENS = [(320, 568), (360, 640), (390, 844), (430, 932), (768, 1024), (853, 38
 if os.getenv("AMORA_A11Y_ONLY") == "1":
     SCREENS = [(390, 844)]
 PAGES = {
-    "/": "Good grows together.",
+    "/": "Together, for a kinder world.",
     "/events": "Events",
     "/guest": "Guest tickets",
     "/gallery": "Moments that matter.",
